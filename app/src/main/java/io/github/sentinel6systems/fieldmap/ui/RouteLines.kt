@@ -6,6 +6,7 @@ import io.github.sentinel6systems.fieldmap.data.PlannedRoute
 import io.github.sentinel6systems.fieldmap.data.RouteType
 import io.github.sentinel6systems.fieldmap.geo.Router
 import io.github.sentinel6systems.fieldmap.geo.Routes
+import io.github.sentinel6systems.fieldmap.server.RouteService
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -19,6 +20,8 @@ enum class LegState {
     WAITING,
     /** The routing files on the device do not cover it, or no way was found: straight (dashed). */
     NO_WAY,
+    /** Its routing files are not on the device and the server did not answer: straight (dashed) until it does. */
+    NO_ANSWER,
 }
 
 /**
@@ -48,6 +51,10 @@ class LegLine(val line: List<Pair<Double, Double>>, val state: LegState, val hea
  * roads nearest the end point on the map are tried, then those nearest the start, then both: the
  * line along the roads, then straight to the point. Only then is the leg drawn straight. The same
  * rules as the map in the browser.
+ *
+ * A leg whose routing files are not on the device (no offline area there) is asked of the server's
+ * route service instead (server/RouteService.kt), while the server is in reach. When it does not
+ * answer, the leg is straight for now and asked again when the server is back in reach.
  */
 class RouteLines(private val a: MainActivity) {
     private val file = File(a.filesDir, "route-lines.json")
@@ -57,6 +64,9 @@ class RouteLines(private val a: MainActivity) {
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private var router: Router? = null
+    private val service = RouteService()
+    /** Legs the server did not answer for: not kept in the file, asked again when it is back. */
+    private val unanswered = HashSet<String>()
     /** On the main thread: the lines of the roads near a point that a Route Type can use (from the map's tiles). */
     var roadsNear: (Pair<Double, Double>, RouteType) -> List<List<Pair<Double, Double>>> = { _, _ -> emptyList() }
 
@@ -71,7 +81,8 @@ class RouteLines(private val a: MainActivity) {
         return r.points.zipWithNext().map { (p, q) ->
             if (request == null) return@map LegLine(listOf(p, q), LegState.STRAIGHT)
             val k = key(request, p, q)
-            if (known.containsKey(k)) known[k]?.let { Routes.roadLeg(p, q, it) }?.let { LegLine(it.line, LegState.ROUTED, it.head, it.tail, it.offRoad) }
+            if (k in unanswered) LegLine(listOf(p, q), LegState.NO_ANSWER)
+            else if (known.containsKey(k)) known[k]?.let { Routes.roadLeg(p, q, it) }?.let { LegLine(it.line, LegState.ROUTED, it.head, it.tail, it.offRoad) }
                 ?: LegLine(listOf(p, q), LegState.NO_WAY)
             else {
                 if (ask) ask(k, p, q, r.type, request)
@@ -92,9 +103,26 @@ class RouteLines(private val a: MainActivity) {
     /** The whole line of a route as it is drawn now (for a file). */
     fun line(r: PlannedRoute): List<Pair<Double, Double>> = legs(r, ask = false).flatMapIndexed { i, l -> if (i == 0) l.line else l.line.drop(1) }
 
+    /** The server is back in reach: the legs it did not answer for are asked again. */
+    fun serverBack() {
+        service.forget()
+        if (unanswered.isEmpty()) return
+        for (k in unanswered) known.remove(k)
+        unanswered.clear()
+        a.routesChanged()
+        a.panels.refresh()
+    }
+
+    /** Legs straight for now because the server did not answer, of this route. */
+    fun unanswered(r: PlannedRoute): Int {
+        val request = request(r) ?: return 0
+        return r.points.zipWithNext().count { (p, q) -> key(request, p, q) in unanswered }
+    }
+
     /** New routing files came: legs are worked out again. */
     fun dataChanged() {
         known.clear()
+        unanswered.clear()
         file.delete()
         a.routesChanged()
         a.panels.refresh()
@@ -102,18 +130,35 @@ class RouteLines(private val a: MainActivity) {
 
     private fun ask(k: String, p: Pair<Double, Double>, q: Pair<Double, Double>, type: RouteType, request: Routes.Ask) {
         if (!asked.add(k)) return
+        // Read on the main thread: the server, whether it is in reach, and the routing files on the device.
+        val home = a.prefs.server.takeIf { a.reachable }
+        val onDevice = a.routingFiles.stored().map { it.name }.toSet()
+        var noAnswer = false
         fun done(line: List<Pair<Double, Double>>?) = main.post {
             asked.remove(k)
             known[k] = line
+            if (line == null && noAnswer) unanswered += k
             saveSoon()
             a.routesChanged()
             a.panels.refresh()
         }
+        // From the routing files on the device when both ends are in them, else from the server.
         // A line that ends too far from its point is no way either.
-        fun tryLeg(from: Pair<Double, Double>, to: Pair<Double, Double>) =
-            (try { router().leg(from, to, request.profile, request.params) } catch (e: Exception) { null })?.takeIf { Routes.roadLeg(p, q, it) != null }
+        fun tryLeg(from: Pair<Double, Double>, to: Pair<Double, Double>): List<Pair<Double, Double>>? {
+            val line = if (RouteService.fileFor(from) in onDevice && RouteService.fileFor(to) in onDevice)
+                try { router().leg(from, to, request.profile, request.params) } catch (e: Exception) { null }
+            else if (home == null) { noAnswer = true; null }
+            else when (val got = service.leg(home, from, to, request.profile, request.params)) {
+                is RouteService.Answer.Line -> got.line
+                RouteService.Answer.NoWay -> null
+                RouteService.Answer.NoAnswer -> { noAnswer = true; null }
+            }
+            return line?.takeIf { Routes.roadLeg(p, q, it) != null }
+        }
         worker.execute {
             tryLeg(p, q)?.let { done(it); return@execute }
+            // No answer from the server: no use asking it for the roads nearby now.
+            if (noAnswer) { done(null); return@execute }
             // No way: the roads near both ends, from the map (main thread), then tried here.
             main.post {
                 val nearQ = try { Routes.nearestRoadPoints(q, roadsNear(q, type)) } catch (e: Exception) { emptyList() }
@@ -143,8 +188,8 @@ class RouteLines(private val a: MainActivity) {
         val legs = JSONObject()
         val wanted = (a.markers.markers.mapNotNull { it.route } + listOfNotNull(a.routes.route))
             .flatMap { r -> request(r)?.let { request -> r.points.zipWithNext().map { (p, q) -> key(request, p, q) } }.orEmpty() }.toSet()
-        for ((k, line) in known) if (k in wanted) legs.put(k, line?.let { l -> JSONArray().apply { for ((lat, lon) in l) put(JSONArray().put(lat).put(lon)) } } ?: JSONObject.NULL)
-        try { file.writeText(JSONObject().put("version", 1).put("legs", legs).toString()) } catch (e: Exception) {}
+        for ((k, line) in known) if (k in wanted && k !in unanswered) legs.put(k, line?.let { l -> JSONArray().apply { for ((lat, lon) in l) put(JSONArray().put(lat).put(lon)) } } ?: JSONObject.NULL)
+        try { file.writeText(JSONObject().put("version", 2).put("legs", legs).toString()) } catch (e: Exception) {}
     }
 
     /** The routes changed: the file is written again soon (with their legs only). */
@@ -154,9 +199,13 @@ class RouteLines(private val a: MainActivity) {
     }
 
     private fun load() {
-        val legs = try { JSONObject(file.readText()).getJSONObject("legs") } catch (e: Exception) { return }
+        val o = try { JSONObject(file.readText()) } catch (e: Exception) { return }
+        val legs = o.optJSONObject("legs") ?: return
+        // Before version 2 a leg without routing files on the device was not asked of the server: its "no way" goes.
+        val oldNoWay = o.optInt("version") < 2
         for (k in legs.keys()) {
             val line = legs.optJSONArray(k)
+            if (line == null && oldNoWay) continue
             known[k] = line?.let { l -> (0 until l.length()).mapNotNull { i -> l.optJSONArray(i)?.let { it.optDouble(0) to it.optDouble(1) } } }
         }
     }

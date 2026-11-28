@@ -139,6 +139,12 @@ only on release, the Add Points and Remove Points toggles, Undo, Back and Done.
 197 unit tests pass. On a phone: Find Server pressed three times while dragging the map, with no crash. The
 same phone also showed Edit Route from 0.2.2 working: the dots, the dashed preview, the toggles, Undo and Back.
 
+0.2.4: legs where the device has no routing data are asked of the server's route service while it is
+in reach. Unit tests check the request against the settings the server's nginx takes (every Route Option, Way and
+avoid areas), reading the answer, and a server that answers, finds no way, or does not answer. On a phone with
+no offline areas: a Walking route (Use Any Road or Trail) that was drawn straight now follows the trails, worked
+out by the server. Not yet tried on a phone: losing the connection and getting the legs once it is back.
+
 ## Not tested yet
 
 A server whose Wi-Fi has no internet, a download of several gigabytes, a long drive or hike, and

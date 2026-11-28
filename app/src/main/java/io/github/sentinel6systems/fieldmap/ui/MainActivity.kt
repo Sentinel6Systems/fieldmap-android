@@ -1166,6 +1166,7 @@ class MainActivity : AppCompatActivity() {
         if (on) {
             if (!viewedRefreshed) { viewedRefreshed = true; areas.refreshViewed() }
             syncRouting()
+            routeLines.serverBack()
             if (pendingStyle == null && shownStyle != currentStyle()?.url) showStyle()
         }
         panels.refresh()

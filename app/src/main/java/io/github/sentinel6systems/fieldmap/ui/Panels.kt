@@ -870,10 +870,13 @@ class Panels(private val a: MainActivity) {
         val legs = a.routeLines.legs(r)
         fun count(n: Int, one: String, many: String) = if (n == 1) "1 $one" else "$n $many"
         val noWay = legs.count { it.state == LegState.NO_WAY }
+        val noAnswer = legs.count { it.state == LegState.NO_ANSWER }
         val offRoad = legs.count { it.offRoad }
         // As on the map in the browser: how many legs are straight, how many end off the road.
         return listOfNotNull(
-            if (noWay > 0) count(noWay, "straight leg", "straight legs") + ": no route found. Without routing data on this device for the area, " +
+            if (noWay > 0) count(noWay, "straight leg", "straight legs") + ": no route found." else null,
+            if (noAnswer > 0) count(noAnswer, "straight leg", "straight legs") + ": no routing data on this device for the area, and the server " +
+                "is not in reach. The route is worked out when the server is back. To route there with no connection, " +
                 "download an offline area there while connected to the server." else null,
             if (offRoad > 0) count(offRoad, "leg ends", "legs end") + " off road (dashed)." else null,
             if (a.routeLines.request(r)?.tooMuch == true) "${r.avoid} has too many points to avoid all of them." else null,

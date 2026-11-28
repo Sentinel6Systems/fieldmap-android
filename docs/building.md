@@ -176,7 +176,7 @@ NetBird network also, the owner deletes it on the NetBird dashboard.
 | Path | What it is |
 |---|---|
 | `app/src/main/java/.../ui/` | The one screen (`MainActivity`), its panels (`Panels`), drawing and editing a route (`RouteEditor`), the lines of routes' legs along roads and trails (`RouteLines`), which item a tap on the map means (`Pick`), the rounds of live sharing (`Sharing`), and the pieces they are built from (`Ui`, `Views`) |
-| `.../server/` | Talking to the tile server: its styles, its tile sets, finding it on the network, and which way requests travel (`Http`) |
+| `.../server/` | Talking to the tile server: its styles, its tile sets, finding it on the network, which way requests travel (`Http`), and route legs from the server's route service for places with no routing files on the device (`RouteService`) |
 | `.../remote/` | Pairing: the device's key, being let in by the server, its addresses, the connection to its gateway. NetBird as a second way: what the server says about it and the rules for the order of the ways (`NetBird`), the client and its start and stop (`NetBirdLink`), the stored setup key (`Secret`) |
 | `nblink/` | The NetBird client of the app: a small Go package around NetBird's own client, and the script that builds it for Android |
 | `.../offline/` | Offline areas on top of MapLibre's offline regions; counting tiles and estimating sizes; the routing files that come with them (`RoutingFiles`) |

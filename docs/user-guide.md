@@ -229,8 +229,8 @@ green edge, and the text above the buttons says what a tap does now.
 Legs along roads and trails are solid. Points stay where you put them: a point off a road or trail gets a line
 along the road to the nearest place the route can reach, then a dashed straight line to the point. The panel counts
 the legs that end more than about 100 m off the road. A leg the app can't work out is straight and dashed, and the
-panel says why: no route was found there, or the device has no routing data for the area. Routes look the same on
-the server's map in the browser.
+panel says why: no route was found there, or the device has no routing data for the area and the server is not in
+reach. Routes look the same on the server's map in the browser.
 
 While the app works out legs, a note at the bottom of the map says **Working out routes: N legs to go**, and the
 route's panel says **Working out N legs…**. A leg still being worked out is not counted as "no route found". A long
@@ -239,6 +239,10 @@ leg can take up to 60 seconds.
 **Routing data** comes with your offline areas: when you download an area, the app also downloads the server's
 routing data for it. **Menu** › **Offline Areas** shows its state under **Routing Data**. The server owner has to
 build the **Routing Data** layer on the server first.
+
+Where the device has no routing data (no offline area there), the app asks the server to work out the legs while
+the top of the screen shows **Connected**. With no connection, those legs stay straight and dashed, and the app
+works them out when the server is back in reach. To use routes there with no connection, download an offline area.
 
 > **Tip: place the points to fit the area.** Each leg between two points is worked out on its own, so the
 > route takes the way it finds best between them. In a dense area, with many roads or trails close together (a
