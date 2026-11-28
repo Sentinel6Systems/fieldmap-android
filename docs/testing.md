@@ -145,6 +145,13 @@ avoid areas), reading the answer, and a server that answers, finds no way, or do
 no offline areas: a Walking route (Use Any Road or Trail) that was drawn straight now follows the trails, worked
 out by the server. Not yet tried on a phone: losing the connection and getting the legs once it is back.
 
+0.2.5: the device also keeps the routing files its routes' points are in (and removes them with the
+last route and area there), so a route planned while connected is worked out with no connection. Unit tests
+check which files a route's points need, a point on the edge of two squares included. On a phone with no offline
+areas and one Walking route: on connecting, Offline Areas showed the routing data for the route's squares (2 files),
+and the route then followed the trails as before, worked out on the phone. Not yet tried: a route changed while out
+of reach of the server, after the files came.
+
 ## Not tested yet
 
 A server whose Wi-Fi has no internet, a download of several gigabytes, a long drive or hike, and

@@ -345,13 +345,12 @@ class Panels(private val a: MainActivity) {
         val canSave = a.reachable && a.currentStyle() != null
         add(a.button("Download Area", Kind.PRIMARY) { a.startFraming() }.apply { layoutParams = lp(top = a.dp(12)); enable(canSave) })
         if (!canSave) add(a.body("Connect to the server to download an area.", muted = true, top = 8))
-        if (a.areas.list.isEmpty()) {
-            add(a.body("No offline areas. Download an area to use the map without a connection to the server.", muted = true, top = 14))
-            return
+        if (a.areas.list.isEmpty()) add(a.body("No offline areas. Download an area to use the map without a connection to the server.", muted = true, top = 14))
+        else {
+            add(a.label("Downloaded Areas"))
+            for (area in a.areas.list) add(areaCard(area))
         }
-        add(a.label("Downloaded Areas"))
-        for (area in a.areas.list) add(areaCard(area))
-        // The routing files that come with the areas, for routes along roads and trails.
+        // The routing files that come with the areas and the routes, for routes along roads and trails.
         val routing = a.routingFiles
         add(a.row("Routing Data", routing.downloading?.let { "Downloading ${it.removeSuffix(".rd5")} · ${routing.percent}%" }
             ?: routing.stored().let { files ->
@@ -360,11 +359,12 @@ class Panels(private val a: MainActivity) {
                     RoutingFiles.Check.NOT_YET -> if (files.isEmpty()) " · Not checked yet" else ""
                     RoutingFiles.Check.NO_ANSWER -> " · No answer from the server"
                     RoutingFiles.Check.NONE_ON_SERVER -> " · The server has no routing data"
-                    RoutingFiles.Check.NOT_COVERED -> " · The server's routing data does not cover your offline areas"
+                    RoutingFiles.Check.NOT_COVERED -> " · The server's routing data does not cover your offline areas or routes"
                     RoutingFiles.Check.FAILED -> " · Download failed, retrying later"
                     RoutingFiles.Check.DONE -> ""
                 }
             }, icon = null))
+        if (a.areas.list.isEmpty()) return
         add(a.label("Updates"))
         add(a.body("When the server has new maps, update your offline areas. The app downloads all areas again.", muted = true))
         add(a.button("Update All") { confirmUpdate() }.apply { layoutParams = lp(top = a.dp(10)); enable(a.reachable && a.areas.downloading == null) })

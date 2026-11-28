@@ -6,6 +6,7 @@ import io.github.sentinel6systems.fieldmap.geo.Routes
 import io.github.sentinel6systems.fieldmap.offline.Box
 import io.github.sentinel6systems.fieldmap.offline.RoutingFile
 import io.github.sentinel6systems.fieldmap.offline.RoutingFiles
+import io.github.sentinel6systems.fieldmap.server.RouteService
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -31,6 +32,21 @@ class RouterTest {
         assertEquals("b".repeat(64), files[1].sha256)
         assertNull(RoutingFiles.parse("not json"))
         assertNull(RoutingFiles.parse("""{"files":3}"""))
+    }
+
+    @Test fun aRoutesPointsNeedTheFilesTheyAreIn() {
+        val files = listOf(RoutingFile("W80_N35.rd5", -80, 35, -75, 40, 1, sha), RoutingFile("W80_N40.rd5", -80, 40, -75, 45, 1, sha),
+            RoutingFile("W75_N35.rd5", -75, 35, -70, 40, 1, sha))
+        val boxes = RoutingFiles.pointBoxes(listOf(36.5 to -77.0, 36.6 to -77.1, 36.5 to -77.0))
+        assertEquals("one box a point", 2, boxes.size)
+        assertEquals(listOf("W80_N35.rd5"), files.filter { f -> boxes.any { f.covers(it) } }.map { it.name })
+        // A point on the edge of two squares needs both, as BRouter may read either.
+        val edge = RoutingFiles.pointBoxes(listOf(40.0 to -77.0))
+        assertEquals(listOf("W80_N35.rd5", "W80_N40.rd5"), files.filter { f -> edge.any { f.covers(it) } }.map { it.name })
+        // The square a point is in is the file the device needs for it.
+        for ((lat, lon) in listOf(36.5 to -77.0, 44.9 to -75.1, 37.0 to -72.0)) {
+            assertTrue(files.filter { f -> RoutingFiles.pointBoxes(listOf(lat to lon)).any { f.covers(it) } }.any { it.name == RouteService.fileFor(lat to lon) })
+        }
     }
 
     @Test fun anAreaNeedsTheFilesItTouches() {

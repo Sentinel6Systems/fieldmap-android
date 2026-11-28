@@ -87,6 +87,7 @@ import io.github.sentinel6systems.fieldmap.server.Http
 import io.github.sentinel6systems.fieldmap.server.MapStyle
 import io.github.sentinel6systems.fieldmap.server.Net
 import io.github.sentinel6systems.fieldmap.server.Route
+import io.github.sentinel6systems.fieldmap.server.RouteService
 import io.github.sentinel6systems.fieldmap.server.TileServer
 import io.github.sentinel6systems.fieldmap.share.Ageing
 import io.github.sentinel6systems.fieldmap.share.Fix
@@ -1363,8 +1364,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * The routing files the offline areas (and `adding`, an area being saved) touch, from the
-     * server: missing ones downloaded, ones no area needs removed. Routes are drawn again when they changed.
+     * The routing files the offline areas (and `adding`, an area being saved) and the routes' points
+     * touch, from the server: missing ones downloaded, ones nothing needs removed. So a route planned
+     * while connected is worked out on the device later, with no connection. Routes are drawn again
+     * when the files changed.
      */
     internal fun syncRouting(adding: Box? = null, notWithin: Long = 0) {
         val home = prefs.server ?: return
@@ -1373,8 +1376,25 @@ class MainActivity : AppCompatActivity() {
         val now = SystemClock.elapsedRealtime()
         if (adding == null && routingCheckedAt != 0L && now - routingCheckedAt < notWithin) return
         routingCheckedAt = now
-        val boxes = areas.list.mapNotNull { it.bounds }.map { Box(it.longitudeWest, it.latitudeSouth, it.longitudeEast, it.latitudeNorth) } + listOfNotNull(adding)
+        val boxes = areas.list.mapNotNull { it.bounds }.map { Box(it.longitudeWest, it.latitudeSouth, it.longitudeEast, it.latitudeNorth) } +
+            listOfNotNull(adding) + RoutingFiles.pointBoxes(routePoints())
         scope.launch { if (routingFiles.sync(home, boxes)) routeLines.dataChanged() }
+    }
+
+    /** The points of the routes on the device that follow roads or trails, and of the route being drawn. */
+    private fun routePoints(): List<Pair<Double, Double>> =
+        (markers.markers.mapNotNull { it.route } + listOfNotNull(routes.route)).filter { it.type.profile != null }.flatMap { it.points }
+
+    // The routing files the routes' points are in, as last asked for: a change asks the server again.
+    private var routeSquares = emptySet<String>()
+
+    /** A route came, went or moved into another routing file's square: its routing files are fetched. */
+    private fun routeSquaresChanged() {
+        if (!::routes.isInitialized || !::markers.isInitialized) return
+        val now = routePoints().map { RouteService.fileFor(it) }.toSet()
+        if (now == routeSquares) return
+        routeSquares = now
+        syncRouting()
     }
 
     /* ---------- markers ---------- */
@@ -1713,6 +1733,7 @@ class MainActivity : AppCompatActivity() {
         style?.getSourceAs<GeoJsonSource>(TRACKS)?.setGeoJson(tracksOnMap())
         style?.getSourceAs<GeoJsonSource>(ARROWS)?.setGeoJson(arrowsOnMap())
         routesChanged()
+        routeSquaresChanged()
     }
 
     /** Distance and true bearing from the phone to a place, in words; null without a position. `brief`: for one line of a list. */

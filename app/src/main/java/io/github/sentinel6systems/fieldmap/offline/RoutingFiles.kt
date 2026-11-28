@@ -21,9 +21,10 @@ data class RoutingFile(val name: String, val west: Int, val south: Int, val east
 /**
  * The routing files (BRouter's .rd5) on the device, for routes that follow roads and trails
  * (geo/Router.kt). The server gets them when its maps are built and lists them at
- * /routing/index.json; the device keeps the ones its offline areas touch, so routing works with
- * no connection. Made to match the areas each time the server is reached and an area is saved
- * or deleted: what is missing or changed is downloaded, what no area needs is removed.
+ * /routing/index.json; the device keeps the ones its offline areas and its routes touch, so routing
+ * works with no connection. Made to match each time the server is reached, an area is saved or
+ * deleted, and a route reaches a new square: what is missing or changed is downloaded, what
+ * nothing needs is removed.
  */
 class RoutingFiles(filesDir: File) {
     val dir = File(filesDir, "routing")
@@ -157,6 +158,10 @@ class RoutingFiles(filesDir: File) {
         private const val DOWNLOAD_TIMEOUT_MS = 600_000
 
         /** Where a server lists its routing files: at the origin, as live sharing (/mapshare/). */
+        /** A small box around each point (lat to lon), for the routing files the points are in. */
+        fun pointBoxes(points: List<Pair<Double, Double>>): List<Box> =
+            points.distinct().map { (lat, lon) -> Box(lon - 1e-6, lat - 1e-6, lon + 1e-6, lat + 1e-6) }
+
         fun bases(home: String): List<String> = io.github.sentinel6systems.fieldmap.share.ShareClient.bases(home, "routing/")
 
         private val NAME = Regex("^[EW][0-9]{1,3}_[NS][0-9]{1,2}\\.rd5$")

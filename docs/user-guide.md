@@ -240,9 +240,14 @@ leg can take up to 60 seconds.
 routing data for it. **Menu** › **Offline Areas** shows its state under **Routing Data**. The server owner has to
 build the **Routing Data** layer on the server first.
 
-Where the device has no routing data (no offline area there), the app asks the server to work out the legs while
-the top of the screen shows **Connected**. With no connection, those legs stay straight and dashed, and the app
-works them out when the server is back in reach. To use routes there with no connection, download an offline area.
+Routing data also comes for your routes: while connected, the app downloads the server's routing data for the
+places your routes go (each routing file covers 5° by 5°), so a route planned while connected can be changed and
+worked out again later with no connection. A new route in a new place starts this download. When you delete the
+last route and offline area in a place, the app removes its routing data.
+
+Where the device has no routing data yet, the app asks the server to work out the legs while the top of the
+screen shows **Connected**. With no connection, those legs stay straight and dashed, and the app works them out
+when the server is back in reach.
 
 > **Tip: place the points to fit the area.** Each leg between two points is worked out on its own, so the
 > route takes the way it finds best between them. In a dense area, with many roads or trails close together (a
@@ -430,7 +435,7 @@ doesn't answer, the app reaches it over the Wi-Fi directly; there's nothing to s
 | A paired device can't connect from the internet. | Bring it to the local network once so it learns the server's current addresses. |
 | The app says location sharing and messages are disabled on the server. | The server owner must enable **Location Sharing and Messages** on the server's **Admin** › **Devices** page (step 2). |
 | Nobody sees my location. | Check the **Sharing** tag is amber. The others must start sharing too. |
-| A route has dashed straight legs. | No way was found, or there is no routing data there. Download an offline area covering the route while connected to the server, and add points closer together (see [Routes](#routes)). |
+| A route has dashed straight legs. | No way was found, or there is no routing data there. Connect to the server: the app asks it for those legs and downloads the routing data for the route. Add points closer together (see [Routes](#routes)). |
 | The mesh radio says **Waiting for Server Channel**. | Connect to the server once while Location Sharing and Messages is enabled on it. |
 | The mesh radio can't be found or connect. | Turn on Bluetooth and the radio, allow **Nearby Devices**, and keep the radio close. To start over, press **Forget Radio** and pair again. |
 | Sharing stops in the background. | Some phones' battery savers stop background apps. Open the app again, or exclude Fieldmap from battery saving. |
