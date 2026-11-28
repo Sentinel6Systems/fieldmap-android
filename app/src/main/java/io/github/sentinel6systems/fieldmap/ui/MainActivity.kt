@@ -348,6 +348,9 @@ class MainActivity : AppCompatActivity() {
     internal fun showStyle(url: String? = currentStyle()?.url) {
         val m = map ?: return
         notice(null)
+        // The old style must not be touched once a new one is loading (MapLibre throws), so
+        // nothing draws until styleLoaded hands over the new one.
+        style = null
         if (url == null) {
             pendingStyle = null
             shownStyle = null

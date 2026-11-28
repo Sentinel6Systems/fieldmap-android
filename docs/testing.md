@@ -135,6 +135,10 @@ either end, insert on a leg, move, remove, undo, at least 2 and at most 30 point
 leg as drawn. On an emulator: the dots on a drawn line, the dashed preview while dragging with the legs worked out
 only on release, the Add Points and Remove Points toggles, Undo, Back and Done.
 
+0.2.3: fixes a crash when the map moved while a new map style was loading (for example after Find Server).
+197 unit tests pass. On a phone: Find Server pressed three times while dragging the map, with no crash. The
+same phone also showed Edit Route from 0.2.2 working: the dots, the dashed preview, the toggles, Undo and Back.
+
 ## Not tested yet
 
 A server whose Wi-Fi has no internet, a download of several gigabytes, a long drive or hike, and
