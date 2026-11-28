@@ -29,6 +29,7 @@ import io.github.sentinel6systems.fieldmap.data.PlannedRoute
 import io.github.sentinel6systems.fieldmap.data.Recording
 import io.github.sentinel6systems.fieldmap.geo.TrackStats
 import io.github.sentinel6systems.fieldmap.data.RouteType
+import io.github.sentinel6systems.fieldmap.data.Shape
 import io.github.sentinel6systems.fieldmap.geo.CoordFormat
 import io.github.sentinel6systems.fieldmap.geo.Coords
 import io.github.sentinel6systems.fieldmap.geo.Routes
@@ -74,6 +75,7 @@ enum class Screen(val title: String, val parent: Screen?) {
     SHAPE("Shape", null),
     MOVE("Move Marker", MARKER),
     ROUTE("New Route", MARKERS),
+    DRAW("Add", null),
     RECORD("Track Recording", MENU),
     SHARING("Location Sharing", MENU),
     MESH("Mesh Radio", MENU),
@@ -96,6 +98,7 @@ class Panels(private val a: MainActivity) {
     private var markerFromList = false
     private var shapeFromList = false
     private var markerShare: View? = null
+    private var shapeShare: View? = null
 
     // The Save screen's moving parts.
     private var estimateJob: Job? = null
@@ -170,6 +173,8 @@ class Panels(private val a: MainActivity) {
     fun show(next: Screen) {
         // A route being drawn is kept with Done only; any other way out asks before it is lost.
         if (screen == Screen.ROUTE && next != Screen.ROUTE && a.routes.active) { a.routes.leave(next); return }
+        // An arrow or a shape being drawn goes with any other panel: nothing is made.
+        if (screen == Screen.DRAW && next != Screen.DRAW) a.drawer.cancel()
         hideKeyboard()
         if (screen == Screen.SAVE) estimateJob?.cancel()
         // Move belongs to the marker's panel: the marker stays chosen between the two.
@@ -191,6 +196,7 @@ class Panels(private val a: MainActivity) {
         val chosen = a.selected?.let { a.markers.get(it) }
         a.b.panelTitle.text = when {
             next == Screen.ROUTE -> if (a.routes.editing != null) "Edit Route" else next.title
+            next == Screen.DRAW -> a.drawer.kind?.let { "New ${it.title}" } ?: next.title
             next == Screen.MARKER && chosen?.isRoute == true -> "Route"
             next == Screen.MARKER && chosen?.isTrack == true -> "Track"
             next == Screen.SHAPE -> a.selectedShape?.let { a.shapes.get(it) }?.let { Shapes.name(it) } ?: next.title
@@ -221,8 +227,8 @@ class Panels(private val a: MainActivity) {
                 if (m.route != null && routeLook(m.route) != routeShown) build() else (markerShare?.tag as? TextView)?.text = shareDetail(m)
             }
             Screen.ROUTE -> a.routes.route?.let { if (routeLook(it) != routeShown) build() }
-            // A shape another device deleted: its panel goes.
-            Screen.SHAPE -> if (a.selectedShape?.let { a.shapes.get(it) } == null) back() else build()
+            // A shape another device deleted: its panel goes. Otherwise only the words: the name may be being typed.
+            Screen.SHAPE -> a.selectedShape?.let { a.shapes.get(it) }?.let { (shapeShare?.tag as? TextView)?.text = shapeShareDetail(it) } ?: back()
             Screen.RECORD -> build()
             Screen.SERVER -> if (!serverBusy) { serverText?.text = serverState(); if (a.remoteNow || !a.reachable) remoteSection(null) }
             else -> {}
@@ -243,6 +249,7 @@ class Panels(private val a: MainActivity) {
             Screen.MARKER -> marker()
             Screen.SHAPE -> shape()
             Screen.ROUTE -> route()
+            Screen.DRAW -> draw()
             Screen.MOVE -> add(a.body(when {
                 a.selected?.let { a.markers.get(it) }?.isArrow != true -> "Tap the marker's new location on the map. You can move and zoom the map first."
                 a.movingEnd -> "Tap the arrow's new head (end) on the map. You can move and zoom the map first."
@@ -484,8 +491,8 @@ class Panels(private val a: MainActivity) {
         val list = a.markers.markers
         val shapes = a.shapes.shapes
         add(a.buttons(a.button("New Route", Kind.PRIMARY) { a.routes.start(null) }, a.button("New Group") { newGroup(null) }))
-        if (list.isEmpty() && shapes.isEmpty()) add(a.body("No markers. To add one, touch and hold the map for 2 seconds, then lift your finger. To draw an arrow, " +
-            "keep holding and drag to where it points. To add a marker at your location, touch and hold the blue dot.", muted = true, top = 12))
+        if (list.isEmpty() && shapes.isEmpty()) add(a.body("No markers. To add one, touch and hold the map, then choose Point, Arrow, Circle, Rectangle, " +
+            "Polygon or Route. The place you hold is its first point. To add a marker at your location, touch and hold the blue dot.", muted = true, top = 12))
         // Under their groups, as on the map in the browser: Ungrouped first when it has items, then the groups in the order they were first seen.
         for (name in listOf("") + a.groups().map { it.name }) {
             val items = list.filter { it.group == name }
@@ -504,7 +511,7 @@ class Panels(private val a: MainActivity) {
                 }
                 add(a.row(m.label.ifEmpty { "Unnamed" }, where + if (m.shared) " · Shared" else "", dot = Color.parseColor(m.color)) { a.openMarker(m.id, fromList = true) })
             }
-            for (s in inShapes) add(a.row(s.label.ifEmpty { "Unnamed" }, Shapes.name(s) + " · " + Shapes.summary(s, a.imperial) + " · Shared",
+            for (s in inShapes) add(a.row(s.label.ifEmpty { "Unnamed" }, Shapes.name(s) + " · " + Shapes.summary(s, a.imperial) + if (s.shared) " · Shared" else "",
                 dot = Color.parseColor(s.color)) { a.openShape(s.id, fromList = true) })
         }
         add(a.label("Import / Export"))
@@ -578,7 +585,7 @@ class Panels(private val a: MainActivity) {
     /** Delete Group asks first when it has items; shared ones go from all devices. */
     private fun confirmDeleteGroup(name: String) {
         val items = a.markers.markers.count { it.group == name } + a.shapes.shapes.count { it.group == name }
-        val shared = a.markers.markers.count { it.group == name && it.shared } + a.shapes.shapes.count { it.group == name }
+        val shared = a.markers.markers.count { it.group == name && it.shared } + a.shapes.shapes.count { it.group == name && it.shared }
         if (items == 0) { a.deleteGroup(name); build(); return }
         AlertDialog.Builder(a)
             .setTitle("Delete Group?")
@@ -603,44 +610,108 @@ class Panels(private val a: MainActivity) {
     }
 
     /** New Group: an empty group in the list, shown and open; `move`: an item that goes into it. */
-    private fun newGroup(move: String?) = askName("New Group", "", "Create") { name ->
+    /** New Group; `move`: the item whose panel asked for it goes into it. */
+    private fun newGroup(move: ((String) -> Unit)?) = askName("New Group", "", "Create") { name ->
         if (name.isEmpty()) return@askName
         a.setGroupState(a.groupState(name).copy(hidden = false, closed = false))
-        move?.let { id -> a.markers.get(id)?.let { a.updateMarker(it.copy(group = name)) } }
+        move?.invoke(name)
         build()
     }
 
-    /** Group in an item's panel: Ungrouped, a group of the list, or a new one. */
-    private fun chooseGroup(id: String) {
-        val m = a.markers.get(id) ?: return
+    /** Group in an item's panel (a marker's or a shape's, now in `current`): Ungrouped, a group of the list, or a new one. */
+    private fun chooseGroup(current: String, set: (String) -> Unit) {
         val names = listOf("") + a.groups().map { it.name }
         val texts = names.map { it.ifEmpty { "Ungrouped" } } + "New Group…"
         AlertDialog.Builder(a)
             .setTitle("Group")
-            .setSingleChoiceItems(texts.toTypedArray(), names.indexOf(m.group)) { dialog, i ->
+            .setSingleChoiceItems(texts.toTypedArray(), names.indexOf(current)) { dialog, i ->
                 dialog.dismiss()
-                if (i == names.size) newGroup(id) else { a.markers.get(id)?.let { a.updateMarker(it.copy(group = names[i])) }; build() }
+                if (i == names.size) newGroup(set) else { set(names[i]); build() }
             }
             .setNegativeButton("Cancel", null)
             .show()
     }
 
-    /* ---------- a shared shape ---------- */
+    /** A marker's group. */
+    private fun markerGroup(id: String) {
+        val m = a.markers.get(id) ?: return
+        chooseGroup(m.group) { g -> a.markers.get(id)?.let { a.updateMarker(it.copy(group = g)) } }
+    }
 
-    /** A shape of the map in the browser: what it is and measures, read only; Show on Map. */
+    /** The color swatches of an item's panel: `chosen` marked, `pick` for a tap. */
+    private fun swatches(chosen: String, pick: (String) -> Unit) {
+        val swatches = ArrayList<View>()
+        fun mark(c: String) = swatches.forEachIndexed { i, v -> v.isSelected = Palette.COLORS[i].first == c }
+        for (half in Palette.COLORS.chunked(6)) add(LinearLayout(a).apply {
+            layoutParams = lp(top = if (swatches.isEmpty()) 0 else a.dp(8))
+            for ((hex, colourName) in half) addView(FrameLayout(a).apply {
+                setBackgroundResource(R.drawable.bg_control)
+                contentDescription = colourName
+                isClickable = true
+                addView(DotView(a, Color.parseColor(hex)), FrameLayout.LayoutParams(a.dp(30), a.dp(30), Gravity.CENTER))
+                setOnClickListener { pick(hex); mark(hex) }
+                swatches += this
+            }, LinearLayout.LayoutParams(0, a.dp(52), 1f).apply { if (childCount > 0) marginStart = a.dp(6) })
+        })
+        mark(chosen)
+    }
+
+    /* ---------- a shape ---------- */
+
+    /** A circle, rectangle or polygon, drawn here or on the map in the browser: its name, color and group, what it measures, sharing; Delete, Show on Map. */
     private fun shape() {
+        shapeShare = null
         val s = a.selectedShape?.let { a.shapes.get(it) } ?: return
         add(a.label("Name", top = 10))
-        add(a.mono(s.label.ifEmpty { "Unnamed" }, 18f, muted = false))
-        add(a.label("Group"))
-        add(a.mono(s.group.ifEmpty { "Ungrouped" }, 16f, muted = false))
+        val name = a.field("Name", s.label, max = Drawings.MAX_LABEL) { hideKeyboard() }
+        name.doAfterTextChanged { text -> a.shapes.get(s.id)?.let { a.changeShape(it.copy(label = text?.toString().orEmpty().trim())) } }
+        add(name)
+        add(a.label("Color"))
+        swatches(s.color) { hex -> a.shapes.get(s.id)?.let { a.prefs.color = hex; a.changeShape(it.copy(color = hex)) } }
+        add(a.row("Group", s.group.ifEmpty { "Ungrouped" }) {
+            chooseGroup(a.shapes.get(s.id)?.group ?: return@row) { g -> a.shapes.get(s.id)?.let { a.changeShape(it.copy(group = g)) } }
+        }.apply { layoutParams = lp(top = a.dp(10)) })
         add(a.label("Size"))
         add(a.mono(Shapes.summary(s, a.imperial), 16f, muted = false))
         add(a.label("Center"))
         val (lat, lon) = Shapes.center(s)
         add(a.mono(a.coords(lat, lon), 16f, muted = false))
-        add(a.body("Shared from the server's map. To change or delete it, use the map in the browser.", muted = true, top = 12))
-        add(a.button("Show on Map", Kind.PRIMARY) { a.showShapeOnMap(s.id) }.apply { layoutParams = lp(top = a.dp(14)) })
+        // As a marker's: off until the person makes it, not offered by a server known to have no sharing.
+        if (s.shared || a.sharing.box != Sharing.Box.NONE) {
+            shapeShare = a.check("Share with All Devices", shapeShareDetail(s), s.shared) { on -> hideKeyboard(); a.shareShape(s.id, on); build() }
+                .apply { layoutParams = lp(top = a.dp(10)) }.also(::add)
+        }
+        add(a.buttons(
+            a.button("Delete", Kind.DANGER) { if (a.shapes.get(s.id)?.shared == true) confirmDeleteSharedShape(s.id) else { a.deleteShape(s.id); back() } },
+            a.button("Show on Map", Kind.PRIMARY) { a.showShapeOnMap(s.id) },
+            top = 16,
+        ))
+    }
+
+    private fun shapeShareDetail(s: Shape): String = when {
+        !s.shared -> "Off. This shape is only on this device."
+        a.sharing.waiting(s.id) -> "Waiting to sync with the server."
+        else -> "All devices on this server see this shape and can edit or delete it. Uncheck to keep it on this device only."
+    }
+
+    private fun confirmDeleteSharedShape(id: String) {
+        AlertDialog.Builder(a)
+            .setTitle("Delete Shared Shape?")
+            .setMessage("This deletes the shape from all devices on this server.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Delete") { _, _ -> a.deleteShape(id); if (screen == Screen.SHAPE) back() }
+            .show()
+    }
+
+    /* ---------- an arrow or a shape being drawn ---------- */
+
+    /** What a tap does now; Cancel, and for a polygon Finish Shape. */
+    private fun draw() {
+        val d = a.drawer
+        add(a.body(d.hint, top = 12))
+        val cancel = a.button("Cancel") { back() }
+        if (d.kind == Drawer.Kind.POLYGON) add(a.buttons(cancel, a.button("Finish Shape", Kind.PRIMARY) { d.finish() }.apply { enable(d.canFinish) }, top = 14))
+        else add(a.buttons(cancel, top = 14))
     }
 
     private fun marker() {
@@ -652,22 +723,9 @@ class Panels(private val a: MainActivity) {
         add(name)
 
         add(a.label("Color"))
-        val swatches = ArrayList<View>()
-        fun mark(chosen: String) = swatches.forEachIndexed { i, v -> v.isSelected = Palette.COLORS[i].first == chosen }
-        for (half in Palette.COLORS.chunked(6)) add(LinearLayout(a).apply {
-            layoutParams = lp(top = if (swatches.isEmpty()) 0 else a.dp(8))
-            for ((hex, colourName) in half) addView(FrameLayout(a).apply {
-                setBackgroundResource(R.drawable.bg_control)
-                contentDescription = colourName
-                isClickable = true
-                addView(DotView(a, Color.parseColor(hex)), FrameLayout.LayoutParams(a.dp(30), a.dp(30), Gravity.CENTER))
-                setOnClickListener { a.markers.get(m.id)?.let { a.updateMarker(it.copy(color = hex)) }; mark(hex) }
-                swatches += this
-            }, LinearLayout.LayoutParams(0, a.dp(52), 1f).apply { if (childCount > 0) marginStart = a.dp(6) })
-        })
-        mark(m.color)
+        swatches(m.color) { hex -> a.markers.get(m.id)?.let { a.updateMarker(it.copy(color = hex)) } }
 
-        add(a.row("Group", m.group.ifEmpty { "Ungrouped" }) { chooseGroup(m.id) }.apply { layoutParams = lp(top = a.dp(10)) })
+        add(a.row("Group", m.group.ifEmpty { "Ungrouped" }) { markerGroup(m.id) }.apply { layoutParams = lp(top = a.dp(10)) })
 
         if (m.track != null) {
             // A recorded track: how far and how long, moving and stopped, up and down, when.

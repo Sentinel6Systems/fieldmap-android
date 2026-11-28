@@ -217,7 +217,7 @@ object ShareMerge {
      * The shapes kept after an answer of the box: all of them anew (full), or those here with the
      * changes (an id removed and put again is there; one become a marker goes). What this phone
      * has not sent yet stands: a shape it deleted stays gone, one it moved to another group (Rename
-     * Group) keeps that group.
+     * Group) keeps that group. This device's own shapes (not shared) are never touched.
      */
     fun shapes(local: List<Shape>, state: ShareState, pending: Pending = Pending()): List<Shape> {
         val out = LinkedHashMap<String, Shape>()
@@ -228,6 +228,7 @@ object ShareMerge {
         for (s in state.shapes) out[s.id] = s
         for ((id, s) in mine) out[id] = s
         for (id in pending.deleted.keys) out.remove(id)
+        for (s in local) if (!s.shared) out[s.id] = s
         return out.values.toList()
     }
 }

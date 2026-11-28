@@ -41,6 +41,7 @@ import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -181,6 +182,8 @@ class MainActivity : AppCompatActivity() {
         private set
     internal lateinit var routes: RouteEditor
         private set
+    internal lateinit var drawer: Drawer
+        private set
     internal lateinit var routeLines: RouteLines
         private set
     private var routingCheckedAt = 0L
@@ -248,6 +251,7 @@ class MainActivity : AppCompatActivity() {
         sharing = Sharing(this)
         panels = Panels(this)
         routes = RouteEditor(this)
+        drawer = Drawer(this)
         routeLines = RouteLines(this)
         routeLines.roadsNear = ::roadsNear
         routingFiles.onChange = { panels.refresh() }
@@ -447,9 +451,11 @@ class MainActivity : AppCompatActivity() {
             lineJoin(Property.LINE_JOIN_ROUND)).withFilter(headPart))
         add(LineLayer(ARROW_HEADS, ARROWS).withProperties(lineColor(Expression.get("color")), lineWidth(3f), lineCap(Property.LINE_CAP_ROUND),
             lineJoin(Property.LINE_JOIN_ROUND)).withFilter(headPart))
-        // While an arrow is being drawn: a dashed line from where the finger held to where it is. While
-        // a route's point or dot is dragged: dashed lines from the points next to it to the finger.
+        // While an arrow or a shape is being drawn: its points so far as dots, a polygon's corners joined
+        // by dashed lines. While a route's point or dot is dragged: dashed lines from the points next to it to the finger.
         add(LineLayer("fm-drag", DRAG).withProperties(lineColor(Expression.get("color")), lineWidth(3f), lineDasharray(arrayOf(2f, 1.5f))))
+        add(CircleLayer("fm-drag-dot", DRAG).withProperties(circleRadius(6f), circleColor(Color.WHITE), circleStrokeColor(Expression.get("color")),
+            circleStrokeWidth(3f)).withFilter(Expression.eq(Expression.geometryType(), Expression.literal("Point"))))
         // Recorded tracks: a line in the colour with a white halo, a dot where it starts; the one
         // being recorded in the warning colour.
         st.addSource(GeoJsonSource(TRACKS, tracksOnMap()))
@@ -901,23 +907,15 @@ class MainActivity : AppCompatActivity() {
     internal fun renameGroup(from: String, to: String) {
         prefs.groups = prefs.groups.map { if (it.name == from) it.copy(name = to) else it }
         markers.replaceAll(Groups.renamed(markers.markers, from, to).map { m -> if (m.group == to && m.shared && markers.get(m.id)?.group == from) sharing.edited(m) else m })
-        for (s in shapes.shapes.filter { it.group == from }) moveShape(s, to)
+        for (s in shapes.shapes.filter { it.group == from }) changeShape(s.copy(group = to))
         markersChanged()
-    }
-
-    /** A shared shape in another group, on all devices. */
-    private fun moveShape(s: Shape, to: String) {
-        if (s.feature.isEmpty()) return
-        val feature = Groups.moveShape(s.feature, s.id, to, prefs.uid, ShareJson.time(System.currentTimeMillis()))
-        shapes.update(s.id, s.copy(group = to, feature = feature))
-        sharing.shapeEdited(s.id)
     }
 
     /** Delete Group: the group and its items; the shared ones (shapes too) from all devices. */
     internal fun deleteGroup(name: String) {
         for (m in markers.markers.filter { it.group == name && it.shared }) sharing.removed(m.id)
         markers.replaceAll(markers.markers.filter { it.group != name })
-        for (s in shapes.shapes.filter { it.group == name }) { sharing.removed(s.id); shapes.update(s.id, null) }
+        for (s in shapes.shapes.filter { it.group == name }) { if (s.shared) sharing.removed(s.id); shapes.update(s.id, null) }
         prefs.groups = prefs.groups.filter { it.name != name }
         if (selected?.let(markers::get) == null) select(null)
         markersChanged()
@@ -1406,26 +1404,47 @@ class MainActivity : AppCompatActivity() {
 
     private fun mark(lat: Double, lon: Double) {
         val marker = markers.add(lat, lon, prefs.color)
+        showGroup(marker.group)
         markersChanged()
         openMarker(marker.id, fromList = false)
     }
 
-    // Holding a finger on the map for two seconds, the one way to make a marker or an arrow. Long
-    // enough not to happen by accident while moving the map; a ring around the finger shows it
-    // filling up. Then the finger lifted where it is makes a marker there; the finger dragged on
-    // draws an arrow from there to where it is lifted.
+    // A long press on the map (as long as other apps take one), the one way to add an item: the Add
+    // menu asks which kind, and the pressed spot is its first point (Drawer, RouteEditor). A ring
+    // around the finger shows the press filling up; a finger that travels is moving the map.
     private var holdAt: PointF? = null
-    private var holdSpot: LatLng? = null          // the hold is done: a marker or an arrow starts here
-    private var dragging = false
+    private var holdSpot: LatLng? = null          // the press is done: the menu is open for this spot
     private val holdDone = Runnable {
         val at = holdAt ?: return@Runnable
         b.hold.stop()
-        holdSpot = spotAt(at) ?: return@Runnable endHold()
+        val spot = spotAt(at) ?: return@Runnable endHold()
+        holdSpot = spot
         b.map.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-        // From here the finger draws: the map lets go of it, and does not move under it.
+        // From here the map lets go of the finger, and does not move under it.
         val cancel = MotionEvent.obtain(SystemClock.uptimeMillis(), SystemClock.uptimeMillis(), MotionEvent.ACTION_CANCEL, at.x, at.y, 0)
         b.map.onTouchEvent(cancel)
         cancel.recycle()
+        chooseKind(spot)
+    }
+
+    /** The Add menu: what to make at the pressed spot. */
+    private fun chooseKind(spot: LatLng) {
+        val first = spot.latitude to spot.longitude
+        val kinds = listOf("Point", "Arrow", "Circle", "Rectangle", "Polygon", "Route")
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Add")
+            .setItems(kinds.toTypedArray()) { _, i ->
+                when (kinds[i]) {
+                    "Point" -> mark(first.first, first.second)
+                    "Arrow" -> drawer.start(Drawer.Kind.ARROW, first)
+                    "Circle" -> drawer.start(Drawer.Kind.CIRCLE, first)
+                    "Rectangle" -> drawer.start(Drawer.Kind.RECT, first)
+                    "Polygon" -> drawer.start(Drawer.Kind.POLYGON, first)
+                    "Route" -> routes.start(null, first)
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     /** The point under a finger. A finger on the position symbol means "where I am": the position itself. */
@@ -1436,39 +1455,28 @@ class MainActivity : AppCompatActivity() {
         return m.projection.fromScreenLocation(at)
     }
 
-    /** Watches a finger on the map. Returns true while it draws (the map then does not see it). */
+    /** Watches a finger on the map. Returns true once a long press opened the Add menu (the map then does not see the rest). */
     private fun watchHold(e: MotionEvent): Boolean {
-        // While a route is drawn, a finger on one of its points or dots drags it; the hold does nothing.
+        // While a route is drawn, a finger on one of its points or dots drags it; the press does nothing.
         if (panels.screen == Screen.ROUTE) return routes.touch(e)
-        val start = holdSpot
+        val pressed = holdSpot != null
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> if (map != null && panels.screen != Screen.SAVE && panels.screen != Screen.MOVE) {
+            MotionEvent.ACTION_DOWN -> if (map != null && panels.screen != Screen.SAVE && panels.screen != Screen.MOVE && panels.screen != Screen.DRAW) {
                 holdAt = PointF(e.x, e.y)
-                b.hold.start(e.x, e.y, HOLD_MS)
-                b.map.postDelayed(holdDone, HOLD_MS)
+                val ms = ViewConfiguration.getLongPressTimeout().toLong()
+                b.hold.start(e.x, e.y, ms)
+                b.map.postDelayed(holdDone, ms)
             }
             MotionEvent.ACTION_MOVE -> {
                 val at = holdAt ?: return false
-                if (start == null) {
-                    // A finger does not keep perfectly still for two seconds; one that travels is moving the map.
-                    if (hypot(e.x - at.x, e.y - at.y) > dp(14)) endHold()
-                    return false
-                }
-                if (!dragging && hypot(e.x - at.x, e.y - at.y) > dp(ARROW_MIN_DP)) dragging = true
-                if (dragging) map?.projection?.fromScreenLocation(PointF(e.x, e.y))?.let { drawDrag(start, it) }
-                return true
+                if (pressed) return true
+                // A finger does not keep perfectly still; one that travels is moving the map.
+                if (hypot(e.x - at.x, e.y - at.y) > dp(14)) endHold()
+                return false
             }
-            MotionEvent.ACTION_UP -> {
-                if (start == null) { endHold(); return false }
-                val end = if (dragging) spotAt(PointF(e.x, e.y)) else null
+            else -> {                               // lifted, a second finger, or the system took the touch
                 endHold()
-                if (end != null) arrow(start, end) else mark(start.latitude, start.longitude)
-                return true
-            }
-            else -> {                               // a second finger, or the system took the touch
-                val drawing = start != null
-                endHold()
-                return drawing
+                return pressed
             }
         }
         return false
@@ -1477,13 +1485,17 @@ class MainActivity : AppCompatActivity() {
     private fun endHold() {
         holdAt = null
         holdSpot = null
-        dragging = false
         b.map.removeCallbacks(holdDone)
         b.hold.stop()
-        style?.getSourceAs<GeoJsonSource>(DRAG)?.setGeoJson(FeatureCollection.fromFeatures(emptyList()))
     }
 
-    private fun drawDrag(from: LatLng, to: LatLng) = drawLines(listOf(listOf(from, to)), prefs.color)
+    /** While an arrow or a shape is drawn: dashed lines and the dots of its points so far, in the color new items get. */
+    internal fun sketch(lines: List<List<LatLng>>, dots: List<LatLng>) {
+        val features = lines.map { l ->
+            Feature.fromGeometry(LineString.fromLngLats(l.map { Point.fromLngLat(it.longitude, it.latitude) })).apply { addStringProperty("color", prefs.color) }
+        } + dots.map { Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude)).apply { addStringProperty("color", prefs.color) } }
+        style?.getSourceAs<GeoJsonSource>(DRAG)?.setGeoJson(FeatureCollection.fromFeatures(features))
+    }
 
     /** While a route's point or dot is dragged: dashed lines in the route's color (none: the preview goes). */
     internal fun preview(lines: List<List<LatLng>>) = drawLines(lines, routes.editing?.let(markers::get)?.color ?: prefs.color)
@@ -1495,10 +1507,11 @@ class MainActivity : AppCompatActivity() {
         style?.getSourceAs<GeoJsonSource>(DRAG)?.setGeoJson(FeatureCollection.fromFeatures(features))
     }
 
-    /** A new arrow from where the finger held to where it was lifted. */
-    private fun arrow(from: LatLng, to: LatLng) {
+    /** A new arrow from its start to its head (Drawer). */
+    internal fun arrow(from: LatLng, to: LatLng) {
         b.map.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
         val m = markers.addArrow(from.latitude to from.longitude, to.latitude to to.longitude, prefs.color)
+        showGroup(m.group)
         markersChanged()
         openMarker(m.id, fromList = false)
     }
@@ -1509,6 +1522,13 @@ class MainActivity : AppCompatActivity() {
         val p = m.projection.toScreenLocation(at)
         // While a route is drawn, a tap is a new point with Add Points on, and otherwise nothing.
         if (panels.screen == Screen.ROUTE) { routes.tap(spotAt(p) ?: at); return true }
+        // While an arrow or a shape is drawn, a tap is its next point; on a polygon's first corner, it closes it.
+        if (panels.screen == Screen.DRAW) {
+            val onFirst = drawer.first?.let { f -> m.projection.toScreenLocation(LatLng(f.first, f.second)).let { hypot(it.x - p.x, it.y - p.y) < dp(20) } } == true
+            b.map.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            drawer.tap(spotAt(p) ?: at, onFirst)
+            return true
+        }
         // After Move in a marker's panel, the next tap is the marker's new position.
         if (panels.screen == Screen.MOVE) {
             val spot = spotAt(p) ?: return true
@@ -1574,6 +1594,58 @@ class MainActivity : AppCompatActivity() {
         val pad = IntArray(4) { mapPadding[it].toInt() + dp(40) }
         val fit = m.getCameraForLatLngBounds(bounds, pad) ?: return
         m.animateCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder().target(fit.target).zoom(fit.zoom).build()), 400)
+    }
+
+    /** A new shape drawn here (Drawer): this device's own until it is shared, in Ungrouped; its panel opens. */
+    internal fun addShape(kind: String, ring: List<Pair<Double, Double>> = emptyList(), center: Pair<Double, Double>? = null, radius: Double = 0.0) {
+        b.map.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+        val s = Shape(markers.newId(), "", ring, center, radius, kind, shapes.nextName(kind), prefs.color, shared = false)
+        shapes.add(s)
+        showGroup(s.group)
+        markersChanged()
+        openShape(s.id, fromList = false)
+    }
+
+    /** A shape changed here (name, color, group): a shared one on all devices. */
+    internal fun changeShape(s: Shape) {
+        val now = if (s.shared) {
+            val at = ShareJson.time(System.currentTimeMillis())
+            s.copy(feature = Drawings.editedShapeFeature(s, prefs.uid, at), updated = at, by = prefs.uid)
+        } else s
+        shapes.update(s.id, now)
+        if (s.shared) sharing.shapeEdited(s.id)
+        markersChanged()
+    }
+
+    /** Share with All Devices for a shape, or taken back: it then goes from the server and stays here. */
+    internal fun shareShape(id: String, on: Boolean) {
+        val s = shapes.get(id) ?: return
+        if (on == s.shared) return
+        val now = if (on) {
+            val at = ShareJson.time(System.currentTimeMillis())
+            val ready = s.copy(shared = true, updated = at, by = prefs.uid)
+            ready.copy(feature = Drawings.sharedShapeFeature(ready, prefs.uid, at).toString())
+        } else {
+            sharing.removed(id)
+            s.copy(shared = false, feature = "", updated = "", by = "")
+        }
+        shapes.update(id, now)
+        if (on) sharing.shapeEdited(id)
+        markersChanged()
+    }
+
+    /** A shape deleted here; a shared one from all devices. */
+    internal fun deleteShape(id: String) {
+        if (shapes.get(id)?.shared == true) sharing.removed(id)
+        shapes.update(id, null)
+        markersChanged()
+    }
+
+    /** A new item went into a hidden group: the group is shown, so that the item is seen. */
+    internal fun showGroup(name: String) {
+        if (!hidden(name)) return
+        setGroupState(groupState(name).copy(hidden = false))
+        toast("${name.ifEmpty { "Ungrouped" }} was hidden on the map. It is shown again.")
     }
 
     internal fun openMarker(id: String, fromList: Boolean) {
@@ -2098,10 +2170,6 @@ class MainActivity : AppCompatActivity() {
         const val NETBIRD_WAIT_MS = 12_000
         /** The screen, as a user of the NetBird client. */
         const val SCREEN = "screen"
-        /** How long a finger rests on the map to mark the spot. */
-        const val HOLD_MS = 2000L
-        /** How far a finger must travel after the hold to draw an arrow rather than make a marker. */
-        const val ARROW_MIN_DP = 24
         /** The map before any server is known: one plain colour. */
         const val BLANK = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#000000"}}]}"""
     }

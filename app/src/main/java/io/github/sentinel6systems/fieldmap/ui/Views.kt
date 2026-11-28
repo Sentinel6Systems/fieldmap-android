@@ -163,8 +163,8 @@ class ScaleBarView @JvmOverloads constructor(context: Context, attrs: AttributeS
 }
 
 /**
- * The ring that fills around a finger resting on the map: when it is full, the spot is
- * marked. It appears only after a moment, so that a tap or a drag shows nothing.
+ * The ring that fills around a finger resting on the map: when it is full, the Add menu opens.
+ * It appears only after a moment, so that a tap or a drag shows nothing.
  */
 class HoldView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
     private var x = 0f
@@ -204,6 +204,6 @@ class HoldView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
 
     private companion object {
         /** The part of the wait that passes before anything is drawn. */
-        const val SHOWN_FROM = 0.15f
+        const val SHOWN_FROM = 0.4f
     }
 }

@@ -55,11 +55,11 @@ class RouteEditor(private val a: MainActivity) {
     val canUndo get() = history.canUndo
     val changed get() = history.canUndo
 
-    /** Draws a new route (id null) or changes the points of one. */
-    fun start(id: String?) {
+    /** Draws a new route (id null; `first`: its first point, from the Add menu) or changes the points of one. */
+    fun start(id: String?, first: Pair<Double, Double>? = null) {
         val route = id?.let { a.markers.get(it) }?.route
         if (id != null && route == null) return
-        points = route?.points.orEmpty().toMutableList()
+        points = (route?.points ?: listOfNotNull(first)).toMutableList()
         type = route?.type ?: a.prefs.routeType
         options = route?.options.orEmpty()
         avoid = route?.avoid.orEmpty()
@@ -165,6 +165,7 @@ class RouteEditor(private val a: MainActivity) {
         val (options, avoid, alternative) = Triple(options, avoid, alternative)
         if (id == null) {
             val m = a.markers.addRoute(list, a.prefs.color, type, options, avoid, alternative)
+            a.showGroup(m.group)
             a.markersChanged()
             a.openMarker(m.id, fromList = true)
         } else {

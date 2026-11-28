@@ -158,6 +158,20 @@ way; the remote gateway's 404, a 503 and a cut-off answer are asked again later 
 no way for is asked of the server. Server legs run on threads of their own and are asked again when the server's
 routing data is newer. Routing data comes only for the device's own routes. A dot dragged on a full route holds
 the finger to the end.
+
+0.2.7 (Add menu): a long press (the system's long-press time) opens **Add** with Point, Arrow, Circle,
+Rectangle, Polygon and Route; the pressed spot is the first point and taps add the rest. Shapes drawn on the
+device are its own until shared; every shape's panel can rename, recolor, regroup, share and delete it. A new item
+in a hidden group shows the group again. Unit tests: the shared shape's feature against the server's rules (one
+closed ring of 4 to 200 points at six decimals, a circle's center and a rectangle's corners as [lon, lat]), read
+back to the same shape, an edit keeping what the server's feature holds, this device's own shapes kept through a
+full answer of the server, and the store, names and drawing rules. The features also passed the server's own
+clean_marker (tools/share-server.py). On an emulator with no server: each of the six kinds, Cancel and Back while
+drawing, a polygon finished by Finish Shape and by its first corner, a shape's color, name and group changed,
+Show on Map, Delete, and a hidden Ungrouped shown again. On a phone with a real server: the long press and the
+Add menu, a circle drawn by one tap, its panel, Show on Map, Delete, and a hidden Ungrouped shown again with the
+arrows in it. Not yet tried: sharing a drawn shape with a real server (sharing was switched off on it).
+
 ## Not tested yet
 
 A server whose Wi-Fi has no internet, a download of several gigabytes, a long drive or hike, and

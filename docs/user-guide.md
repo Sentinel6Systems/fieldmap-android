@@ -11,7 +11,7 @@ the fieldmap-server machine, and the **local network** is the Wi-Fi or home netw
 3. [Download offline areas](#download-offline-areas)
 4. [Use the map offline](#use-the-map-offline)
 5. [Read and write MGRS coordinates](#read-and-write-mgrs-coordinates)
-6. [Markers and arrows](#markers-and-arrows)
+6. [Markers, arrows and shapes](#markers-arrows-and-shapes)
 7. [Groups](#groups)
 8. [Routes](#routes)
 9. [Track recording](#track-recording)
@@ -130,7 +130,7 @@ For most uses, 6 digits (100 m) or 8 digits (10 m) are enough.
 8. Write the parts in this order: zone and square, then right, then up. Example: **13S DC 961 990**.
 
 **Get the reference without reading it.** The top strip shows your own position. For another place, put a marker
-on it (touch and hold the map): its panel shows the reference to 1 m.
+on it (touch and hold the map, then choose **Point**): its panel shows the reference to 1 m.
 
 **Write and say a reference correctly:**
 
@@ -138,17 +138,31 @@ on it (touch and hold the map): its panel shows the reference to 1 m.
 - Keep the zeros at the start. Write **0412**, not **412**. A missing zero moves the location.
 - Do not change the order. The easting (right) is always first, and the northing (up) is always second.
 
-## Markers and arrows
+## Markers, arrows and shapes
 
-- **Add a marker:** touch and hold the map for 2 seconds, until the ring around your finger fills. To mark your own
-  location, touch and hold the blue dot.
-- **Draw an arrow:** touch and hold for 2 seconds, keep holding and drag, then lift your finger where the arrow
-  should point. Its panel shows **Length and Bearing**, **Start** and **Head**; **Move Start** and **Move End**
-  move its ends.
+**Add an item:** touch and hold the map until the ring around your finger fills (about half a second). The **Add**
+menu asks what to make. The place you hold is its first point; to start at your own location, touch and hold the
+blue dot. Then tap the map for the rest, as the panel says. You can move and zoom the map between taps.
+
+- **Point:** a marker, at once.
+- **Arrow:** starts where you held. Tap where it points. Its panel shows **Length and Bearing**, **Start** and
+  **Head**; **Move Start** and **Move End** move its ends.
+- **Circle:** its center is where you held. Tap the edge to set the radius.
+- **Rectangle:** one corner is where you held. Tap the opposite corner.
+- **Polygon:** its first corner is where you held. Tap each next corner (at most 199). To finish, tap the first
+  corner again or press **Finish Shape**; a polygon needs at least 3 corners.
+- **Route:** **New Route** with its first point where you held (see [Routes](#routes)).
+
+**Cancel**, Back or closing the panel drops an arrow or shape that is not finished. New items go to
+**Ungrouped**. If that group is hidden on the map, the app shows it again and says so.
+
 - **Edit an item:** tap it. The panel lets you change the **Name**, **Color** (12 colors) and **Group** and shows
   its **Location**, distance and bearing. **Delete** removes it.
 - **Items on top of each other:** when you tap where more than one item is (a marker on an arrow, a route through a
   shape), **Which One?** lists them with their name, kind and group. Tap the one you want.
+- **Edit a shape:** tap its outline or its name. Its panel lets you change the **Name**, **Color** and **Group**, and
+  shows its **Size** (radius or sides, and area) and **Center**. **Share with All Devices** works as for markers.
+  **Show on Map** brings it into view, and **Delete** removes it. To change its outline, delete it and draw it again.
 - **Move a marker:** press **Move** in its panel, then tap the new place (or tap the blue dot for your location).
   Back keeps it where it was.
 - **Import / Export:** **Menu** › **Markers** › **Export** writes a GeoJSON file. The server's map can import it
@@ -171,10 +185,9 @@ has items), then each group.
   deleted on all devices.
 - A shared item that you move to another group moves on all devices.
 
-**Shapes from the server's map.** Circles, rectangles and polygons drawn on the server's map and shared show in
-the app too, filled lightly in their color, and in the list under their group. Tap one to see its **Name**,
-**Group**, **Size** (radius or sides, and area) and **Center**; **Show on Map** brings it into view. The app shows
-shapes but does not draw them: change or delete them on the server's map.
+**Shapes.** Circles, rectangles and polygons, drawn here or on the server's map and shared, show filled lightly in
+their color, and in the list under their group. A shared one from the server's map can be renamed, recolored,
+moved to another group or deleted here too, on all devices.
 
 ## Routes
 
@@ -187,7 +200,8 @@ it out on the device, so it also works offline.
 > that follow on from each other:** end the first where the next one starts (for example "Egress 1" and "Egress
 > 2"), and keep them in the same group.
 
-1. Go to **Menu** › **Markers** › **New Route**.
+1. Touch and hold the map where the route starts and choose **Route**, or go to **Menu** › **Markers** ›
+   **New Route**.
 2. **Add Points at End** is on: tap the map to add each point, in order. Change the points as in **Edit a route**
    below.
 3. Tap **Route Type** to choose **Driving**, **Walking**, **Bicycle** or **Straight Line**.
@@ -203,8 +217,7 @@ the same roads on every device:
   or **Hard**. **Use Any Road or Trail** takes the shortest way on any road, track or trail open on foot, busy roads
   too; the other Walking options then do not apply.
 - **Avoid Areas In:** a group from the server's map. The route keeps away from that group's markers (100 m around
-  each), circles, rectangles and polygons, and does not cross its arrows. The app has no groups of its own: it
-  lists the groups of the items it got from the server or a file. A group with more than 400 points in all is
+  each), circles, rectangles and polygons, and does not cross its arrows. A group with more than 400 points in all is
   avoided only in part, and the route's panel says so.
 - **Way:** **Best Way**, or the router's **Second Way**, **Third Way** or **Fourth Way**.
 
@@ -320,11 +333,11 @@ app, it starts sharing again the next time you open it.
 sending. Tap one to see its **Shared Location**: name, last update, position, distance and bearing. **Menu** ›
 **Location Sharing** lists them. You see the others even when you're not sharing yourself.
 
-**Share a marker, arrow or route:** tap it and tick **Share with All Devices**. Every device (and browser on the
+**Share a marker, arrow, route or shape:** tap it and tick **Share with All Devices**. Every device (and browser on the
 server's map) then has it and can change or delete it; the last change wins. Untick to keep it on your device only.
 Deleting a shared item asks first and removes it everywhere. Shared items stay on the device when you're offline,
-and changes you make offline are sent when the connection returns. With a paired mesh radio, they also go over the
-mesh.
+and changes you make offline are sent when the connection returns. With a paired mesh radio, markers, arrows and
+routes also go over the mesh (shapes do not).
 
 **Battery:** in the background the app sends your location about three times a minute when you move and once a
 minute when you don't, and turns the GPS off in between.

@@ -54,17 +54,18 @@ data class PlannedRoute(
 )
 
 /**
- * A shape of the map in the browser, shared through the server: a circle (`center`, `radius` in
- * meters) or an outline (a rectangle or polygon: `ring`, without its closing point), lat to lon.
- * `kind`: "circle", "rect" or "polygon". The app shows the shared ones (data/ShapeStore.kt) and
- * keeps routes away from a group's, but draws none of its own. `feature`: the feature as the
- * server gave it, to send it back with another group (Rename Group).
+ * A shape as on the map in the browser: a circle (`center`, `radius` in meters) or an outline (a
+ * rectangle or polygon: `ring`, without its closing point), lat to lon. `kind`: "circle", "rect"
+ * or "polygon". Shared through the server (the map in the browser's, or this device's with Share
+ * with All Devices), or this device's own (`shared` false). Kept in data/ShapeStore.kt; routes
+ * keep away from a group's. `feature`: a shared one's feature as the server keeps it, sent again
+ * when it changes here; `updated` and `by`: when and by whom it was changed last.
  */
 data class Shape(
     val id: String, val group: String, val ring: List<Pair<Double, Double>> = emptyList(),
     val center: Pair<Double, Double>? = null, val radius: Double = 0.0,
     val kind: String = if (center != null) "circle" else "polygon", val label: String = "", val color: String = Palette.DEFAULT,
-    val feature: String = "",
+    val feature: String = "", val shared: Boolean = true, val updated: String = "", val by: String = "",
 )
 
 /**
@@ -241,7 +242,8 @@ object Drawings {
         // Named and colored as the map in the browser reads it (print/src/shared.js describe).
         val label = ((fm.opt("label") as? String) ?: (p.opt("name") as? String)).orEmpty().take(MAX_LABEL)
         val color = colour(fm.opt("color")) ?: listOf("marker-color", "stroke", "fill").firstNotNullOfOrNull { colour(p.opt(it)) } ?: Palette.DEFAULT
-        val base = Shape(id, group, label = label, color = color, feature = f.toString())
+        val base = Shape(id, group, label = label, color = color, feature = f.toString(),
+            updated = (p.opt("updated") as? String).orEmpty(), by = (p.opt("by") as? String).orEmpty())
         val radius = (fm.opt("radius") as? Number)?.toDouble()
         val center = if (kind == "circle") place(fm.opt("center")) else null
         if (center != null && radius != null && radius.isFinite() && radius > 0) return base.copy(center = center, radius = radius, kind = "circle")
@@ -276,6 +278,43 @@ object Drawings {
     }
 
     /** A position of "fieldmap": [lon, lat], or { lng, lat } as the print tool's files have it. */
+    /**
+     * A shape as this device shares it: the feature PUT to /mapshare/markers/<id>, as the map in
+     * the browser makes it (print/src/shared.js featureFromItem): its outline closed, positions
+     * [lon, lat] to six decimals, a circle's center and radius or a rectangle's two corners in
+     * "fieldmap", changed by `by` at `updated` (UTC, ISO 8601 to the second).
+     */
+    fun sharedShapeFeature(s: Shape, by: String, updated: String): JSONObject {
+        fun pos(p: Pair<Double, Double>) = JSONArray().put(p.second).put(p.first)
+        fun r6(v: Double) = Math.round(v * 1e6) / 1e6
+        val label = s.label.take(MAX_LABEL)
+        val fieldmap = JSONObject().put("kind", s.kind).put("label", label).put("color", s.color).put("id", s.id).put("shared", true)
+        if (s.group.isNotEmpty()) fieldmap.put("group", s.group)
+        if (s.center != null) fieldmap.put("center", pos(s.center)).put("radius", s.radius)
+        if (s.kind == "rect" && s.ring.size == 4) fieldmap.put("points", JSONArray().put(pos(s.ring[0])).put(pos(s.ring[2])))
+        val ring = Shapes.ring(s)
+        val coords = JSONArray().put(JSONArray().apply { for ((lat, lon) in ring + ring.take(1)) put(JSONArray().put(r6(lon)).put(r6(lat))) })
+        return JSONObject().put("type", "Feature").put("id", s.id)
+            .put("geometry", JSONObject().put("type", "Polygon").put("coordinates", coords))
+            .put("properties", JSONObject().put("name", label).put("stroke", s.color).put("marker-color", s.color).put("fill", s.color)
+                .put("fieldmap", fieldmap).put("by", by).put("updated", updated))
+    }
+
+    /**
+     * A shared shape's feature after a change here (name, color, group): the one the server keeps,
+     * with what changed, so that what the map in the browser keeps in it stays (Groups.moveShape);
+     * a new one when there is none yet.
+     */
+    fun editedShapeFeature(s: Shape, by: String, updated: String): String {
+        if (s.feature.isEmpty()) return sharedShapeFeature(s, by, updated).toString()
+        val f = JSONObject(Groups.moveShape(s.feature, s.id, s.group, by, updated))
+        val p = f.getJSONObject("properties")
+        val label = s.label.take(MAX_LABEL)
+        p.put("name", label).put("stroke", s.color).put("marker-color", s.color).put("fill", s.color)
+        p.getJSONObject("fieldmap").put("label", label).put("color", s.color)
+        return f.toString()
+    }
+
     private fun place(v: Any?): Pair<Double, Double>? = when (v) {
         is JSONArray -> point(v)
         is JSONObject -> if (v.has("lng") && v.has("lat")) point(JSONArray().put(v.optDouble("lng")).put(v.optDouble("lat"))) else null

@@ -126,8 +126,8 @@ class Sharing(private val a: MainActivity) {
     fun serverChanged() {
         if (on) leave()
         a.markers.replaceAll(a.markers.markers.map { if (it.shared) it.copy(shared = false, updated = "", by = "") else it })
-        // The shapes are the old server's: they go with it.
-        a.shapes.clear()
+        // The old server's shapes go with it; those this phone made stay, as its own.
+        a.shapes.serverChanged(a.prefs.uid)
         a.prefs.pending = Pending()
         box = Box.UNKNOWN
         base = null
@@ -146,7 +146,7 @@ class Sharing(private val a: MainActivity) {
         return m.copy(shared = true, updated = ShareJson.time(System.currentTimeMillis()), by = a.prefs.uid).also(MeshShare::markerChanged)
     }
 
-    /** A shared shape was moved to another group here: the box is to hear of it. */
+    /** A shared shape was changed or shared here: the box is to hear of it. */
     fun shapeEdited(id: String) {
         val p = a.prefs.pending
         a.prefs.pending = p.copy(put = p.put + id, deleted = p.deleted - id)
@@ -330,14 +330,19 @@ class Sharing(private val a: MainActivity) {
 
     private suspend fun send(to: String): Long? {
         for (id in a.prefs.pending.put) {
-            // A shared shape moved to another group here (Rename Group): its feature as the server keeps it.
-            val shape = if (a.markers.get(id) == null) a.shapes.get(id)?.takeIf { it.feature.isNotEmpty() } else null
+            // A shared shape changed or shared here: its feature as the server keeps it.
+            val shape = if (a.markers.get(id) == null) a.shapes.get(id)?.takeIf { it.shared && it.feature.isNotEmpty() } else null
             if (shape != null) {
                 val r = ShareClient.put(to + "markers/" + id, shape.feature)
                 val p = a.prefs.pending
                 when (r.code) {
                     200 -> if (a.shapes.get(id)?.feature == shape.feature) a.prefs.pending = p.copy(put = p.put - id)
-                    400, 413, 507 -> a.prefs.pending = p.copy(put = p.put - id)
+                    // Refused as it is, or the box is full: it stays on this phone only.
+                    400, 413, 507 -> {
+                        a.prefs.pending = p.copy(put = p.put - id)
+                        a.shapes.get(id)?.let { a.shapes.update(id, it.copy(shared = false, feature = "", updated = "", by = "")) }
+                        a.toast("The server did not take ${shape.label.ifEmpty { "the shape" }}. It stays on this device only.")
+                    }
                     else -> return trouble(r) ?: info.interval * 1000L
                 }
                 continue
