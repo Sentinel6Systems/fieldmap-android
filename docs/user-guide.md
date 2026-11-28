@@ -241,12 +241,13 @@ routing data for it. **Menu** › **Offline Areas** shows its state under **Rout
 build the **Routing Data** layer on the server first.
 
 Routing data also comes for your routes: while connected, the app downloads the server's routing data for the
-places your routes go (each routing file covers 5° by 5°), so a route planned while connected can be changed and
+places your own routes go (each routing file covers 5° by 5°; not for routes shared by other devices), so a route planned while connected can be changed and
 worked out again later with no connection. A new route in a new place starts this download. When you delete the
 last route and offline area in a place, the app removes its routing data.
 
-Where the device has no routing data yet, the app asks the server to work out the legs while the top of the
-screen shows **Connected**. With no connection, those legs stay straight and dashed, and the app works them out
+Where the device has no routing data yet, or finds no way with what it has, the app asks the server to work out
+the legs while the top of the screen shows **Connected**. When the server gets new routing data, the app asks it
+again for the legs it worked out. With no connection, those legs stay straight and dashed, and the app works them out
 when the server is back in reach.
 
 > **Tip: place the points to fit the area.** Each leg between two points is worked out on its own, so the

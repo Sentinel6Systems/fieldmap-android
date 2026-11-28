@@ -1381,9 +1381,14 @@ class MainActivity : AppCompatActivity() {
         scope.launch { if (routingFiles.sync(home, boxes)) routeLines.dataChanged() }
     }
 
-    /** The points of the routes on the device that follow roads or trails, and of the route being drawn. */
+    /**
+     * The points of this device's own routes that follow roads or trails, and of the route being
+     * drawn or edited. Not those shared by other devices: a route far away would start a large
+     * download (also over the remote link), and its going would remove the files again.
+     */
     private fun routePoints(): List<Pair<Double, Double>> =
-        (markers.markers.mapNotNull { it.route } + listOfNotNull(routes.route)).filter { it.type.profile != null }.flatMap { it.points }
+        (markers.markers.filter { !it.shared || it.by.isEmpty() || it.by == prefs.uid }.mapNotNull { it.route } + listOfNotNull(routes.route))
+            .filter { it.type.profile != null }.flatMap { it.points }
 
     // The routing files the routes' points are in, as last asked for: a change asks the server again.
     private var routeSquares = emptySet<String>()

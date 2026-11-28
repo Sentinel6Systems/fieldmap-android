@@ -875,8 +875,8 @@ class Panels(private val a: MainActivity) {
         // As on the map in the browser: how many legs are straight, how many end off the road.
         return listOfNotNull(
             if (noWay > 0) count(noWay, "straight leg", "straight legs") + ": no route found." else null,
-            if (noAnswer > 0) count(noAnswer, "straight leg", "straight legs") + ": no routing data on this device for the area, and the server " +
-                "is not in reach. The route is worked out when the server is back. To route there with no connection, " +
+            if (noAnswer > 0) count(noAnswer, "straight leg", "straight legs") + ": the server is not in reach, and this device has no routing " +
+                "data or no way there. The route is worked out when the server is back. To route there with no connection, " +
                 "download an offline area there while connected to the server." else null,
             if (offRoad > 0) count(offRoad, "leg ends", "legs end") + " off road (dashed)." else null,
             if (a.routeLines.request(r)?.tooMuch == true) "${r.avoid} has too many points to avoid all of them." else null,

@@ -218,8 +218,11 @@ class RouteEditor(private val a: MainActivity) {
 
     /* ---------- a finger on a point or on the dot of a leg ---------- */
 
-    /** What a finger holds: point `index`, or the dot of the leg after point `index`. */
-    private class Drag(val dot: Boolean, val index: Int, val x: Float, val y: Float) { var moved = false }
+    /**
+     * What a finger holds: point `index`, or the dot of the leg after point `index`. `blocked`: a
+     * dot of a full route; the finger is held to the end, so that the map does not get half a gesture.
+     */
+    private class Drag(val dot: Boolean, val index: Int, val x: Float, val y: Float) { var moved = false; var blocked = false }
     private var drag: Drag? = null
 
     /**
@@ -236,9 +239,10 @@ class RouteEditor(private val a: MainActivity) {
             }
             MotionEvent.ACTION_MOVE -> {
                 val d = drag ?: return false
+                if (d.blocked) return true
                 if (!d.moved) {
                     if (hypot(e.x - d.x, e.y - d.y) < a.dp(8)) return true
-                    if (d.dot && list.size >= Drawings.MAX_ROUTE_POINTS) { drag = null; full(); return true }
+                    if (d.dot && list.size >= Drawings.MAX_ROUTE_POINTS) { d.blocked = true; full(); return true }
                     d.moved = true
                 }
                 val at = map.projection.fromScreenLocation(PointF(e.x, e.y))
@@ -249,6 +253,7 @@ class RouteEditor(private val a: MainActivity) {
                 val d = drag ?: return false
                 drag = null
                 a.preview(emptyList())
+                if (d.blocked) return true
                 val at = map.projection.fromScreenLocation(PointF(e.x, e.y)).let { it.latitude to it.longitude }
                 if (d.moved) {
                     // Let go: the point moves, or a new one goes on the leg; now its legs are worked out.

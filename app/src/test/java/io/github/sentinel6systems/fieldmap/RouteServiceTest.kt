@@ -56,6 +56,8 @@ class RouteServiceTest {
         assertEquals("0.000001", RouteService.r6(0.000001))
         assertEquals("12", RouteService.r6(12.0))
         assertEquals("-0.5", RouteService.r6(-0.5))
+        assertEquals("-105.04431", Routes.r5(-105.0443071))
+        assertEquals("0", Routes.decimals(-0.0000001, 6))
     }
 
     @Test
@@ -86,18 +88,25 @@ class RouteServiceTest {
                 val c = try { socket.accept() } catch (e: Exception) { break }
                 c.use {
                     val path = it.getInputStream().bufferedReader().readLine().orEmpty().split(" ").getOrElse(1) { "" }
+                    var extra = ""
                     val (code, body) = when {
                         path.startsWith("/routing/index.json") -> 200 to """{"made":"2026-11-28T10:30:00Z","files":[]}"""
                         path.startsWith("/routing/route?") -> {
                             synchronized(asked) { asked += path.substringAfter("?") }
-                            if (path.contains("trekking")) 500 to "no way"
-                            else 200 to """{"features":[{"geometry":{"type":"LineString","coordinates":[[-105.04,38.84],[-105.0,38.85]]}}]}"""
+                            when {
+                                // The route service's no way (its nginx.conf), the remote gateway (no route service), the service down, a cut-off answer.
+                                path.contains("trekking") -> { extra = "X-Route-No-Way: 1\r\n"; 404 to "" }
+                                path.contains("car-vario&v") && path.contains("lonlats=1,") -> 404 to "not here"
+                                path.contains("profile:iswet") -> 503 to ""
+                                path.contains("profile:allow_steps") -> 200 to "{\"features\":["
+                                else -> 200 to """{"features":[{"geometry":{"type":"LineString","coordinates":[[-105.04,38.84],[-105.0,38.85]]}}]}"""
+                            }
                         }
                         else -> 404 to ""
                     }
                     val bytes = body.toByteArray()
                     it.getOutputStream().apply {
-                        write("HTTP/1.1 $code X\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n".toByteArray())
+                        write("HTTP/1.1 $code X\r\n${extra}Content-Length: ${bytes.size}\r\nConnection: close\r\n\r\n".toByteArray())
                         write(bytes)
                         flush()
                     }
@@ -112,6 +121,11 @@ class RouteServiceTest {
             assertEquals(listOf(38.84 to -105.04, 38.85 to -105.0), (got as RouteService.Answer.Line).line)
             assertTrue(asked[0], asked[0].contains("&profile:avoid_motorways=1&v=20261128103000&format=geojson"))
             assertTrue(service.leg(home, a, b, "trekking", emptyMap()) === RouteService.Answer.NoWay)
+            // Only that answer is kept as no way: anything else is asked again later.
+            assertTrue("404 without the header", service.leg(home, 1.0 to 1.0, b, "car-vario", emptyMap()) === RouteService.Answer.NoAnswer)
+            assertTrue("503", service.leg(home, a, b, "hiking-mountain", mapOf("profile:iswet" to "1")) === RouteService.Answer.NoAnswer)
+            assertTrue("cut off", service.leg(home, a, b, "hiking-mountain", mapOf("profile:allow_steps" to "0")) === RouteService.Answer.NoAnswer)
+            assertEquals("20261128103000", service.askVersion(home))
         } finally { socket.close() }
         assertTrue(RouteService().leg(home, a, b, "car-vario", emptyMap()) === RouteService.Answer.NoAnswer)
     }

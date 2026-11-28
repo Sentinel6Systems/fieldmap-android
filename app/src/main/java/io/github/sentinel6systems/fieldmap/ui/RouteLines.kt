@@ -52,9 +52,12 @@ class LegLine(val line: List<Pair<Double, Double>>, val state: LegState, val hea
  * line along the roads, then straight to the point. Only then is the leg drawn straight. The same
  * rules as the map in the browser.
  *
- * A leg whose routing files are not on the device (no offline area there) is asked of the server's
- * route service instead (server/RouteService.kt), while the server is in reach. When it does not
- * answer, the leg is straight for now and asked again when the server is back in reach.
+ * A leg whose routing files are not on the device (no offline area or route there yet), or for
+ * which the device finds no way (its way may cross a square that is not on the device), is asked
+ * of the server's route service (server/RouteService.kt) while the server is in reach, on threads
+ * of their own, so that a slow leg there does not hold up the ones the device works out. When it
+ * does not answer, the leg is straight for now and asked again when the server is back in reach.
+ * The server's answers are kept with the date of its routing data, and asked again when it has new data.
  */
 class RouteLines(private val a: MainActivity) {
     private val file = File(a.filesDir, "route-lines.json")
@@ -62,11 +65,18 @@ class RouteLines(private val a: MainActivity) {
     private val known = HashMap<String, List<Pair<Double, Double>>?>()     // null: no way
     private val asked = HashSet<String>()
     private val worker = Executors.newSingleThreadExecutor()
+    /** For legs whose routing files are not on the device: the server's answers can take minutes. */
+    private val serverWorker = Executors.newFixedThreadPool(2)
     private val main = Handler(Looper.getMainLooper())
     private var router: Router? = null
     private val service = RouteService()
     /** Legs the server did not answer for: not kept in the file, asked again when it is back. */
     private val unanswered = HashSet<String>()
+    /** Legs the server answered (a line or no way), and the date of its routing data then: asked again when that changes. */
+    private val fromServer = HashSet<String>()
+    private var serverMade: String? = null
+    /** The routing files on the device (their names), read again when they change (dataChanged). */
+    private var onDevice: Set<String> = a.routingFiles.stored().map { it.name }.toSet()
     /** On the main thread: the lines of the roads near a point that a Route Type can use (from the map's tiles). */
     var roadsNear: (Pair<Double, Double>, RouteType) -> List<List<Pair<Double, Double>>> = { _, _ -> emptyList() }
 
@@ -103,12 +113,31 @@ class RouteLines(private val a: MainActivity) {
     /** The whole line of a route as it is drawn now (for a file). */
     fun line(r: PlannedRoute): List<Pair<Double, Double>> = legs(r, ask = false).flatMapIndexed { i, l -> if (i == 0) l.line else l.line.drop(1) }
 
-    /** The server is back in reach: the legs it did not answer for are asked again. */
+    /**
+     * The server is back in reach: the legs it did not answer for are asked again, and those it
+     * answered with older routing data than it has now.
+     */
     fun serverBack() {
-        service.forget()
+        val home = a.prefs.server
+        if (home != null) serverWorker.execute {
+            val made = service.askVersion(home) ?: return@execute
+            main.post {
+                if (serverMade != null && made != serverMade) {
+                    for (k in fromServer) known.remove(k)
+                    fromServer.clear()
+                    redraw()
+                }
+                serverMade = made
+                saveSoon()
+            }
+        }
         if (unanswered.isEmpty()) return
         for (k in unanswered) known.remove(k)
         unanswered.clear()
+        redraw()
+    }
+
+    private fun redraw() {
         a.routesChanged()
         a.panels.refresh()
     }
@@ -121,41 +150,49 @@ class RouteLines(private val a: MainActivity) {
 
     /** New routing files came: legs are worked out again. */
     fun dataChanged() {
+        onDevice = a.routingFiles.stored().map { it.name }.toSet()
         known.clear()
         unanswered.clear()
+        fromServer.clear()
         file.delete()
-        a.routesChanged()
-        a.panels.refresh()
+        redraw()
     }
 
     private fun ask(k: String, p: Pair<Double, Double>, q: Pair<Double, Double>, type: RouteType, request: Routes.Ask) {
         if (!asked.add(k)) return
         // Read on the main thread: the server, whether it is in reach, and the routing files on the device.
         val home = a.prefs.server.takeIf { a.reachable }
-        val onDevice = a.routingFiles.stored().map { it.name }.toSet()
+        val files = onDevice
         var noAnswer = false
+        var server = false
         fun done(line: List<Pair<Double, Double>>?) = main.post {
             asked.remove(k)
             known[k] = line
             if (line == null && noAnswer) unanswered += k
+            else if (server) { fromServer += k; if (serverMade == null) serverMade = service.version }
             saveSoon()
-            a.routesChanged()
-            a.panels.refresh()
+            redraw()
         }
-        // From the routing files on the device when both ends are in them, else from the server.
-        // A line that ends too far from its point is no way either.
-        fun tryLeg(from: Pair<Double, Double>, to: Pair<Double, Double>): List<Pair<Double, Double>>? {
-            val line = if (RouteService.fileFor(from) in onDevice && RouteService.fileFor(to) in onDevice)
-                try { router().leg(from, to, request.profile, request.params) } catch (e: Exception) { null }
-            else if (home == null) { noAnswer = true; null }
-            else when (val got = service.leg(home, from, to, request.profile, request.params)) {
-                is RouteService.Answer.Line -> got.line
-                RouteService.Answer.NoWay -> null
+        fun fromServer(from: Pair<Double, Double>, to: Pair<Double, Double>): List<Pair<Double, Double>>? {
+            if (home == null) { noAnswer = true; return null }
+            return when (val got = service.leg(home, from, to, request.profile, request.params)) {
+                is RouteService.Answer.Line -> { server = true; got.line }
+                RouteService.Answer.NoWay -> { server = true; null }
                 RouteService.Answer.NoAnswer -> { noAnswer = true; null }
             }
+        }
+        // From the routing files on the device when both ends are in them; else, or when they give
+        // no way, from the server. A line that ends too far from its point is no way either.
+        fun tryLeg(from: Pair<Double, Double>, to: Pair<Double, Double>): List<Pair<Double, Double>>? {
+            val local = RouteService.fileFor(from) in files && RouteService.fileFor(to) in files
+            val line = (if (local) try { router().leg(from, to, request.profile, request.params) } catch (e: Exception) { null } else null)
+                // Out of reach of the server, a leg the device has the files for and no way: no way.
+                ?: if (local && home == null) null else fromServer(from, to)
             return line?.takeIf { Routes.roadLeg(p, q, it) != null }
         }
-        worker.execute {
+        val local = RouteService.fileFor(p) in files && RouteService.fileFor(q) in files
+        val on = if (local) worker else serverWorker
+        on.execute {
             tryLeg(p, q)?.let { done(it); return@execute }
             // No answer from the server: no use asking it for the roads nearby now.
             if (noAnswer) { done(null); return@execute }
@@ -163,7 +200,7 @@ class RouteLines(private val a: MainActivity) {
             main.post {
                 val nearQ = try { Routes.nearestRoadPoints(q, roadsNear(q, type)) } catch (e: Exception) { emptyList() }
                 val nearP = try { Routes.nearestRoadPoints(p, roadsNear(p, type)) } catch (e: Exception) { emptyList() }
-                worker.execute {
+                on.execute {
                     val line = nearQ.firstNotNullOfOrNull { tryLeg(p, it) }
                         ?: nearP.firstNotNullOfOrNull { tryLeg(it, q) }
                         ?: if (nearP.isNotEmpty() && nearQ.isNotEmpty()) tryLeg(nearP[0], nearQ[0]) else null
@@ -173,7 +210,8 @@ class RouteLines(private val a: MainActivity) {
         }
     }
 
-    /** On the worker: BRouter's profiles from the app's assets, copied where BRouter reads them. */
+    /** On a worker: BRouter's profiles from the app's assets, copied where BRouter reads them. */
+    @Synchronized
     private fun router(): Router = router ?: run {
         profiles.mkdirs()
         for (name in a.assets.list("brouter").orEmpty()) {
@@ -189,7 +227,8 @@ class RouteLines(private val a: MainActivity) {
         val wanted = (a.markers.markers.mapNotNull { it.route } + listOfNotNull(a.routes.route))
             .flatMap { r -> request(r)?.let { request -> r.points.zipWithNext().map { (p, q) -> key(request, p, q) } }.orEmpty() }.toSet()
         for ((k, line) in known) if (k in wanted && k !in unanswered) legs.put(k, line?.let { l -> JSONArray().apply { for ((lat, lon) in l) put(JSONArray().put(lat).put(lon)) } } ?: JSONObject.NULL)
-        try { file.writeText(JSONObject().put("version", 2).put("legs", legs).toString()) } catch (e: Exception) {}
+        val server = JSONObject().put("made", serverMade ?: JSONObject.NULL).put("legs", JSONArray().apply { for (k in fromServer) if (k in wanted) put(k) })
+        try { file.writeText(JSONObject().put("version", 3).put("legs", legs).put("server", server).toString()) } catch (e: Exception) {}
     }
 
     /** The routes changed: the file is written again soon (with their legs only). */
@@ -201,13 +240,17 @@ class RouteLines(private val a: MainActivity) {
     private fun load() {
         val o = try { JSONObject(file.readText()) } catch (e: Exception) { return }
         val legs = o.optJSONObject("legs") ?: return
-        // Before version 2 a leg without routing files on the device was not asked of the server: its "no way" goes.
-        val oldNoWay = o.optInt("version") < 2
+        // Before version 3 a leg could be kept as "no way" when the server had not answered (or before
+        // version 2, not been asked): its "no way" goes, and it is asked again.
+        val oldNoWay = o.optInt("version") < 3
         for (k in legs.keys()) {
             val line = legs.optJSONArray(k)
             if (line == null && oldNoWay) continue
             known[k] = line?.let { l -> (0 until l.length()).mapNotNull { i -> l.optJSONArray(i)?.let { it.optDouble(0) to it.optDouble(1) } } }
         }
+        val server = o.optJSONObject("server") ?: return
+        serverMade = server.optString("made").ifEmpty { null }.takeIf { !server.isNull("made") }
+        server.optJSONArray("legs")?.let { l -> for (i in 0 until l.length()) l.optString(i).takeIf { it in known }?.let { fromServer += it } }
     }
 
     companion object {

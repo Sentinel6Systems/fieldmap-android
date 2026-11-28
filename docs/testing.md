@@ -152,6 +152,12 @@ areas and one Walking route: on connecting, Offline Areas showed the routing dat
 and the route then followed the trails as before, worked out on the phone. Not yet tried: a route changed while out
 of reach of the server, after the files came.
 
+
+0.2.6 (review fixes): only the route service's own "no way" (a 404 with X-Route-No-Way) is kept as no
+way; the remote gateway's 404, a 503 and a cut-off answer are asked again later (unit tests). A leg the device finds
+no way for is asked of the server. Server legs run on threads of their own and are asked again when the server's
+routing data is newer. Routing data comes only for the device's own routes. A dot dragged on a full route holds
+the finger to the end.
 ## Not tested yet
 
 A server whose Wi-Fi has no internet, a download of several gigabytes, a long drive or hike, and

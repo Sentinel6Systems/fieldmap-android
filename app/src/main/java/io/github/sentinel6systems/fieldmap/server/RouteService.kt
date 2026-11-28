@@ -1,5 +1,6 @@
 package io.github.sentinel6systems.fieldmap.server
 
+import io.github.sentinel6systems.fieldmap.geo.Routes
 import io.github.sentinel6systems.fieldmap.offline.RoutingFiles
 import org.json.JSONObject
 import kotlin.math.abs
@@ -15,31 +16,45 @@ class RouteService {
     /** What the server said about a leg. */
     sealed class Answer {
         class Line(val line: List<Pair<Double, Double>>) : Answer()
-        /** The server answered, but has no way (or no routing data there). */
+        /** The server's route service answered that it has no way (or no routing data there). */
         object NoWay : Answer()
         /** No answer: try again when the server is in reach. */
         object NoAnswer : Answer()
     }
 
-    // The date of the server's routing data, asked once (each request carries it: see v below).
-    @Volatile private var version: String? = null
+    /** The date of the server's routing data as last asked (each request carries it: see v below); null before. */
+    @Volatile var version: String? = null
+        private set
 
     /** The server is in reach again: its routing data may be new, so its date is asked again. */
     fun forget() { version = null }
 
+    /**
+     * The leg from a to b. Only the route service's own answer that there is no way (a 404 with
+     * NO_WAY_HEADER: its nginx.conf) is NoWay. Anything else (the remote gateway, which has no route
+     * service, a server whose route service is down or restarting, an older server, a cut-off
+     * answer) is NoAnswer, asked again later.
+     */
     fun leg(home: String, a: Pair<Double, Double>, b: Pair<Double, Double>, profile: String, params: Map<String, String>): Answer {
-        var answered = false
         for (base in RoutingFiles.bases(home)) {
             val v = version ?: madeAt(base)?.also { version = it } ?: continue
             try {
                 Http.call(base + "route?" + query(a, b, profile, params, v), TIMEOUT_MS).use { r ->
-                    answered = true
-                    val line = if (r.code == 200) r.body?.string()?.let(::readLine) else null
-                    return if (line != null) Answer.Line(line) else Answer.NoWay
+                    return when {
+                        r.code == 200 -> r.body?.string()?.let(::readLine)?.let { Answer.Line(it) } ?: Answer.NoAnswer
+                        r.code == 404 && r.header(NO_WAY_HEADER) != null -> Answer.NoWay
+                        else -> Answer.NoAnswer
+                    }
                 }
-            } catch (e: Exception) { if (answered) return Answer.NoWay }
+            } catch (e: Exception) { return Answer.NoAnswer }
         }
         return Answer.NoAnswer
+    }
+
+    /** The date of the server's routing data, asked anew; null when it does not answer. */
+    fun askVersion(home: String): String? {
+        forget()
+        return RoutingFiles.bases(home).firstNotNullOfOrNull { madeAt(it) }?.also { version = it }
     }
 
     /** The routing data's date from /routing/index.json ("made", digits only), "0" without one; null: no answer. */
@@ -56,6 +71,8 @@ class RouteService {
     companion object {
         /** A leg the server takes longer for is given up for now (asked again later). */
         const val TIMEOUT_MS = 120_000
+        /** What the route service's "no way" answer carries (fieldmap-server's nginx.conf, @no_way). */
+        const val NO_WAY_HEADER = "X-Route-No-Way"
         private const val INDEX_TIMEOUT_MS = 10_000
 
         /**
@@ -70,13 +87,8 @@ class RouteService {
             return "lonlats=${at(a)}%7C${at(b)}&profile=$profile$extra&v=$v&format=geojson"
         }
 
-        /** Six decimals (about 10 cm), no trailing zeros, no exponent: the server takes at most 12 characters a number. */
-        fun r6(v: Double): String {
-            val n = Math.round(v * 1e6)
-            val whole = abs(n) / 1_000_000
-            val part = (abs(n) % 1_000_000).toString().padStart(6, '0').trimEnd('0')
-            return (if (n < 0) "-" else "") + whole + if (part.isEmpty()) "" else ".$part"
-        }
+        /** Six decimals (about 10 cm): the server takes at most 12 characters a number. */
+        fun r6(v: Double): String = Routes.decimals(v, 6)
 
         /** The line (lat to lon) of the route service's GeoJSON answer; null when it has none. */
         fun readLine(text: String): List<Pair<Double, Double>>? = try {

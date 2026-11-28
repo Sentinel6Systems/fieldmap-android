@@ -247,10 +247,14 @@ object Routes {
      * Degrees to 5 decimals, written as the map in the browser writes the number (JavaScript:
      * no trailing zeros, no exponent), so that both ask the router the very same.
      */
-    fun r5(v: Double): String {
-        val n = Math.round(v * 1e5)
-        val whole = abs(n) / 100_000
-        val part = (abs(n) % 100_000).toString().padStart(5, '0').trimEnd('0')
+    fun r5(v: Double): String = decimals(v, 5)
+
+    /** v to `digits` decimals as the map in the browser writes it (JavaScript's Math.round(v * 10^digits) / 10^digits): no trailing zeros, no exponent. */
+    fun decimals(v: Double, digits: Int): String {
+        val scale = Math.pow(10.0, digits.toDouble())
+        val n = Math.round(v * scale)
+        val whole = abs(n) / scale.toLong()
+        val part = (abs(n) % scale.toLong()).toString().padStart(digits, '0').trimEnd('0')
         return (if (n < 0) "-" else "") + whole + if (part.isEmpty()) "" else ".$part"
     }
 
