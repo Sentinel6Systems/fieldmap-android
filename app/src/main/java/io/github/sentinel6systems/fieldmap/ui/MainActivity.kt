@@ -2073,10 +2073,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** Ballistics › Reticle Packs: a pack from a .zip file, or from a folder. */
-    internal val openPackZip = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) ballistics.loadZip(uri, false) }
-    internal val openPackFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) ballistics.loadFolder(uri, false) }
-
     /** Where the drop table's PDF goes: the person picks the file, then `pdfWriter` fills it. */
     internal var pdfWriter: ((java.io.OutputStream) -> Unit)? = null
     internal val savePdf = registerForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->

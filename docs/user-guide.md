@@ -601,12 +601,12 @@ Under it, top to bottom:
 - **Weather**: tap to update the temperature; the pressure is read from the phone's barometer.
 - **Details**: drop, wind drift, velocity, energy and time of flight; the **Wind Bracket** (5, 10 and 15 mph full
   value); the **Lead** for a moving target; warnings (below your minimum energy or velocity, near the speed of sound,
-  bullet not stable); and your reticle with the hold.
+  bullet not stable).
 - **Drop Table** and **Rifle and Load**.
 
 ### Rifle and Load
 
-**Rifles**, **Loads**, **Zero** and **Reticle**, then **Units** and **Correction Units**. **Advanced** (closed until
+**Rifles**, **Loads** and **Zero**, then **Units** and **Correction Units**. **Advanced** (closed until
 you open it) holds what is seldom changed: **Spin Drift**, the **Wind Bracket**, **Target Speed**,
 **Humidity**, and the **Pressure Type** with the **Pressure** (**Station** is the pressure where you are; a weather
 report's is **Sea Level** and needs the **Altitude**).
@@ -617,19 +617,6 @@ report's is **Sea Level** and needs the **Altitude**).
 elevation correction), the wind correction for the **Wind** you set, and the velocity. The corrections are in the
 **Correction Units** chosen in **Rifle and Load**: MOA, MIL, or both side by side. It uses the calculator's weather and shot angle. **Export PDF** saves a full page (Letter, or A4 in
 metric) or a **3×5 Card** to tape to the stock.
-
-### Reticle
-
-**Ballistics** › **Rifle and Load** › **Reticle**: pick your scope's reticle. The calculator's **Details** and the
-Reticle panel then draw it with the point to hold on the target, and say what the hold reads on the marks. A hold beyond the reticle's marks shows an
-arrow at the edge: dial instead. For a second-focal-plane (SFP) scope, set the **Magnification** you are using: the
-hold changes with it.
-
-- **Generic** reticles come with the app (MIL Hash, MOA Hash, Mil-Dot, Thick-Thin Crosshair, Fine Crosshair, Simple BDC).
-- **My Reticle** draws your scope's reticle from the spacing in its manual.
-- **Reticle Packs**: **Load .zip File** or **Load Folder** adds a pack of reticles (the format is in
-  [Ballistics](ballistics.md#reticle-pack-format-version-1)). Entries that cannot be used are listed with the
-  reason. A reticle whose units are unknown is drawn without a hold point.
 
 ## Terrain: viewshed and radio coverage
 
@@ -686,7 +673,7 @@ and UHF line of sight, not CB or HF. The grid is as fine as the data, and coarse
 | Keep awake | For the few seconds it takes to send one location from the background. |
 | Network | To reach your server. Plain `http` is allowed because a server on a local network has no certificate. |
 
-Ballistics keeps your rifles, loads and reticle packs on the device only. The phone's barometer is read only when
+Ballistics keeps your rifles and loads on the device only. The phone's barometer is read only when
 you press **Update** under **Weather**, and its tilt sensor only while **Use Phone Tilt** is open.
 
 There is no account, no advertising and no analytics. The app only connects to the server you set, and to the

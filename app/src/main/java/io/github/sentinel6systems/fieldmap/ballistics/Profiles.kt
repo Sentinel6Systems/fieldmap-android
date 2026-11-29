@@ -35,10 +35,6 @@ data class RifleProfile(
     val zeroRight: Double = 0.0,
     val zeroAir: Atmosphere = Atmosphere.ICAO,
     val zeroChecked: Long = 0,
-    /** The scope's reticle, "<pack folder>/<id>"; empty for none. */
-    val reticle: String = "",
-    /** The magnification the scope is set to, for second-focal-plane holds; 0 = its calibrated one. */
-    val magnification: Double = 0.0,
 ) {
     fun rifle() = Rifle(sightHeight, zeroRange, twist, twistRight, zeroUp, zeroRight)
 }
@@ -176,14 +172,12 @@ class BallisticsStore(private val file: File?) {
         .put("zeroRange", r.zeroRange).put("twist", r.twist).put("twistRight", r.twistRight).put("turret", r.turret.name)
         .put("clickElevation", r.clickElevation).put("clickWindage", r.clickWindage).put("zeroUp", r.zeroUp)
         .put("zeroRight", r.zeroRight).put("zeroAir", airJson(r.zeroAir)).put("zeroChecked", r.zeroChecked)
-        .put("reticle", r.reticle).put("magnification", r.magnification)
 
     private fun rifleFrom(o: JSONObject) = RifleProfile(
         o.getString("id"), o.optString("name", "Rifle"), o.getDouble("sightHeight"), o.getDouble("zeroRange"),
         o.optDouble("twist", 0.0), o.optBoolean("twistRight", true), AngleUnit.valueOf(o.optString("turret", "MOA")),
         o.optDouble("clickElevation", 0.25), o.optDouble("clickWindage", 0.25), o.optDouble("zeroUp", 0.0), o.optDouble("zeroRight", 0.0),
         o.optJSONObject("zeroAir")?.let(::airFrom) ?: Atmosphere.ICAO, o.optLong("zeroChecked", 0),
-        o.optString("reticle"), o.optDouble("magnification", 0.0),
     )
 
     private fun loadJson(l: LoadProfile) = JSONObject().put("id", l.id).put("rifleId", l.rifleId).put("name", l.name)

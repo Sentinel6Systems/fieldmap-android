@@ -2,7 +2,7 @@
 
 Fieldmap's ballistic calculator (**Ballistics** in the bar, its options under **Rifle and Load**) gives the scope
 correction for a rifle shot. The [Range card](user-guide.md#range-card) uses it for targets on the map, and works
-out each target's distance, angle and line of sight from the server's maps and elevation data. This page describes the model, its sources, how it was checked, and the reticle pack format. How
+out each target's distance, angle and line of sight from the server's maps and elevation data. This page describes the model, its sources and how it was checked. How
 to use it is in the [user guide](user-guide.md#ballistics).
 
 The calculator is a planning and field aid. Its numbers are only as good as the inputs: chronograph your rifle,
@@ -71,58 +71,6 @@ point-blank range, the time step, and the angle from the phone's tilt.
   specification; ±2 m taken for USGS 3DEP) and the shot angle error this gives. A rangefinder reading always wins.
 
 The map does not show what is behind or near the target.
-
-## Reticle pack format, version 1
-
-A pack is a folder or a `.zip` with `pack.json` at its top (or in one folder at its top) and one plain SVG file per
-reticle:
-
-```
-my-pack/
-  pack.json
-  svg/<file>.svg
-```
-
-`pack.json`:
-
-```json
-{ "format": "reticle-pack", "version": 1, "name": "Pack name",
-  "reticles": [ {
-    "id": "unique-in-pack",
-    "name": "Display name",
-    "maker": "optional",
-    "file": "svg/xxx.svg",
-    "units": "MIL",
-    "note": "optional free text",
-    "center": [100, 100],
-    "unit_px": 10,
-    "focal_plane": "FFP",
-    "calibrated_mag": null,
-    "mag_range": [3.0, 18.0],
-    "clicks": { "h": 0.1, "v": 0.1, "units": "MIL" }
-  } ] }
-```
-
-| Field | Meaning |
-|---|---|
-| `units` | `"MIL"`, `"MOA"` or `"unknown"`. Unknown: the reticle is drawn, but no hold point, and the app says why. |
-| `center` | The aim point, in the SVG's user units (its viewBox). |
-| `unit_px` | SVG user units per 1 MIL (or 1 MOA) at the calibrated magnification. Not used when units are unknown. |
-| `focal_plane` | `"FFP"`, `"SFP"` or `"unknown"` (drawn as FFP, with a note). An SFP entry without `calibrated_mag` is treated as unknown. |
-| `calibrated_mag` | SFP only: the magnification at which the marks are true. |
-| `mag_range`, `clicks`, `maker`, `note` | Optional. |
-
-**Holds.** For a correction dialed (right, up), the hold is the reticle point opposite it: x = cx − right · unit_px,
-y = cy + up · unit_px (SVG y points down). On a second-focal-plane scope at magnification m with calibrated
-magnification M, one mark covers M/m true units, so the hold is drawn m/M as far out.
-
-**Checks.** The whole pack is refused if it is not `"reticle-pack"` version 1. A bad entry is skipped with a
-reason: no or repeated `id`, `file` missing or outside the pack, wrong `units`, `center` not two numbers, `unit_px`
-not above 0, wrong `focal_plane`. Limits: 20 MB per pack, 2 MB per SVG, 2,000 entries. Scripts, pictures and
-foreign objects in the SVG are not drawn; SVGs with DTD entities are refused.
-
-The app ships only generic reticles drawn from simple geometry. Packs with makers' reticles are the user's own
-files; reticle drawings and names may be protected by their makers.
 
 ## Sources and credits
 
