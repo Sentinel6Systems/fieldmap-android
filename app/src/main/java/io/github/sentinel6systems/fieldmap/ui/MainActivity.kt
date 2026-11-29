@@ -217,6 +217,10 @@ class MainActivity : AppCompatActivity() {
     private val missingStyles = HashSet<String>()   // addresses that turned out not to be on the phone
 
     internal var follow = Follow.FREE
+    /** A finger has pulled the map away from the followed position, to look around: it goes back when the finger lifts. */
+    private var peeking = false
+    /** The app itself is changing how the map follows: the map letting go is then not a finger's doing. */
+    private var settingFollow = false
         private set
     private var locationOn = false
     private var headingByCourse = false
@@ -379,17 +383,17 @@ class MainActivity : AppCompatActivity() {
         }
         m.addOnCameraIdleListener {
             gridChanged()
-            // After leaving heading-up by dragging, the map turns back to north.
+            // After leaving heading-up, the map turns back to north.
             if (follow == Follow.FREE && m.cameraPosition.bearing != 0.0 && !rangeCard.turned) m.animateCamera(CameraUpdateFactory.bearingTo(0.0), 300)
             saveCamera()
             panels.cameraIdle()
             rangeCard.cameraIdle()
         }
-        // The range card's locked view: a finger moves the map to look around, and it goes back when the finger lifts.
+        // A locked view (the range card's, or following the position): a finger moves the map to look around, and it goes back when the finger lifts.
         m.addOnMoveListener(object : MapLibreMap.OnMoveListener {
             override fun onMoveBegin(detector: org.maplibre.android.gestures.MoveGestureDetector) {}
             override fun onMove(detector: org.maplibre.android.gestures.MoveGestureDetector) {}
-            override fun onMoveEnd(detector: org.maplibre.android.gestures.MoveGestureDetector) = rangeCard.mapReleased()
+            override fun onMoveEnd(detector: org.maplibre.android.gestures.MoveGestureDetector) { rangeCard.mapReleased(); mapReleased() }
         })
         m.addOnMapClickListener { tapped(it) }
         layoutMap()
@@ -2175,15 +2179,19 @@ class MainActivity : AppCompatActivity() {
         if (!mayLocate()) return
         val lc = map?.locationComponent ?: return
         if (!lc.isLocationComponentActivated) {
-            val options = LocationComponentOptions.builder(this).pulseEnabled(false).accuracyAlpha(0.18f).build()
+            // While the map follows, two fingers zoom about the position and it stays where it is.
+            val options = LocationComponentOptions.builder(this).pulseEnabled(false).accuracyAlpha(0.18f).trackingGesturesManagement(true).build()
             val request = LocationEngineRequest.Builder(1000).setFastestInterval(500).setPriority(LocationEngineRequest.PRIORITY_HIGH_ACCURACY).build()
             lc.activateLocationComponent(
                 LocationComponentActivationOptions.builder(this, st).locationComponentOptions(options)
                     .useDefaultLocationEngine(false).locationEngine(GpsEngine(this)).locationEngineRequest(request).build(),
             )
             lc.addOnCameraTrackingChangedListener(object : OnCameraTrackingChangedListener {
-                // Dragging the map lets go of the position.
-                override fun onCameraTrackingDismissed() { follow = Follow.FREE; followChanged() }
+                // A finger pulled the map away: a look around, the map still follows and goes back when the finger
+                // lifts (mapReleased). Only the button lets go of the position.
+                override fun onCameraTrackingDismissed() {
+                    if (!settingFollow && follow != Follow.FREE) peeking = true else { follow = Follow.FREE; followChanged() }
+                }
                 override fun onCameraTrackingChanged(currentMode: Int) {}
             })
         }
@@ -2194,7 +2202,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun lastLocation(): Location? = if (locationOn) try { map?.locationComponent?.lastKnownLocation } catch (e: SecurityException) { null } else null
 
-    /** One button: follow with north up, then with the direction of travel up, and back. */
+    /** One button: follow with north up, then with the direction of travel up, then let go. */
     private fun positionPressed() {
         // On a range card with a position or a sector, the button locks the card's view.
         if (rangeCard.holdsButton) return rangeCard.lockPressed()
@@ -2202,23 +2210,34 @@ class MainActivity : AppCompatActivity() {
             if (mayLocate()) style?.let(::startLocation)
             else { askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)); return }
         }
-        if (locationOn) setFollow(if (follow == Follow.NORTH) Follow.HEADING else Follow.NORTH)
+        if (locationOn) setFollow(when (follow) { Follow.FREE -> Follow.NORTH; Follow.NORTH -> Follow.HEADING; Follow.HEADING -> Follow.FREE })
     }
 
-    internal fun setFollow(mode: Follow) {
+    /** The finger that moved the map lifted: a map that follows the position goes back to it, at the zoom two fingers may have set. */
+    private fun mapReleased() {
+        if (!peeking) return
+        peeking = false
+        if (follow != Follow.FREE) setFollow(follow, back = true)
+    }
+
+    /** @param back the map goes back to the position after a look around: the zoom stays as the fingers left it. */
+    internal fun setFollow(mode: Follow, back: Boolean = false) {
         val m = map
+        peeking = false
+        settingFollow = true
         if (m != null && locationOn) {
             val lc = m.locationComponent
             // From far out, following starts at a walking and driving zoom.
-            val zoom = if (m.cameraPosition.zoom < 12) 15.0 else null
+            val zoom = if (m.cameraPosition.zoom < 12 && !back) 15.0 else null
             // Without a position yet there is nothing to zoom to: do it when the first one comes.
             zoomOnFix = mode != Follow.FREE && zoom != null && lastLocation() == null
             when (mode) {
                 Follow.FREE -> lc.cameraMode = CameraMode.NONE
-                Follow.NORTH -> lc.setCameraMode(CameraMode.TRACKING, 600, zoom, 0.0, null, null)
-                Follow.HEADING -> lc.setCameraMode(if (headingByCourse) CameraMode.TRACKING_GPS else CameraMode.TRACKING_COMPASS, 600, zoom, null, null, null)
+                Follow.NORTH -> lc.setCameraMode(CameraMode.TRACKING, if (back) 350L else 600L, zoom, 0.0, null, null)
+                Follow.HEADING -> lc.setCameraMode(if (headingByCourse) CameraMode.TRACKING_GPS else CameraMode.TRACKING_COMPASS, if (back) 350L else 600L, zoom, null, null, null)
             }
         }
+        settingFollow = false
         follow = if (locationOn) mode else Follow.FREE
         followChanged()
         layoutMap()

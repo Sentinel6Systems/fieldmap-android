@@ -93,7 +93,7 @@ scale and the map's credits are small outlined lettering in the corner, so that 
 
 | Button | What it does |
 |---|---|
-| **Lock** | Locks the map onto your location: shows it and keeps the map on it, **North Up**. Press again for **Heading Up** (direction of travel when driving, compass when walking). Move the map to stop following. |
+| **Lock** | Locks the map onto your location: shows it and keeps the map on it, **North Up**. Press again for **Heading Up** (direction of travel when driving, compass when walking), and once more to let go. The lock stays on until you press it off: drag the map to look around and it goes back to your position when you lift your finger; pinch (or the zoom buttons) to zoom with your position staying in its place. |
 | **+** / **−** | Zoom. You can also pinch or double-tap. |
 
 The bar along the foot of the map (down the left side when the phone lies on its side) holds the app's parts. A tap
