@@ -51,6 +51,26 @@ class BallisticsUi(private val a: MainActivity) {
     private var setup = false
     private var readout: LinearLayout? = null
     private var details: LinearLayout? = null
+    private var mapBox: LinearLayout? = null
+    /** The Shoot panel's distance and angle came from the map (Use This Shot) and were not changed since. */
+    private var fromMap = false
+
+    /** The shot on the map: shooter, target, terrain. */
+    val shot = ShotMap(a).apply { onChange = { if (a.panels.screen == Screen.BAL_SHOOT) fillMap() } }
+
+    /** Add menu > Target, or a tap in the Shoot panel. */
+    fun setTarget(p: Pair<Double, Double>) {
+        shot.target = p
+        if (a.panels.screen != Screen.BAL_SHOOT) show(if (store.load != null) Screen.BAL_SHOOT else Screen.BALLISTICS)
+        shot.update()
+    }
+
+    /** Add menu > Shooter: the shooter is here, not at the GPS position, until Use GPS. */
+    fun setShooter(p: Pair<Double, Double>) {
+        shot.shooter = p
+        if (a.panels.screen != Screen.BAL_SHOOT) show(if (store.load != null) Screen.BAL_SHOOT else Screen.BALLISTICS)
+        shot.update()
+    }
 
     /** The detail line of the Menu's Ballistics row. */
     fun summary(): String {
@@ -61,6 +81,7 @@ class BallisticsUi(private val a: MainActivity) {
     fun build(screen: Screen, add: (View) -> Unit) {
         readout = null
         details = null
+        mapBox = null
         a.b.panelPinned.removeAllViews()
         a.b.panelPinned.visibility = View.GONE
         when (screen) {
@@ -279,11 +300,29 @@ class BallisticsUi(private val a: MainActivity) {
         add(more)
         add(a.body("${r.name} · ${l.name}", muted = true, top = 8))
         fillShoot()
+        val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        mapBox = box
+        add(box)
+        if (shot.target != null && shot.result == null && !shot.busy) shot.update() else fillMap()
+        // Heights above the ground: the eye over the shooter's ground, the aim point over the target's.
+        val stances = listOf("Prone" to 1.0, "Sitting" to 3.0, "Standing" to 5.0, "Tree Stand" to 20.0)
+        add(choice("Shooter Stance", stances.map { it.first }, stances.indexOfFirst { abs(it.second * Units.FOOT - shot.shooterAbove) < 0.05 }) { i ->
+            shot.shooterAbove = stances[i].second * Units.FOOT; shot.update()
+        })
+        add(numberInput("Shooter Height (AGL)", f.heightUnit, f.heightOut(shot.shooterAbove), 1) { v -> if (v in 0.0..f.heightOut(100.0)) { shot.shooterAbove = f.heightIn(v); shot.update() } })
+        add(numberInput("Target Height (AGL)", f.heightUnit, f.heightOut(shot.targetAbove), 1, "The aim point above the ground, for example 2 ft for a deer's vitals.") { v ->
+            if (v in 0.0..f.heightOut(100.0)) { shot.targetAbove = f.heightIn(v); shot.update() }
+        })
+        add(warning("The map does not show what is behind or near the target. Know your target and what is beyond it.").apply { setPadding(0, a.dp(10), 0, 0) })
         fun set(change: (Conditions) -> Conditions) { store.setConditions(change(store.conditions)); fillShoot() }
         val c = store.conditions
         add(a.label("Shot"))
-        add(numberInput("Distance", f.distanceUnit, f.distanceOut(c.range), 0, "Line of sight, as a rangefinder reads it.") { v -> if (v > 0) set { it.copy(range = f.distanceIn(v)) } })
-        add(numberInput("Shot Angle", "°", c.lookAngle / Units.DEGREE, 1, "Up (+) or down (−).") { v -> if (abs(v) < 80) set { it.copy(lookAngle = v * Units.DEGREE) } })
+        add(numberInput("Distance", f.distanceUnit, f.distanceOut(c.range), 0, "Line of sight, as a rangefinder reads it.") { v ->
+            if (v > 0 && abs(f.distanceIn(v) - store.conditions.range) > 0.5) { fromMap = false; set { it.copy(range = f.distanceIn(v)) } }
+        })
+        add(numberInput("Shot Angle", "°", c.lookAngle / Units.DEGREE, 1, "Up (+) or down (−).") { v ->
+            if (abs(v) < 80 && abs(v * Units.DEGREE - store.conditions.lookAngle) > 0.0009) { fromMap = false; set { it.copy(lookAngle = v * Units.DEGREE) } }
+        })
         add(numberInput("Wind Speed", f.speedUnit, f.speedOut(c.windSpeed), 1) { v -> if (v >= 0) set { it.copy(windSpeed = f.speedIn(v)) } })
         add(numberInput("Wind Direction", "o'clock", c.windClock, 1, "Where the wind comes from: 12 from the target, 3 from the right, 9 from the left.") { v -> set { it.copy(windClock = ((v % 12) + 12) % 12) } })
         add(numberInput("Target Speed", f.speedUnit, f.speedOut(c.targetSpeed), 1, "Optional: a target moving across, for the lead.") { v -> if (v >= 0) set { it.copy(targetSpeed = f.speedIn(v)) } })
@@ -332,7 +371,7 @@ class BallisticsUi(private val a: MainActivity) {
             more.addView(a.body("The bullet does not reach ${f.distance(c.range)}, or an input is not possible. Check the rifle, the load and the numbers below.", muted = true, top = 8))
             return
         }
-        box.addView(a.mono(f.distance(c.range) + (if (c.lookAngle != 0.0) String.format("  %+.0f°", c.lookAngle / Units.DEGREE) else "") +
+        box.addView(a.mono((if (fromMap) "From Map · " else "") + f.distance(c.range) + (if (c.lookAngle != 0.0) String.format("  %+.0f°", c.lookAngle / Units.DEGREE) else "") +
             (if (c.windSpeed > 0) "  ·  wind ${f.speed(c.windSpeed)} at ${f.field(c.windClock, 1)} o'clock" else "  ·  no wind"), 13f))
         box.addView(correction(Format.up(s.elevation.radians), angle(s.elevation, r.turret), clicks(s.elevation, r.turret, r.clickElevation)))
         box.addView(correction(Format.right(s.windage.radians), angle(s.windage, r.turret), clicks(s.windage, r.turret, r.clickWindage)))
@@ -345,6 +384,7 @@ class BallisticsUi(private val a: MainActivity) {
         more.addView(a.mono("Wind Bracket (full value)\n" + s.bracket.joinToString(" · ") { (w, d) -> "${f.speed(w)} ${f.angle(d.radians, r.turret)}" }, 13f, muted = false)
             .apply { setPadding(0, a.dp(6), 0, 0) })
         s.lead?.let { more.addView(a.mono("Lead ${f.small(it.radians * c.range)} · ${f.angle(it.radians, r.turret)}", 13f)) }
+        if (fromMap && shot.result?.sight?.clear == false) more.addView(warning("The line of sight is blocked on the map: check the shot before you take it."))
         for (w in s.warnings) more.addView(if (w == Warning.NoSpinDrift) a.body(text(w), muted = true, top = 6) else warning(text(w)))
     }
 
@@ -359,6 +399,114 @@ class BallisticsUi(private val a: MainActivity) {
         setTextColor(a.color(R.color.ink))
         maxLines = 1
         layoutParams = lp(top = a.dp(2))
+    }
+
+    /** The map part of the Shoot panel: shooter and target, what the terrain says, and Use This Shot. */
+    private fun fillMap() {
+        val box = mapBox ?: return
+        box.removeAllViews()
+        val f = f
+        box.addView(a.label("Map"))
+        val from = shot.shooterNow()
+        val to = shot.target
+        box.addView(a.mono("Shooter " + (from?.let { a.coords(it.first, it.second, brief = true) } ?: "No GPS fix") + if (shot.shooter == null && from != null) " (GPS)" else "", 14f, muted = false))
+        box.addView(a.mono("Target  " + (to?.let { a.coords(it.first, it.second, brief = true) } ?: "Not set"), 14f, muted = false))
+        if (shot.shooter != null) box.addView(a.button("Use GPS for Shooter") { shot.shooter = null; shot.update() }.apply { layoutParams = lp(top = a.dp(8)) })
+        if (to == null) {
+            box.addView(a.body("Tap the map to set the target, or press and hold the map and choose Target.", muted = true, top = 6))
+            box.addView(a.button("Target from Bearing") { bearingDialog() }.apply { layoutParams = lp(top = a.dp(8)); enable(from != null) })
+        }
+        val r = shot.result
+        if (to != null && shot.busy && r == null) box.addView(a.body("Working out the shot…", muted = true, top = 6))
+        if (to != null && r != null) {
+            val g = r.geometry
+            val heights = r.shooterGround != null
+            val mag = ((g.bearing - r.declination) % 360 + 360) % 360
+            val lines = buildList {
+                add(String.format("Line of Sight %s", f.distance(g.lineOfSight)))
+                add(String.format("Horizontal    %s", f.distance(g.horizontal)))
+                if (heights) {
+                    add(String.format("Height        %s%s", if (g.heightDifference >= 0) "+" else "−", f.height(abs(g.heightDifference))))
+                    add(String.format("Shot Angle    %+.1f°", Math.toDegrees(g.angle)))
+                }
+                add(String.format("Bearing       %03.0f° true · %03.0f° mag", g.bearing, mag))
+                if (heights) add("Ground        ${f.height(r.shooterGround!!)} → ${f.height(r.targetGround!!)}")
+            }
+            box.addView(a.mono(lines.joinToString("\n"), 15f, muted = false).apply { setPadding(0, a.dp(8), 0, 0) })
+            box.addView(a.mono(String.format("Declination %.1f° %s (%s)", abs(r.declination), if (r.declination >= 0) "E" else "W", r.model), 12f))
+            r.sight?.let { s ->
+                box.addView(big(if (s.clear) "Line of Sight: Clear" else "Line of Sight: Blocked", if (s.clear) R.color.sig else R.color.warn, 18f).apply { setPadding(0, a.dp(8), 0, 0) })
+                if (!s.clear) box.addView(a.body("The ground is ${f.height(-s.worstClearance)} above the line ${f.distance(s.worstIndex * r.step)} from you (marked on the map).", top = 2))
+                box.addView(ShotMap.ProfileView(a, r, shot.shooterAbove to shot.targetAbove), lp(height = a.dp(110), top = a.dp(8)))
+                box.addView(a.body("The line of sight, not the bullet's path: the bullet flies above this line between you and the target.", muted = true, top = 4)
+                    .apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f) })
+            }
+            r.source?.let { src ->
+                box.addView(a.body("Elevation data: ${src.name}" + (if (!src.usgs) ", which includes treetops and roofs" else "") +
+                    ". Expected error: height ±${f.height(src.heightError)}, angle ±${String.format("%.1f", Math.toDegrees(src.angleError(g.horizontal)))}°. " +
+                    "A rangefinder reading always wins.", muted = true, top = 6).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f) })
+            }
+            r.note?.let { box.addView(a.body(it, muted = true, top = 6).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f) }) }
+            box.addView(a.buttons(
+                a.button("Use This Shot", Kind.PRIMARY) {
+                    val c = store.conditions
+                    store.setConditions(c.copy(
+                        range = g.lineOfSight,
+                        lookAngle = if (heights) g.angle else c.lookAngle,
+                        azimuth = Math.toRadians(g.bearing),
+                        latitude = Math.toRadians(r.shooterLat),
+                        altitude = r.shooterGround ?: c.altitude,
+                    ))
+                    fromMap = true
+                    a.panels.rebuild(Screen.BAL_SHOOT)
+                },
+                a.button("Clear") { shot.clear() },
+                top = 12,
+            ))
+        }
+    }
+
+    /** Target from Bearing: a compass bearing and a rangefinder distance from the shooter. */
+    private fun bearingDialog() {
+        val f = f
+        var magnetic = true
+        val bearing = a.field("Bearing (°)", "").apply { inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL }
+        val distance = a.field("Distance (${f.distanceUnit}, line of sight)", "").apply { inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL }
+        val form = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(a.dp(20), a.dp(8), a.dp(20), 0)
+            addView(caption("Bearing (°)")); addView(bearing)
+            addView(caption("Distance (${f.distanceUnit}, line of sight)")); addView(distance)
+        }
+        val which = arrayOf("Magnetic", "True")
+        lateinit var dialog: androidx.appcompat.app.AlertDialog
+        form.addView(choiceInline(which.toList(), 0) { magnetic = it == 0 })
+        dialog = androidx.appcompat.app.AlertDialog.Builder(a)
+            .setTitle("Target from Bearing")
+            .setView(form)
+            .setPositiveButton("Place Target") { _, _ ->
+                val b = Format.parse(bearing.text.toString())
+                val d = Format.parse(distance.text.toString())
+                if (b == null || d == null || d <= 0) a.toast("Enter a bearing and a distance.")
+                else shot.targetFrom(((b % 360) + 360) % 360, magnetic, f.distanceIn(d))
+            }
+            .setNegativeButton("Cancel", null)
+            .create()
+        // A gloved finger that misses the form must not throw away what was typed.
+        dialog.setCanceledOnTouchOutside(false)
+        dialog.show()
+    }
+
+    /** Buttons side by side that change which is chosen in place (for a dialog, which is not drawn again). */
+    private fun choiceInline(options: List<String>, chosen: Int, onPick: (Int) -> Unit): View {
+        val buttons = ArrayList<TextView>()
+        fun paint(sel: Int) = buttons.forEachIndexed { i, b ->
+            b.setBackgroundResource(if (i == sel) R.drawable.bg_primary else R.drawable.bg_control)
+            b.setTextColor(a.color(if (i == sel) R.color.on_sig else R.color.ink))
+        }
+        options.forEachIndexed { i, o -> buttons += a.button(o) { onPick(i); paint(i) } }
+        paint(chosen)
+        return a.buttons(*buttons.toTypedArray(), top = 12)
     }
 
     private fun other(u: AngleUnit): AngleUnit? = when (store.settings.correction) {
@@ -502,7 +650,14 @@ class BallisticsUi(private val a: MainActivity) {
         orientation = LinearLayout.VERTICAL
         addView(caption(label))
         // The panel is drawn again after a choice, so that the chosen button shows it.
-        val buttons = options.mapIndexed { i, o -> a.button(o, if (i == chosen) Kind.PRIMARY else Kind.NORMAL) { onPick(i); a.panels.rebuild(a.panels.screen) } }
+        val buttons = options.mapIndexed { i, o ->
+            a.button(o, if (i == chosen) Kind.PRIMARY else Kind.NORMAL) { onPick(i); a.panels.rebuild(a.panels.screen) }.apply {
+                // Four choices in a row: the words shrink to fit rather than wrap.
+                maxLines = 1
+                setPadding(a.dp(4), 0, a.dp(4), 0)
+                androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 11, 16, 1, TypedValue.COMPLEX_UNIT_SP)
+            }
+        }
         addView(a.buttons(*buttons.toTypedArray(), top = 0))
     }
 }

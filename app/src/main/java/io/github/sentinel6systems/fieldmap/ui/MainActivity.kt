@@ -278,6 +278,8 @@ class MainActivity : AppCompatActivity() {
         b.zoomOut.setOnClickListener { zoomBy(-1.0) }
         b.position.setOnClickListener { positionPressed() }
         b.menu.setOnClickListener { panels.show(Screen.MENU) }
+        b.shot.setOnClickListener { panels.show(if (ballistics.store.load != null) Screen.BAL_SHOOT else Screen.BALLISTICS) }
+        b.shot.visibility = if (prefs.ballistics) View.VISIBLE else View.GONE
         b.panelClose.setOnClickListener { panels.show(Screen.NONE) }
         b.panelBack.setOnClickListener { panels.back() }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -543,6 +545,8 @@ class MainActivity : AppCompatActivity() {
                 textColor("#111111"), textHaloColor(Color.WHITE), textHaloWidth(1.8f),
             ),
         )
+        // The ballistic shot (Menu > Ballistics): shooter, target and the line between them.
+        ballistics.shot.addLayers(st, ::add)
         // Other Meshtastic radios that the mesh radio hears and that say where they are: they may
         // pass our packets on. A green triangle under the markers and the people (name only: the rest is in its panel), and a faint circle
         // where a radio gives only a rough position.
@@ -972,6 +976,7 @@ class MainActivity : AppCompatActivity() {
         val m = dp(12)
         b.top.setPadding(insets.left + dp(14), insets.top + dp(6), insets.right + dp(12), dp(9))
         b.menu.updateLayoutParams<FrameLayout.LayoutParams> { leftMargin = insets.left + m; bottomMargin = insets.bottom + m }
+        b.shot.updateLayoutParams<FrameLayout.LayoutParams> { leftMargin = insets.left + m; bottomMargin = insets.bottom + m + resources.getDimensionPixelSize(R.dimen.map_button) + dp(10) }
         b.foot.updateLayoutParams<FrameLayout.LayoutParams> {
             leftMargin = insets.left + m + resources.getDimensionPixelSize(R.dimen.map_button) + m
             bottomMargin = insets.bottom + m
@@ -1432,7 +1437,7 @@ class MainActivity : AppCompatActivity() {
     /** The Add menu: what to make at the pressed spot. */
     private fun chooseKind(spot: LatLng) {
         val first = spot.latitude to spot.longitude
-        val kinds = listOf("Point", "Arrow", "Circle", "Rectangle", "Polygon", "Route")
+        val kinds = listOf("Point", "Arrow", "Circle", "Rectangle", "Polygon", "Route") + if (prefs.ballistics) listOf("Target", "Shooter") else emptyList()
         androidx.appcompat.app.AlertDialog.Builder(this)
             .setTitle("Add")
             .setItems(kinds.toTypedArray()) { _, i ->
@@ -1443,6 +1448,8 @@ class MainActivity : AppCompatActivity() {
                     "Rectangle" -> drawer.start(Drawer.Kind.RECT, first)
                     "Polygon" -> drawer.start(Drawer.Kind.POLYGON, first)
                     "Route" -> routes.start(null, first)
+                    "Target" -> ballistics.setTarget(first)
+                    "Shooter" -> ballistics.setShooter(first)
                 }
             }
             .setNegativeButton("Cancel", null)
@@ -1522,6 +1529,8 @@ class MainActivity : AppCompatActivity() {
         val m = map ?: return false
         if (panels.screen == Screen.SAVE) return false
         val p = m.projection.toScreenLocation(at)
+        // In the ballistic calculator's Shoot panel, a tap is the target.
+        if (panels.screen == Screen.BAL_SHOOT) { ballistics.setTarget((spotAt(p) ?: at).let { it.latitude to it.longitude }); return true }
         // While a route is drawn, a tap is a new point with Add Points on, and otherwise nothing.
         if (panels.screen == Screen.ROUTE) { routes.tap(spotAt(p) ?: at); return true }
         // While an arrow or a shape is drawn, a tap is its next point; on a polygon's first corner, it closes it.

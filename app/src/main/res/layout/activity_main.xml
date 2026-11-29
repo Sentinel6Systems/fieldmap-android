@@ -157,6 +157,16 @@
             android:textSize="11sp" />
     </LinearLayout>
 
+    <!-- Shown while Settings > Ballistics is on: the ballistic calculator's shot. -->
+    <io.github.sentinel6systems.fieldmap.ui.MapButton
+        android:id="@+id/shot"
+        android:layout_width="@dimen/map_button"
+        android:layout_height="@dimen/map_button"
+        android:layout_gravity="bottom|start"
+        android:src="@drawable/ic_shot"
+        android:text="@string/shot"
+        android:visibility="gone" />
+
     <io.github.sentinel6systems.fieldmap.ui.MapButton
         android:id="@+id/menu"
         android:layout_width="@dimen/map_button"

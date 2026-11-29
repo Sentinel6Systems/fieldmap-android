@@ -3,6 +3,7 @@
     <string name="app_name">Fieldmap</string>
     <string name="attribution">© OpenMapTiles © OpenStreetMap contributors</string>
     <string name="menu">Menu</string>
+    <string name="shot">Shot</string>
     <string name="follow">Follow</string>
     <string name="north_up">North Up</string>
     <string name="head_up">Heading Up</string>

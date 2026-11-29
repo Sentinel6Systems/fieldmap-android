@@ -200,6 +200,7 @@ class Panels(private val a: MainActivity) {
         a.b.panel.visibility = if (open) View.VISIBLE else View.GONE
         // With a panel open only the zoom buttons stay on the map.
         for (v in listOf(a.b.position, a.b.menu, a.b.foot)) v.visibility = if (open) View.GONE else View.VISIBLE
+        a.b.shot.visibility = if (open || !a.prefs.ballistics) View.GONE else View.VISIBLE
         a.b.frame.visibility = if (next == Screen.SAVE) View.VISIBLE else View.GONE
         // A marker's panel is an arrow's and a route's too.
         val chosen = a.selected?.let { a.markers.get(it) }
