@@ -622,20 +622,43 @@ class RangeCardUi(private val a: MainActivity) {
         val out = ArrayList<Feature>()
         val used = HashSet<String>()
         val card = store.card
+        fun at(p: Pair<Double, Double>) = Point.fromLngLat(p.second, p.first)
+        /** The card's frame around the position: the rings with their distances, and the limits out to the farthest ring. */
+        fun frame(from: Pair<Double, Double>) {
+            val far = far()
+            for (line in rings(from)) out += Feature.fromGeometry(line).apply { addStringProperty("part", "ring") }
+            // The rings' distances: along the left limit, else up the middle of the card (north without a sector).
+            val along = card.left ?: firstLimit ?: card.facing ?: 0.0
+            for (k in 1..RangeCard.RINGS) {
+                val text = (k * RangeCard.RING_STEP).toString()
+                out += Feature.fromGeometry(at(Geodesy.direct(from.first, from.second, along, f.distanceIn((k * RangeCard.RING_STEP).toDouble())))).apply {
+                    addStringProperty("ring", image("fm-card-r-$text") { ringImage(text) }.also(used::add))
+                }
+            }
+            // The first limit shows while the second is asked for.
+            for (limit in listOfNotNull(card.left ?: firstLimit, card.right))
+                out += Feature.fromGeometry(LineString.fromLngLats(listOf(at(from), at(Geodesy.direct(from.first, from.second, limit, far))))).apply { addStringProperty("part", "limit") }
+        }
         if (!active) {
-            if (a.prefs.cardOnMap) for (t in card.targets) out += Feature.fromGeometry(Point.fromLngLat(t.lon, t.lat)).apply {
-                addStringProperty("part", "target")
-                addStringProperty("id", t.id)
-                addStringProperty("color", t.color)
-                addStringProperty("number", number(t.number.toString(), t.color).also(used::add))
-                if (t.name.isNotEmpty()) addStringProperty("tag", image("fm-card-l-name-" + t.name) { labelImage(listOf(t.name), 0xFF111111.toInt()) }.also(used::add))
+            if (a.prefs.cardOnMap) {
+                // A card with an observation position shows it there too, with its rings and limits.
+                if (card.locked) (card.lockLat!! to card.lockLon!!).let { op ->
+                    frame(op)
+                    out += Feature.fromGeometry(at(op)).apply { addStringProperty("part", "position") }
+                }
+                for (t in card.targets) out += Feature.fromGeometry(Point.fromLngLat(t.lon, t.lat)).apply {
+                    addStringProperty("part", "target")
+                    addStringProperty("id", t.id)
+                    addStringProperty("color", t.color)
+                    addStringProperty("number", number(t.number.toString(), t.color).also(used::add))
+                    if (t.name.isNotEmpty()) addStringProperty("tag", image("fm-card-l-name-" + t.name) { labelImage(listOf(t.name), 0xFF111111.toInt()) }.also(used::add))
+                }
             }
             dropImages(used)
             return FeatureCollection.fromFeatures(out)
         }
         val from = position()
         val turret = unit()
-        fun at(p: Pair<Double, Double>) = Point.fromLngLat(p.second, p.first)
         fun point(id: String, n: String, lat: Double, lon: Double, part: String, measured: Double? = null, color: String = SPOT_COLOR) = Feature.fromGeometry(Point.fromLngLat(lon, lat)).apply {
             val r = results[id]
             val blocked = r?.sight?.clear == false
@@ -652,21 +675,7 @@ class RangeCardUi(private val a: MainActivity) {
                 addStringProperty("tag", image("fm-card-l-" + lines.joinToString("|") + blocked) { labelImage(lines, tint) }.also(used::add))
             }
         }
-        if (from != null) {
-            val far = far()
-            for (line in rings(from)) out += Feature.fromGeometry(line).apply { addStringProperty("part", "ring") }
-            // The rings' distances: along the left limit, else up the middle of the card (north without a sector).
-            val along = card.left ?: firstLimit ?: card.facing ?: 0.0
-            for (k in 1..RangeCard.RINGS) {
-                val text = (k * RangeCard.RING_STEP).toString()
-                out += Feature.fromGeometry(at(Geodesy.direct(from.first, from.second, along, f.distanceIn((k * RangeCard.RING_STEP).toDouble())))).apply {
-                    addStringProperty("ring", image("fm-card-r-$text") { ringImage(text) }.also(used::add))
-                }
-            }
-            // The limits, from the position to the farthest ring; the first one shows while the second is asked for.
-            for (limit in listOfNotNull(card.left ?: firstLimit, card.right))
-                out += Feature.fromGeometry(LineString.fromLngLats(listOf(at(from), at(Geodesy.direct(from.first, from.second, limit, far))))).apply { addStringProperty("part", "limit") }
-        }
+        if (from != null) frame(from)
         for (t in card.targets) out += point(t.id, t.number.toString(), t.lat, t.lon, "target", t.measured, t.color)
         spot?.let { out += point(SPOT, "", it.first, it.second, "spot") }
         if (from != null) {

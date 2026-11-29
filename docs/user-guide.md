@@ -106,7 +106,7 @@ title has **Taller** and **Shorter** actions.
 
 | Bar | What is there |
 |---|---|
-| **Navigate** | Two pages side by side. **Markers**: **Record Track** (while recording: **Pause**, **Stop** and the **Point Interval**), a filter, your markers, arrows, routes, tracks and shapes by group, then **New Group**, **Import** and **Export**. **Map**: **Map Style**, **Offline Areas** (**Download Area** and the list), and **Layers**: **MGRS Grid Lines**, **Range Card Targets**, **Mesh Nodes** (with a paired radio), **Direction Indicators** and **Leg Distances on Map**. It opens on the page you used last. |
+| **Navigate** | Two pages side by side. **Markers**: **Record Track** (while recording: **Pause**, **Stop** and the **Point Interval**), a filter, your markers, arrows, routes, tracks and shapes by group, then **New Group**, **Import** and **Export**. **Map**: **Map Style**, **Offline Areas** (**Download Area** and the list), and **Layers**: **MGRS Grid Lines**, **Range Card**, **Mesh Nodes** (with a paired radio), **Direction Indicators** and **Leg Distances on Map**. It opens on the page you used last. |
 | **Comms** | Three pages: **Messages**, **Team** (sharing your location, and the other devices) and **Mesh Radio**. It opens on Messages. |
 | **Range Card** | The map with your saved, numbered targets, each with its range and correction (see [Range card](#range-card)). |
 | **Ballistics** | The ballistic calculator (see [Ballistics](#ballistics)). |
@@ -508,11 +508,11 @@ puts the map in range card mode until you press another bar item:
 - **Set Sector** asks for the limits again; **Clear Sector** removes them. A target outside the limits says
   **Outside**.
 
-**Targets and markers together.** The card's targets also show on Navigate's map, as numbered dots with their
-names; a tap on one opens it in the Range Card. Navigate's markers, routes and shapes show on the Range Card's map;
+**Targets and markers together.** The card also shows on Navigate's map: its targets as numbered dots with their
+names (a tap on one opens it in the Range Card), and a locked observation position with its rings and limits. Navigate's markers, routes and shapes show on the Range Card's map;
 a tap on a marker there measures the marker's own place, and **Keep as Target** takes its name. A marker's panel
 has **Add to Range Card**. Each side can hide the other: **Navigation Markers** in the Range Card's panel, and
-**Navigate** › **Map** › **Layers** › **Range Card Targets**.
+**Navigate** › **Map** › **Layers** › **Range Card**.
 
 The card's panel holds what all targets share:
 
