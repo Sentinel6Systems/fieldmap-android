@@ -209,6 +209,8 @@ class RangeCardUi(private val a: MainActivity) {
      */
     fun lockAt(p: Pair<Double, Double>) {
         store.put(store.card.copy(lockLat = p.first, lockLon = p.second))
+        // What was measured from the old position is not shown from the new one.
+        results.clear()
         ask = Ask.LEFT
         firstLimit = null
         val was = active
@@ -333,6 +335,8 @@ class RangeCardUi(private val a: MainActivity) {
         if (from == null) { results.clear(); draw(); return }
         val all = store.card.targets.map { it.id to (it.lat to it.lon) } + listOfNotNull(spot?.let { SPOT to it })
         results.keys.retainAll(all.map { it.first }.toSet())
+        // The position's own mark and the rings move at once, also on a card without targets.
+        draw()
         job = a.lifecycleScope.launch {
             for ((id, to) in all.filter { only == null || it.first == only || it.first !in results }) {
                 results[id] = bal.shot.compute(from, to)
@@ -615,7 +619,7 @@ class RangeCardUi(private val a: MainActivity) {
         for (t in card.targets.sortedBy { it.number }) add(a.row(t.title, line(t)) { open(t.id) })
         if (card.targets.isNotEmpty()) add(a.body("Tap the map for any other spot's range and correction.", muted = true, top = 10))
         add(a.buttons(
-            if (card.locked) a.button("Use GPS Position") { store.put(card.copy(lockLat = null, lockLon = null)); measure(); fill(); if (card.facing != null) view() else northUp() }
+            if (card.locked) a.button("Use GPS Position") { store.put(card.copy(lockLat = null, lockLon = null)); results.clear(); measure(); fill(); if (card.facing != null) view() else northUp() }
             else a.button("Lock Position") { fix?.let { lockAt(it.lat to it.lon) } }.apply { enable(fix != null) },
             a.button("Set Sector") { askSector() }.apply { enable(from != null) },
             top = 14,
