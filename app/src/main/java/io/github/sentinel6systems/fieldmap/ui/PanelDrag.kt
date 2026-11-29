@@ -15,7 +15,7 @@ import kotlin.math.abs
  * stay open; a tap on the heading, or opening something in them, unfolds them. The other parts
  * close when dragged far down. A panel with less to show than that is as tall as what it shows. Comms and
  * Ballistics need no map: they start Full and fill the screen whatever they show. The Range
- * Card is on the map: it starts Low.
+ * Card is on the map: it starts Low, which for it is just a target's name and corrections.
  */
 class PanelDrag(private val a: MainActivity) {
     enum class Size { BAR, LOW, NORMAL, FULL }
@@ -66,7 +66,9 @@ class PanelDrag(private val a: MainActivity) {
         }
     }
 
-    private fun low(room: Int) = (room * 0.4f).toInt().coerceAtLeast(a.dp(220)).coerceAtMost(room)
+    // The range card's Low is its minimized height: the heading, and under it a target's name and its two
+    // corrections. The map above keeps the observation position and the sector in view.
+    private fun low(room: Int) = (if (part() == Section.RANGE_CARD) bar() + a.dp(130) else (room * 0.4f).toInt().coerceAtLeast(a.dp(220))).coerceAtMost(room)
 
     private var startY = 0f
     private var startHeight = 0

@@ -1166,6 +1166,8 @@ class MainActivity : AppCompatActivity() {
             // While the map follows the phone, moving the camera ourselves would let go of it.
             if (follow != Follow.FREE && locationOn) m.locationComponent.paddingWhileTracking(padding)
             else m.moveCamera(CameraUpdateFactory.paddingTo(padding))
+            // The range card's view is of the part of the map in view: it follows the panel.
+            rangeCard.roomChanged()
         }
     }
 

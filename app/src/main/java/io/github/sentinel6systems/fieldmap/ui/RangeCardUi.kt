@@ -267,6 +267,11 @@ class RangeCardUi(private val a: MainActivity) {
         a.b.root.postDelayed({ if (active) viewNow() }, 350)
     }
 
+    /** The panel was dragged, folded or unfolded: a turned map keeps the position at the bottom of what is in view. */
+    fun roomChanged() {
+        if (wasActive && turned) a.b.root.post { if (active && turned) viewNow() }
+    }
+
     private fun viewNow() {
         val m = a.map ?: return
         val card = store.card
