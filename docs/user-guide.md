@@ -475,11 +475,21 @@ bullet weight is always in grains. Corrections show in MOA and MIL, and in click
 
 1. **Rifle**: name, **Sight Height** (center of the bore to center of the scope), **Zero Distance**, **Twist Rate**
    and direction, **Turret Units** and **Click Value**.
-2. **Load**: **Factory Load** (published data of common loads), or your own: **Bullet Weight**, **Ballistic
-   Coefficient (BC)** with its **Drag Model** (G1 or G7, as the maker gives it), **Muzzle Velocity**. A factory
-   load's velocity is from the maker's test barrel: chronograph your rifle and change it. **Bullet Length** is
-   needed for spin drift. **Minimum Energy** and **Minimum Velocity** are optional warnings; **Kill Zone** sets the
-   maximum point-blank range.
+2. **Load**: one from the **Load Library**, or your own: **Bullet Weight**, **Ballistic Coefficient (BC)** with its
+   **Drag Model** (G1 or G7, as the maker gives it), **Muzzle Velocity**. **Bullet Length** is needed for spin
+   drift. **Minimum Energy** and **Minimum Velocity** are optional warnings; **Kill Zone** sets the maximum
+   point-blank range.
+
+The **Load Library** (**Setup** › **Loads**) holds **My Loads** and the **Factory Loads**:
+
+- **Factory Loads**: published data of common hunting and match loads, and of US military loads: 5.56x45 NATO
+  (M193, M855, Mk 262 Mod 1) and 7.62x51 NATO (M80, M118LR, M852, Mk 316 Mod 0). Each names its sources under
+  the load. A velocity is from the test barrel the source names (for military loads the Army measures it 78 ft from
+  the muzzle, and the app works out the muzzle velocity from it): chronograph your rifle and change it. M855A1,
+  M80A1, Mk 318 and the old M118 are not there, because no BC is published for them.
+- **My Loads**: your own. Open a load and press **Add to My Loads** to keep a copy there, for example a factory
+  load with your chronographed velocity. A load of the same name is replaced (**Update in My Loads**). Tap one in
+  the library to **Use** it for the rifle you're setting up, or to remove it. My Loads stay when you delete a rifle.
 3. **Zero**: the path at 25 to 300 yd, the **Maximum Point-Blank Range** for your kill zone, and the zero that gives
    the longest one. Shoot a group at the zero distance; if it hits where you aim, press **Confirm Zero**.
 

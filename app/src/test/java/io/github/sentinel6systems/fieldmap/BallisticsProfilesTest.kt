@@ -48,6 +48,28 @@ class BallisticsProfilesTest {
         assertNull(again.load)
     }
 
+    @Test fun myLoadsOutliveTheRifleAndReplaceByName() {
+        val file = File.createTempFile("ballistics", ".json").apply { deleteOnExit() }
+        val s = BallisticsStore(file)
+        s.putRifle(rifle)
+        s.putLoad(load)
+        s.keepLoad(load)
+        // Kept again under the same name: replaced, not added twice.
+        s.keepLoad(load.copy(muzzleVelocity = 2650 * Units.FPS))
+        assertEquals(1, s.library.size)
+        val kept = s.library.single()
+        assertEquals("", kept.rifleId)
+        assertTrue(kept.id != load.id)
+        assertEquals(2650 * Units.FPS, kept.muzzleVelocity, 1e-9)
+        s.deleteRifle("r")
+        val again = BallisticsStore(file)
+        assertEquals(listOf(kept), again.library)
+        // My Loads are no rifle's loads.
+        assertTrue(again.loads.isEmpty())
+        again.forgetLoad(kept.id)
+        assertTrue(BallisticsStore(file).library.isEmpty())
+    }
+
     @Test fun aDamagedFileStartsEmpty() {
         val file = File.createTempFile("ballistics", ".json").apply { deleteOnExit(); writeText("{not json") }
         assertTrue(BallisticsStore(file).rifles.isEmpty())
@@ -125,12 +147,25 @@ class BallisticsProfilesTest {
     }
 
     @Test fun everyPresetIsComplete() {
-        assertEquals(20, Presets.all.size)
+        assertEquals(27, Presets.all.size)
         for (p in Presets.all) {
             assertTrue(p.title, p.bc in 0.1..0.8 && p.velocityFps in 2000.0..3500.0 && p.weightGr in 40.0..250.0)
-            assertTrue(p.title, p.source.startsWith("Hornady, ") && p.source.contains("https://www.hornady.com/"))
+            assertTrue(p.title, p.source.contains("https://") && p.source.contains("read 2026-", ignoreCase = true))
             // Every preset reaches 300 yd with a 100 yd zero.
             assertNotNull(p.title, Calculator.solve(rifle, p.toLoad("r"), Conditions(), BallisticsSettings()))
         }
+    }
+
+    @Test fun aVelocityAt78FtBecomesTheMuzzleVelocity() {
+        val m855 = Presets.all.single { it.title.startsWith("M855 ") }
+        // 3,025 fps at 78 ft; the Army gives 3,113 fps at the muzzle of an M16 for the same load.
+        assertEquals(3113.0, m855.muzzleVelocity / Units.FPS, 25.0)
+        for (p in Presets.all.filter { it.at78Ft }) {
+            val lost = p.muzzleVelocity / Units.FPS - p.velocityFps
+            assertTrue("${p.title}: $lost fps", lost in 30.0..120.0)
+        }
+        // A muzzle velocity as published is used as it is.
+        val m193 = Presets.all.single { it.title.startsWith("M193 ") }
+        assertEquals(3240.0, m193.muzzleVelocity / Units.FPS, 1e-9)
     }
 }

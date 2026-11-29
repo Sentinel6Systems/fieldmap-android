@@ -3,7 +3,9 @@ package io.github.sentinel6systems.fieldmap.ballistics
 /**
  * A factory load as its maker publishes it. Imperial units, as printed on the box and the maker's page.
  *
- * @property source the maker's page the numbers were read from, and when.
+ * @property velocityFps the muzzle velocity; with `at78Ft`, the velocity 78 ft from the muzzle, as the US Army
+ *   specifies its ammunition (TM 43-0001-27), and the muzzle velocity is worked out from it with this BC.
+ * @property source the pages the numbers were read from, and when.
  */
 data class Preset(
     val cartridge: String,
@@ -16,8 +18,21 @@ data class Preset(
     val diameterIn: Double = 0.0,
     val lengthIn: Double = 0.0,
     val source: String,
+    val at78Ft: Boolean = false,
 ) {
-    val muzzleVelocity get() = velocityFps * Units.FPS
+    val muzzleVelocity: Double by lazy { if (at78Ft) muzzleFrom78Ft() else velocityFps * Units.FPS }
+
+    /** The muzzle velocity that leaves `velocityFps` at 78 ft, in the standard atmosphere, level. */
+    private fun muzzleFrom78Ft(): Double {
+        val at = velocityFps * Units.FPS
+        var v = at
+        repeat(6) {
+            val load = Load(bc, drag, v, weightGr * Units.GRAIN, diameterIn * Units.INCH, lengthIn * Units.INCH)
+            val p = Solver(Rifle(sightHeight = 0.0, zeroRange = 100.0), load).solve(Shot(), 0.0, 78 * Units.FOOT) ?: return v
+            v += at - p.velocity
+        }
+        return v
+    }
 
     fun toLoad(rifleId: String) = LoadProfile(
         rifleId = rifleId,
@@ -33,9 +48,13 @@ data class Preset(
 }
 
 /**
- * The factory loads offered under Loads > Factory Load: the makers' own published data (product page:
+ * The factory loads offered under Loads > Load Library: the makers' own published data (product page:
  * BCs, muzzle velocity, test barrel; diameter from the maker's bullet page). G7 where the maker states it,
  * else G1. Product names identify the product only; they are the makers' trademarks.
+ *
+ * The US military loads: the velocity from the Army's published data (TM 43-0001-27, the PEO Ammunition
+ * portfolio) or the ammunition maker, and the BC of the bullet from its maker or, where no maker publishes one,
+ * as measured by the US Army Ballistic Research Laboratory. A load with no published BC is not offered.
  */
 object Presets {
     val all: List<Preset> = listOf(
@@ -43,6 +62,18 @@ object Presets {
             "Hornady, 223 Rem 73 gr ELD Match (item 80269), https://www.hornady.com/ammunition/rifle/223-rem-73-gr-eld-match, read 2026-11-28. G1 BC 0.398."),
         Preset(".223 Rem", "223 Rem 50 gr CX Superformance", 50.0, 0.164, DragModel.G1, 3300.0, 24.0, 0.224, 0.0,
             "Hornady, 223 Rem 50 gr CX Superformance (item 83292), https://www.hornady.com/ammunition/rifle/223-rem-50-gr-cx-superformance, read 2026-11-28."),
+        Preset("5.56x45 NATO", "M193 55 gr FMJ", 55.0, 0.243, DragModel.G1, 3240.0, 20.0, 0.224, 0.0,
+            "Hornady 5.56 NATO 55 gr FMJ-BT Frontier (made to the M193 pattern), https://www.hornady.com/ammunition/rifle/5.56-nato-55-gr-fmj-bt-frontier, " +
+            "read 2026-11-28: BC and velocity. TM 43-0001-27 gives M193 3,250 fps 15 ft from the muzzle."),
+        Preset("5.56x45 NATO", "M855 62 gr Penetrator", 62.0, 0.151, DragModel.G7, 3025.0, null, 0.224, 0.0,
+            "Velocity: TM 43-0001-27 (Change 7), sheet 10-19, 3,025 fps 78 ft from the muzzle; the muzzle velocity is worked out from it " +
+            "(the Army's 2012 M855A1 brief gives 3,113 fps at the muzzle from an M16, 2,916 from an M4). BC: measured by the US Army " +
+            "Ballistic Research Laboratory, as tabled in A. G. Williams, p. 21, https://web.archive.org/web/20161027102254/http://www.quarryhs.co.uk/TNG.pdf, read 2026-11-28.",
+            at78Ft = true),
+        Preset("5.56x45 NATO", "Mk 262 Mod 1 77 gr SMK", 77.0, 0.182, DragModel.G7, 2750.0, 20.0, 0.224, 0.982,
+            "Velocity: Black Hills Mk 262 Mod 1, https://www.black-hills.com/shop/mk-262-mod-1-c-mil-pack/556mm/. BC: Sierra 77 gr HPBT MatchKing, " +
+            "https://sierrabullets.com/22-cal-77-gr-hpbt-matchking-smk/ (G1 0.372; Bryan Litz measured G7 0.190). Length: Federal GM223M3, " +
+            "https://www.federalpremium.com/rifle/gold-medal/gold-medal-sierra-matchking/11-GM223M3.html. Read 2026-11-28."),
         Preset("6.5 Creedmoor", "6.5 Creedmoor 140 gr ELD Match", 140.0, 0.326, DragModel.G7, 2710.0, 24.0, 0.264, 0.0,
             "Hornady, 6.5 Creedmoor 140 gr ELD Match (item 81500), https://www.hornady.com/ammunition/rifle/6-5-creedmoor-140-gr-eld-match, read 2026-11-28. G1 BC 0.646."),
         Preset("6.5 Creedmoor", "6.5 Creedmoor 143 gr ELD-X Precision Hunter", 143.0, 0.314, DragModel.G7, 2700.0, 24.0, 0.264, 0.0,
@@ -51,6 +82,26 @@ object Presets {
             "Hornady, 308 Win 168 gr ELD Match (item 80966), https://www.hornady.com/ammunition/rifle/308-win-168-gr-eld-match, read 2026-11-28. G1 BC 0.523."),
         Preset(".308 Win", "308 Win 178 gr ELD-X Precision Hunter", 178.0, 0.278, DragModel.G7, 2600.0, 24.0, 0.308, 0.0,
             "Hornady, 308 Win 178 gr ELD-X Precision Hunter (item 80994), https://www.hornady.com/ammunition/rifle/308-win-178-gr-eld-x-precision-hunter, read 2026-11-28. G1 BC 0.552."),
+        Preset("7.62x51 NATO", "M80 146 gr Ball", 146.0, 0.2, DragModel.G7, 2750.0, null, 0.308, 0.0,
+            "Velocity: TM 43-0001-27 (Change 7), sheet 11-17, and the PEO Ammunition portfolio 2012-13, p. 179: 2,750 fps 78 ft from the " +
+            "muzzle; the muzzle velocity is worked out from it. BC: measured by the US Army Ballistic Research Laboratory, as tabled in " +
+            "A. G. Williams, p. 21, https://web.archive.org/web/20161027102254/http://www.quarryhs.co.uk/TNG.pdf, read 2026-11-28.",
+            at78Ft = true),
+        Preset("7.62x51 NATO", "M118LR 175 gr SMK", 175.0, 0.25, DragModel.G7, 2580.0, null, 0.308, 1.242,
+            "Velocity: PEO Ammunition portfolio 2012-13, p. 178, 2,580 fps 78 ft from the muzzle; the muzzle velocity is worked out from it " +
+            "(TM 43-0001-27, Change 3, sheet 11-23 gives 2,640 fps). BC: Sierra 175 gr HPBT MatchKing, https://sierrabullets.com/30-cal-175-gr-hpbt-matchking-smk/ " +
+            "(G1 0.505 above 2,800 fps; Bryan Litz measured G7 0.243). Length: Federal GM308M2, " +
+            "https://www.federalpremium.com/rifle/gold-medal/gold-medal-sierra-matchking/11-GM308M2.html. Read 2026-11-28.",
+            at78Ft = true),
+        Preset("7.62x51 NATO", "M852 168 gr Match", 168.0, 0.224, DragModel.G7, 2550.0, null, 0.308, 1.22,
+            "Velocity: TM 43-0001-27, sheet 11-31, 2,550 fps, at 78 ft from the muzzle as the Army measures it; the muzzle velocity is worked " +
+            "out from it. BC: Sierra 168 gr HPBT MatchKing, https://sierrabullets.com/30-cal-168-gr-hpbt-matchking-smk/ (G1 0.462 above 2,600 fps). " +
+            "Length: Federal GM308M, https://www.federalpremium.com/rifle/gold-medal/gold-medal-sierra-matchking/11-GM308M.html. Read 2026-11-28.",
+            at78Ft = true),
+        Preset("7.62x51 NATO", "Mk 316 Mod 0 175 gr SMK", 175.0, 0.25, DragModel.G7, 2600.0, null, 0.308, 1.242,
+            "A Federal load with the Sierra 175 gr HPBT MatchKing (NSWC Crane, 2009). No velocity is published for Mk 316 Mod 0: this is the " +
+            "muzzle velocity of Federal GM308M2 with the same bullet, https://www.federalpremium.com/rifle/gold-medal/gold-medal-sierra-matchking/11-GM308M2.html. " +
+            "Chronograph it. BC: Sierra, https://sierrabullets.com/30-cal-175-gr-hpbt-matchking-smk/ (Bryan Litz measured G7 0.243). Read 2026-11-28."),
         Preset(".30-06 Sprg", "30-06 Springfield 168 gr ELD M1 Garand", 168.0, 0.263, DragModel.G7, 2710.0, 24.0, 0.308, 0.0,
             "Hornady, 30-06 Springfield 168 gr ELD M1 Garand (item 81171), https://www.hornady.com/ammunition/rifle/30-06-springfield-168-gr-eld-m1-garand, read 2026-11-28. G1 BC 0.523."),
         Preset(".30-06 Sprg", "30-06 Springfield 178 gr ELD-X Precision Hunter", 178.0, 0.278, DragModel.G7, 2750.0, 24.0, 0.308, 0.0,

@@ -120,6 +120,8 @@ private fun newId() = UUID.randomUUID().toString()
 class BallisticsStore(private val file: File?) {
     var rifles: List<RifleProfile> = emptyList(); private set
     var loads: List<LoadProfile> = emptyList(); private set
+    /** My Loads: loads kept apart from any rifle (`rifleId` empty), to use again for any rifle. */
+    var library: List<LoadProfile> = emptyList(); private set
     var activeRifle: String? = null; private set
     var activeLoad: String? = null; private set
     var conditions = Conditions(); private set
@@ -135,6 +137,13 @@ class BallisticsStore(private val file: File?) {
     fun putLoad(l: LoadProfile) { loads = loads.filter { it.id != l.id } + l; if (load == null || activeLoad == null) activeLoad = l.id; save() }
     fun deleteRifle(id: String) { rifles = rifles.filter { it.id != id }; loads = loads.filter { it.rifleId != id }; if (activeRifle == id) activeRifle = rifles.firstOrNull()?.id; save() }
     fun deleteLoad(id: String) { loads = loads.filter { it.id != id }; if (activeLoad == id) activeLoad = null; save() }
+    /** Keeps a copy of `l` in My Loads, in place of one with the same name. */
+    fun keepLoad(l: LoadProfile) {
+        val kept = l.copy(id = library.firstOrNull { it.name == l.name }?.id ?: newId(), rifleId = "")
+        library = library.filter { it.id != kept.id } + kept
+        save()
+    }
+    fun forgetLoad(id: String) { library = library.filter { it.id != id }; save() }
     fun select(rifleId: String, loadId: String? = null) { activeRifle = rifleId; activeLoad = loadId ?: loadsOf(rifleId).firstOrNull()?.id; save() }
     fun setConditions(c: Conditions) { conditions = c; save() }
     fun setSettings(s: BallisticsSettings) { settings = s; save() }
@@ -145,6 +154,7 @@ class BallisticsStore(private val file: File?) {
         .put("version", 1)
         .put("rifles", JSONArray().apply { rifles.forEach { put(rifleJson(it)) } })
         .put("loads", JSONArray().apply { loads.forEach { put(loadJson(it)) } })
+        .put("library", JSONArray().apply { library.forEach { put(loadJson(it)) } })
         .put("activeRifle", activeRifle ?: JSONObject.NULL)
         .put("activeLoad", activeLoad ?: JSONObject.NULL)
         .put("conditions", conditionsJson(conditions))
@@ -153,6 +163,7 @@ class BallisticsStore(private val file: File?) {
     fun read(o: JSONObject) {
         rifles = o.optJSONArray("rifles")?.let { a -> (0 until a.length()).mapNotNull { runCatching { rifleFrom(a.getJSONObject(it)) }.getOrNull() } }.orEmpty()
         loads = o.optJSONArray("loads")?.let { a -> (0 until a.length()).mapNotNull { runCatching { loadFrom(a.getJSONObject(it)) }.getOrNull() } }.orEmpty()
+        library = o.optJSONArray("library")?.let { a -> (0 until a.length()).mapNotNull { runCatching { loadFrom(a.getJSONObject(it)) }.getOrNull() } }.orEmpty()
         activeRifle = o.optString("activeRifle").takeIf { it.isNotEmpty() && it != "null" }
         activeLoad = o.optString("activeLoad").takeIf { it.isNotEmpty() && it != "null" }
         o.optJSONObject("conditions")?.let { conditions = runCatching { conditionsFrom(it) }.getOrDefault(Conditions()) }

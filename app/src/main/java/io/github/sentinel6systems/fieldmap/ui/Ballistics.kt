@@ -228,20 +228,25 @@ class BallisticsUi(private val a: MainActivity) {
     private fun loads(add: (View) -> Unit) {
         val r = store.rifle ?: return
         add(a.buttons(
-            a.button("Factory Load", Kind.PRIMARY) { show(Screen.BAL_PRESETS) },
+            a.button("Load Library", Kind.PRIMARY) { show(Screen.BAL_PRESETS) },
             a.button("Custom Load") { loadDraft = LoadProfile(rifleId = r.id, name = "Load ${store.loadsOf(r.id).size + 1}"); show(Screen.BAL_LOAD) },
         ))
         val list = store.loadsOf(r.id)
         if (list.isEmpty()) add(a.body("No loads for ${r.name} yet.", muted = true, top = 12))
         for (l in list) {
-            add(a.row(l.name, "${f.field(l.weight / Units.GRAIN, 1)} gr · ${l.drag.name} ${String.format("%.3f", l.bc)} · ${f.velocity(l.muzzleVelocity)}",
+            add(a.row(l.name, loadDetail(l),
                 icon = if (l.id == store.load?.id) R.drawable.ic_check else R.drawable.ic_next) { loadDraft = l; show(Screen.BAL_LOAD) })
         }
     }
 
+    /** The Load Library: My Loads (yours, kept with Add to My Loads), then the factory loads by cartridge. */
     private fun presets(add: (View) -> Unit) {
         val r = store.rifle ?: return
-        add(a.body("Published data from the makers. The box velocity is from the maker's test barrel: chronograph your rifle and change it if it differs.", muted = true, top = 8))
+        add(a.label("My Loads"))
+        if (store.library.isEmpty()) add(a.body("None yet. Open a load and press Add to My Loads to keep it here and use it for any rifle.", muted = true, top = 4))
+        for (l in store.library.sortedBy { it.name.lowercase() }) add(a.row(l.name, loadDetail(l)) { myLoadOptions(l, r) })
+        add(a.label("Factory Loads"))
+        add(a.body("Published data. The velocity is from the test barrel named under each load: chronograph your rifle and change it if it differs.", muted = true, top = 4))
         for ((cartridge, list) in Presets.all.groupBy { it.cartridge }) {
             add(a.label(cartridge))
             for (p in list) add(a.row(p.title, "${f.field(p.weightGr, 0)} gr · ${p.drag.name} ${String.format("%.3f", p.bc)} · ${f.velocity(p.muzzleVelocity)}") {
@@ -251,6 +256,25 @@ class BallisticsUi(private val a: MainActivity) {
         }
     }
 
+    private fun loadDetail(l: LoadProfile) = "${f.field(l.weight / Units.GRAIN, 1)} gr · ${l.drag.name} ${String.format("%.3f", l.bc)} · ${f.velocity(l.muzzleVelocity)}"
+
+    /** A load of My Loads: use a copy of it for this rifle, or remove it from My Loads (the rifles' copies stay). */
+    private fun myLoadOptions(l: LoadProfile, r: RifleProfile) {
+        androidx.appcompat.app.AlertDialog.Builder(a)
+            .setTitle(l.name)
+            .setItems(arrayOf("Use for ${r.name}", "Remove from My Loads")) { _, i ->
+                if (i == 0) { loadDraft = l.copy(id = LoadProfile().id, rifleId = r.id); show(Screen.BAL_LOAD) }
+                else androidx.appcompat.app.AlertDialog.Builder(a)
+                    .setTitle("Remove from My Loads?")
+                    .setMessage("${l.name} goes from My Loads. Rifles that use it keep their own copy.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Remove") { _, _ -> store.forgetLoad(l.id); a.panels.rebuild(Screen.BAL_PRESETS) }
+                    .show()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
     private fun load(add: (View) -> Unit) {
         val d = loadDraft ?: store.load ?: return
         loadDraft = d
@@ -258,8 +282,8 @@ class BallisticsUi(private val a: MainActivity) {
         fun set(change: (LoadProfile) -> LoadProfile) { loadDraft = change(loadDraft!!) }
         if (setup) {
             add(stepLine(2))
-            add(a.body("Step 2 of 3: the load. Pick a factory load, or type yours below.", muted = true, top = 8))
-            add(a.button("Factory Load", Kind.PRIMARY) { show(Screen.BAL_PRESETS) }.apply { layoutParams = lp(top = a.dp(10)) })
+            add(a.body("Step 2 of 3: the load. Pick one from the Load Library (factory loads and My Loads), or type yours below.", muted = true, top = 8))
+            add(a.button("Load Library", Kind.PRIMARY) { show(Screen.BAL_PRESETS) }.apply { layoutParams = lp(top = a.dp(10)) })
         }
         add(textInput("Name", d.name) { v -> set { it.copy(name = v.ifBlank { "Load" }) } })
         add(numberInput("Bullet Weight", "gr", d.weight / Units.GRAIN, 1) { v -> if (v > 0) set { it.copy(weight = v * Units.GRAIN) } })
@@ -288,6 +312,14 @@ class BallisticsUi(private val a: MainActivity) {
             if (existing && !setup) a.button("Delete", Kind.DANGER) { store.deleteLoad(d.id); show(Screen.BAL_LOADS) } else null).toTypedArray(),
             top = 18,
         ))
+        // My Loads: a copy of the load as typed here, for any rifle; one of the same name is replaced.
+        val kept = store.library.any { it.name == d.name }
+        add(a.button(if (kept) "Update in My Loads" else "Add to My Loads") {
+            val l = loadDraft!!
+            store.keepLoad(l)
+            a.toast("${l.name} is in My Loads.")
+            a.panels.rebuild(Screen.BAL_LOAD)
+        }.apply { layoutParams = lp(top = a.dp(10)) })
     }
 
     /* ---------- zero ---------- */

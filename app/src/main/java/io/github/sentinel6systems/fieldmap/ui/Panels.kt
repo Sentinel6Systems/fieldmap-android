@@ -101,7 +101,7 @@ enum class Screen(val title: String, val parent: Screen?, val section: Section) 
     BAL_RIFLE("Rifle", BAL_RIFLES, Section.BALLISTICS),
     BAL_LOADS("Loads", BALLISTICS, Section.BALLISTICS),
     BAL_LOAD("Load", BAL_LOADS, Section.BALLISTICS),
-    BAL_PRESETS("Factory Loads", BAL_LOADS, Section.BALLISTICS),
+    BAL_PRESETS("Load Library", BAL_LOADS, Section.BALLISTICS),
     BAL_ZERO("Zero", BALLISTICS, Section.BALLISTICS),
     BAL_CARD("Ballistics", null, Section.BALLISTICS),
     BAL_RETICLE("Ballistics", null, Section.BALLISTICS),

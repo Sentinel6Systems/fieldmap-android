@@ -131,6 +131,10 @@ files; reticle drawings and names may be protected by their makers.
 - Drag tables: the standard G1 and G7 tables as tabulated in py-ballisticcalc (LGPL-3.0, o-murphy).
 - Factory loads: the makers' published data (each preset names its page and date). Product names are their
   owners' trademarks and are used only to identify the product.
+- US military loads: velocities from TM 43-0001-27 and the PEO Ammunition portfolio (given 78 ft from the muzzle;
+  the muzzle velocity is worked out with the load's BC, and for M855 it comes within 5 fps of the Army's own muzzle
+  figure); BCs from the bullet maker (Sierra) or, for M855 and M80, as measured by the US Army Ballistic Research
+  Laboratory. Loads with no published BC are left out.
 - World Magnetic Model: NOAA NCEI and the British Geological Survey (public domain).
 - Open-source calculators looked at for how they model and present a solution: py-ballisticcalc, js-ballistics,
   ballistics-engine, Ballisto and Tirailleur. No code was taken from them; the drag table numbers are noted above.
