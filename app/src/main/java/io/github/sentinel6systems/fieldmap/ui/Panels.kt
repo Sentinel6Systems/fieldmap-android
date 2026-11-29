@@ -95,6 +95,9 @@ enum class Screen(val title: String, val parent: Screen?) {
     BAL_PRESETS("Factory Loads", BAL_LOADS),
     BAL_ZERO("Zero", BALLISTICS),
     BAL_CARD("Range Card", BALLISTICS),
+    BAL_RETICLE("Reticle", BALLISTICS),
+    BAL_MY_RETICLE("My Reticle", BAL_RETICLE),
+    BAL_PACKS("Reticle Packs", BALLISTICS),
 }
 
 /**
@@ -277,7 +280,7 @@ class Panels(private val a: MainActivity) {
             Screen.SERVER -> server()
             Screen.SETTINGS -> settings()
             Screen.BALLISTICS, Screen.BAL_SHOOT, Screen.BAL_RIFLES, Screen.BAL_RIFLE, Screen.BAL_LOADS, Screen.BAL_LOAD,
-            Screen.BAL_PRESETS, Screen.BAL_ZERO, Screen.BAL_CARD -> a.ballistics.build(screen, ::add)
+            Screen.BAL_PRESETS, Screen.BAL_ZERO, Screen.BAL_CARD, Screen.BAL_RETICLE, Screen.BAL_MY_RETICLE, Screen.BAL_PACKS -> a.ballistics.build(screen, ::add)
             Screen.RECORD -> record()
             Screen.NONE -> {}
         }

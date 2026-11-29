@@ -24,7 +24,12 @@ import io.github.sentinel6systems.fieldmap.ballistics.Conditions
 import io.github.sentinel6systems.fieldmap.ballistics.CorrectionUnits
 import io.github.sentinel6systems.fieldmap.ballistics.Dial
 import io.github.sentinel6systems.fieldmap.ballistics.DragModel
+import io.github.sentinel6systems.fieldmap.ballistics.FocalPlane
 import io.github.sentinel6systems.fieldmap.ballistics.Format
+import io.github.sentinel6systems.fieldmap.ballistics.ReticleDrawing
+import io.github.sentinel6systems.fieldmap.ballistics.ReticlePacks
+import io.github.sentinel6systems.fieldmap.ballistics.ReticleStore
+import io.github.sentinel6systems.fieldmap.ballistics.ReticleUnits
 import io.github.sentinel6systems.fieldmap.ballistics.LoadProfile
 import io.github.sentinel6systems.fieldmap.ballistics.Presets
 import io.github.sentinel6systems.fieldmap.ballistics.RangeCard
@@ -116,6 +121,9 @@ class BallisticsUi(private val a: MainActivity) {
             Screen.BAL_PRESETS -> presets(add)
             Screen.BAL_ZERO -> zero(add)
             Screen.BAL_CARD -> card(add)
+            Screen.BAL_RETICLE -> reticlePanel(add)
+            Screen.BAL_MY_RETICLE -> myReticle(add)
+            Screen.BAL_PACKS -> packsPanel(add)
             else -> {}
         }
     }
@@ -137,7 +145,8 @@ class BallisticsUi(private val a: MainActivity) {
         add(a.row("Loads", l?.name ?: "None") { show(Screen.BAL_LOADS) })
         add(a.row("Zero", "${f.distance(r.zeroRange)} · " + if (r.zeroChecked > 0) "Confirmed ${DateFormat.getDateInstance().format(Date(r.zeroChecked))}" else "Not confirmed") { show(Screen.BAL_ZERO) }.apply { enable(l != null) })
         add(a.row("Range Card", "${f.distance(store.settings.cardStart)} to ${f.distance(store.settings.cardEnd)}") { show(Screen.BAL_CARD) }.apply { enable(l != null) })
-        for (title in listOf("Reticle", "Reticle Packs")) add(a.row(title, "Not built yet", icon = null).apply { alpha = 0.55f })
+        add(a.row("Reticle", reticles.find(r.reticle)?.second?.name ?: "None") { show(Screen.BAL_RETICLE) })
+        add(a.row("Reticle Packs", "${reticles.packs().count { !it.builtIn && it.dir != ReticleStore.MINE }} loaded") { show(Screen.BAL_PACKS) })
     }
 
     /* ---------- rifles ---------- */
@@ -408,6 +417,7 @@ class BallisticsUi(private val a: MainActivity) {
         s.lead?.let { more.addView(a.mono("Lead ${f.small(it.radians * c.range)} · ${f.angle(it.radians, r.turret)}", 13f)) }
         if (fromMap && shot.result?.sight?.clear == false) more.addView(warning("The line of sight is blocked on the map: check the shot before you take it."))
         for (w in s.warnings) more.addView(if (w == Warning.NoSpinDrift) a.body(text(w), muted = true, top = 6) else warning(text(w)))
+        if (reticles.find(r.reticle) != null) more.addView(reticleBlock(r, s, 230))
     }
 
     /** "UP 4.3 MOA  17 Clicks" on one line: the angle large, the clicks smaller. */
@@ -597,6 +607,225 @@ class BallisticsUi(private val a: MainActivity) {
         val rows = Calculator.card(r, l, store.conditions, store.settings)
         a.pdfWriter = { out -> RangeCardPdf.write(out, rows, r, l, store.conditions, store.settings, card) }
         a.savePdf.launch("Range Card ${r.name} ${l.name}.pdf".replace(Regex("[\\\\/:*?\"<>|]"), " "))
+    }
+
+    /* ---------- reticles ---------- */
+
+    val reticles by lazy { ReticleStore(File(a.filesDir, "reticles")) }
+    private var packMessage: String? = null
+
+    /**
+     * The rifle's reticle with the hold for a solution marked, what the hold reads on the reticle's marks, and
+     * for a second-focal-plane scope the magnification it is set to.
+     */
+    private fun reticleBlock(rifle: RifleProfile, s: Solution?, sizeDp: Int): View = LinearLayout(a).apply {
+        orientation = LinearLayout.VERTICAL
+        val (pack, r) = reticles.find(rifle.reticle) ?: return@apply
+        val view = ReticleView(a)
+        val ok = view.set(r, reticles.svg(pack, r))
+        addView(view, lp(a.dp(sizeDp), a.dp(sizeDp), top = a.dp(10)).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        val info = a.mono("", 14f, muted = false).apply { setPadding(0, a.dp(6), 0, 0) }
+        addView(info)
+        if (!ok) { info.text = "This reticle's drawing cannot be shown."; return@apply }
+        fun fill(mag: Double?) {
+            val lines = ArrayList<String>()
+            val h = s?.let { ReticlePacks.hold(r, it.windage.radians, it.elevation.radians, mag) }
+            view.hold = h
+            val u = r.units.name
+            if (s != null && h != null) {
+                lines += String.format("Hold %.2f %s %s · %.2f %s %s", abs(h.marksDown), u, if (h.marksDown >= 0) "low" else "high",
+                    abs(h.marksRight), u, if (h.marksRight <= 0) "left" else "right")
+                lines += "(the marked point on the target)"
+            }
+            if (r.sfp && mag != null) lines += String.format("At %.1fx one %s mark = %.2f %s", mag, u, ReticlePacks.subtension(r, mag), u)
+            info.text = lines.joinToString("\n")
+            post { if (view.beyond) info.text = info.text.toString() + "\nHold beyond reticle: dial." }
+        }
+        if (r.units == ReticleUnits.UNKNOWN) addView(warning("Reticle Units Unknown: no hold shown. The reticle's scale unit (MIL or MOA) is not known, so a hold could be off by a factor of about 3.4. Dial the correction instead."))
+        if (r.focalPlane == FocalPlane.UNKNOWN) addView(a.body("Focal Plane Unknown: holds assume FFP. On an SFP scope they are valid only at the calibrated magnification.", muted = true, top = 4))
+        if (r.sfp) {
+            val (lo, hi) = r.magRange ?: (1.0 to 25.0)
+            val mag = (rifle.magnification.takeIf { it > 0 } ?: r.calibratedMag!!).coerceIn(lo, hi)
+            val steps = ((hi - lo) * 2).toInt()
+            val label = a.mono(String.format("Magnification %.1fx (calibrated %.0fx)", mag, r.calibratedMag), 14f, muted = false).apply { setPadding(0, a.dp(8), 0, 0) }
+            addView(label)
+            addView(android.widget.SeekBar(a).apply {
+                max = steps
+                progress = ((mag - lo) * 2).toInt()
+                minimumHeight = a.dp(48)
+                setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(bar: android.widget.SeekBar, p: Int, fromUser: Boolean) {
+                        val m = lo + p / 2.0
+                        label.text = String.format("Magnification %.1fx (calibrated %.0fx)", m, r.calibratedMag)
+                        fill(m)
+                    }
+                    override fun onStartTrackingTouch(bar: android.widget.SeekBar) {}
+                    override fun onStopTrackingTouch(bar: android.widget.SeekBar) { store.rifle?.let { store.putRifle(it.copy(magnification = lo + bar.progress / 2.0)) } }
+                })
+            }, lp())
+            fill(mag)
+        } else fill(null)
+        if (r.note.isNotEmpty()) addView(a.body(r.note, muted = true, top = 6).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f) })
+    }
+
+    private fun reticlePanel(add: (View) -> Unit) {
+        val rifle = store.rifle ?: return
+        val l = store.load
+        val chosen = reticles.find(rifle.reticle)
+        if (chosen != null) {
+            val (pack, r) = chosen
+            add(a.body(r.name + if (r.maker.isNotEmpty()) " · ${r.maker}" else "", top = 10))
+            add(a.mono("${pack.name} · ${if (r.units == ReticleUnits.UNKNOWN) "Units Unknown" else r.units.name} · ${when (r.focalPlane) { FocalPlane.FFP -> "FFP"; FocalPlane.SFP -> "SFP"; FocalPlane.UNKNOWN -> "Focal Plane Unknown" }}" +
+                (r.calibratedMag?.let { String.format(" · calibrated %.0fx", it) } ?: ""), 13f))
+            val s = l?.let { Calculator.solve(rifle, it, store.conditions, store.settings) }
+            add(reticleBlock(rifle, s, 280))
+            if (s != null) add(a.body("Hold for the Shoot panel's shot: ${f.distance(store.conditions.range)}.", muted = true, top = 4))
+            add(a.button("No Reticle") { store.putRifle(rifle.copy(reticle = "")); a.panels.rebuild(Screen.BAL_RETICLE) }.apply { layoutParams = lp(top = a.dp(10)) })
+        } else add(a.body("Select your scope's reticle. The Shoot panel then shows where to hold for each shot.", muted = true, top = 10))
+        add(a.buttons(a.button("My Reticle") { show(Screen.BAL_MY_RETICLE) }, a.button("Reticle Packs") { show(Screen.BAL_PACKS) }))
+        for (pack in reticles.packs()) {
+            if (pack.contents.reticles.isEmpty()) continue
+            add(a.label(pack.name))
+            for (r in pack.contents.reticles) {
+                val ref = "${pack.dir}/${r.id}"
+                val detail = listOf(r.maker, r.units.name.replace("UNKNOWN", "units unknown"),
+                    when (r.focalPlane) { FocalPlane.FFP -> "FFP"; FocalPlane.SFP -> "SFP"; FocalPlane.UNKNOWN -> "focal plane unknown" }).filter { it.isNotEmpty() }.joinToString(" · ")
+                add(a.row(r.name, detail, icon = if (ref == rifle.reticle) R.drawable.ic_check else null) {
+                    store.putRifle(store.rifle!!.copy(reticle = ref, magnification = 0.0))
+                    show(Screen.BAL_RETICLE)            // from the top: the chosen reticle is shown there
+                })
+            }
+        }
+    }
+
+    // My Reticle: the person's own reticle from the spacing in their scope's manual.
+    private var mine = ReticleDrawing.Spec(ReticleUnits.MIL, 10.0, 10.0, 10.0, main = 1.0, minor = 0.5, numberEvery = 2)
+    private var mineName = "My Reticle"
+    private var mineFocal = FocalPlane.FFP
+    private var mineMag = 10.0
+
+    private fun myReticle(add: (View) -> Unit) {
+        add(a.body("Enter the spacing from your scope's manual. The app draws the reticle and shows holds on it.", muted = true, top = 8))
+        val preview = ReticleView(a)
+        fun redraw() {
+            val (r, text) = ReticleDrawing.entry("preview", mineName, mine, mineFocal, if (mineFocal == FocalPlane.SFP) mineMag else null)
+            preview.set(r, text)
+        }
+        add(preview.apply { layoutParams = lp(a.dp(240), a.dp(240), top = a.dp(10)).apply { gravity = Gravity.CENTER_HORIZONTAL } })
+        redraw()
+        fun set(change: () -> Unit) { change(); redraw() }
+        add(textInput("Name", mineName) { mineName = it.ifBlank { "My Reticle" } })
+        add(choice("Units", listOf("MIL", "MOA"), if (mine.units == ReticleUnits.MIL) 0 else 1) { i ->
+            mine = if (i == 0) ReticleDrawing.Spec(ReticleUnits.MIL, 10.0, 10.0, 10.0, main = 1.0, minor = 0.5, numberEvery = 2)
+            else ReticleDrawing.Spec(ReticleUnits.MOA, 30.0, 30.0, 30.0, main = 2.0, minor = 1.0, numberEvery = 5, unitPx = 4.0)
+        })
+        add(choice("Focal Plane", listOf("FFP", "SFP"), if (mineFocal == FocalPlane.FFP) 0 else 1) { i -> mineFocal = if (i == 0) FocalPlane.FFP else FocalPlane.SFP })
+        if (mineFocal == FocalPlane.SFP) add(numberInput("Calibrated Magnification", "x", mineMag, 1, "The magnification at which the marks are true (in the manual).") { v -> if (v > 0) mineMag = v })
+        val u = mine.units.name
+        add(numberInput("Main Marks Every", u, mine.main, 2) { v -> if (v > 0) set { mine = mine.copy(main = v) } })
+        add(numberInput("Small Marks Every", u, mine.minor, 2, "0 for none.") { v -> if (v >= 0) set { mine = mine.copy(minor = v) } })
+        add(numberInput("Numbers Every", "main marks", mine.numberEvery.toDouble(), 0, "0 for none.") { v -> if (v >= 0) set { mine = mine.copy(numberEvery = v.toInt()) } })
+        add(choice("Marks", listOf("Hash Lines", "Dots"), if (mine.dots) 1 else 0) { i -> mine = mine.copy(dots = i == 1) })
+        add(numberInput("Extent Up", u, mine.up, 1) { v -> if (v > 0) set { mine = mine.copy(up = v) } })
+        add(numberInput("Extent Down", u, mine.down, 1) { v -> if (v > 0) set { mine = mine.copy(down = v) } })
+        add(numberInput("Extent Left and Right", u, mine.side, 1) { v -> if (v > 0) set { mine = mine.copy(side = v) } })
+        add(numberInput("Posts From", u, mine.posts, 1, "Thick posts from this far out. 0 for none.") { v -> if (v >= 0) set { mine = mine.copy(posts = v) } })
+        add(a.check("Center Dot", null, mine.centerDot) { mine = mine.copy(centerDot = it); a.panels.rebuild(Screen.BAL_MY_RETICLE) })
+        add(a.button("Save and Use", Kind.PRIMARY) {
+            val id = "mine-" + System.currentTimeMillis()
+            val (r, text) = ReticleDrawing.entry(id, mineName, mine, mineFocal, if (mineFocal == FocalPlane.SFP) mineMag else null)
+            reticles.saveMine(r, text)
+            store.rifle?.let { store.putRifle(it.copy(reticle = "${ReticleStore.MINE}/$id", magnification = 0.0)) }
+            a.toast("Reticle saved.")
+            show(Screen.BAL_RETICLE)
+        }.apply { layoutParams = lp(top = a.dp(16)) })
+    }
+
+    private fun packsPanel(add: (View) -> Unit) {
+        add(a.body("Load a reticle pack from a .zip file or a folder on this device. The pack is checked and copied into the app.", muted = true, top = 8))
+        add(a.buttons(
+            a.button("Load .zip File", Kind.PRIMARY) { a.openPackZip.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
+            a.button("Load Folder") { a.openPackFolder.launch(null) },
+        ))
+        packMessage?.let { add(a.body(it, top = 12)) }
+        for (pack in reticles.packs()) {
+            val c = pack.contents
+            val detail = "${c.reticles.size} reticle${if (c.reticles.size == 1) "" else "s"}" +
+                (if (c.skipped.isNotEmpty()) " · ${c.skipped.size} skipped" else "") +
+                when { pack.builtIn -> " · Built in"; pack.dir == ReticleStore.MINE -> " · Yours"; else -> " · Added " + DateFormat.getDateInstance().format(Date(pack.added)) }
+            add(a.row(c.name, detail, icon = null) { if (c.skipped.isNotEmpty()) showSkipped(c.name, c.skipped) })
+            if (!pack.builtIn && pack.dir != ReticleStore.MINE) add(a.button("Remove ${c.name}", Kind.DANGER) {
+                androidx.appcompat.app.AlertDialog.Builder(a).setTitle("Remove Pack?").setMessage("${c.name} and its ${c.reticles.size} reticles are removed from this device.")
+                    .setPositiveButton("Remove") { _, _ ->
+                        reticles.remove(pack.dir)
+                        store.rifle?.takeIf { it.reticle.startsWith(pack.dir + "/") }?.let { store.putRifle(it.copy(reticle = "")) }
+                        packMessage = null
+                        a.panels.rebuild(Screen.BAL_PACKS)
+                    }.setNegativeButton("Cancel", null).show()
+            }.apply { layoutParams = lp(top = a.dp(4)) })
+        }
+    }
+
+    private fun showSkipped(name: String, why: List<String>) {
+        androidx.appcompat.app.AlertDialog.Builder(a).setTitle("Skipped in $name").setMessage(why.take(50).joinToString("\n")).setPositiveButton("Close", null).show()
+    }
+
+    private fun packDone(result: ReticleStore.Result, again: () -> Unit) {
+        when (result) {
+            is ReticleStore.Result.Loaded -> {
+                val c = result.pack.contents
+                packMessage = "Loaded ${c.reticles.size} reticle${if (c.reticles.size == 1) "" else "s"}" + (if (result.replaced) " (pack replaced)" else "") + "." +
+                    if (c.skipped.isNotEmpty()) " Skipped ${c.skipped.size}:\n" + c.skipped.take(5).joinToString("\n") + if (c.skipped.size > 5) "\n…" else "" else ""
+            }
+            is ReticleStore.Result.SameName -> {
+                androidx.appcompat.app.AlertDialog.Builder(a).setTitle("Replace Pack?").setMessage("A pack named ${result.name} is already loaded.")
+                    .setPositiveButton("Replace") { _, _ -> again() }.setNegativeButton("Cancel", null).show()
+                return
+            }
+            is ReticleStore.Result.Refused -> packMessage = "Not loaded: ${result.why}"
+        }
+        if (a.panels.screen == Screen.BAL_PACKS) a.panels.rebuild(Screen.BAL_PACKS)
+    }
+
+    fun loadZip(uri: android.net.Uri, replace: Boolean) {
+        a.lifecycleScope.launch {
+            val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { a.contentResolver.openInputStream(uri)?.use { reticles.loadZip(it, replace) } }.getOrNull()
+                    ?: ReticleStore.Result.Refused("The file could not be opened.")
+            }
+            packDone(r) { loadZip(uri, true) }
+        }
+    }
+
+    fun loadFolder(tree: android.net.Uri, replace: Boolean) {
+        a.lifecycleScope.launch {
+            val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val files = LinkedHashMap<String, () -> java.io.InputStream>()
+                    fun walk(docId: String, prefix: String, depth: Int) {
+                        if (depth > 3) return
+                        val children = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId)
+                        a.contentResolver.query(children, arrayOf(
+                            android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                            android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                            android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE,
+                        ), null, null, null)?.use { c ->
+                            while (c.moveToNext()) {
+                                val id = c.getString(0); val name = c.getString(1); val mime = c.getString(2)
+                                if (mime == android.provider.DocumentsContract.Document.MIME_TYPE_DIR) walk(id, "$prefix$name/", depth + 1)
+                                else {
+                                    val doc = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, id)
+                                    files["$prefix$name"] = { a.contentResolver.openInputStream(doc)!! }
+                                }
+                            }
+                        }
+                    }
+                    walk(android.provider.DocumentsContract.getTreeDocumentId(tree), "", 0)
+                    reticles.loadFiles(files, replace)
+                }.getOrNull() ?: ReticleStore.Result.Refused("The folder could not be read.")
+            }
+            packDone(r) { loadFolder(tree, true) }
+        }
     }
 
     /* ---------- settings (Menu > Settings, under the switch) ---------- */
