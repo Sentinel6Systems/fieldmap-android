@@ -22,8 +22,9 @@ the fieldmap-server machine, and the **local network** is the Wi-Fi or home netw
 14. [NetBird VPN](#netbird-vpn)
 15. [Range card](#range-card)
 16. [Ballistics](#ballistics)
-17. [Permissions and privacy](#permissions-and-privacy)
-18. [Troubleshooting](#troubleshooting)
+17. [Viewshed](#viewshed)
+18. [Permissions and privacy](#permissions-and-privacy)
+19. [Troubleshooting](#troubleshooting)
 
 ## Install the app
 
@@ -110,7 +111,7 @@ title has **Taller** and **Shorter** actions.
 | **Comms** | Three pages: **Messages**, **Team** (sharing your location, and the other devices) and **Mesh Radio**. It opens on Messages. |
 | **Range Card** | The map with your saved, numbered targets, each with its range and correction (see [Range card](#range-card)). |
 | **Ballistics** | The ballistic calculator (see [Ballistics](#ballistics)). |
-| **Menu** | **Server**, **Settings**, and **Exit**. |
+| **Menu** | **Server**, **Settings**, **Viewshed** (under **Tools**) and **Exit**. |
 
 **Comms** and **Ballistics** need no map and open over the whole screen, under the top strip; drag the heading
 down if you want the map beside them.
@@ -621,6 +622,30 @@ hold changes with it.
 - **Reticle Packs**: **Load .zip File** or **Load Folder** adds a pack of reticles (the format is in
   [Ballistics](ballistics.md#reticle-pack-format-version-1)). Entries that cannot be used are listed with the
   reason. A reticle whose units are unknown is drawn without a hold point.
+
+## Viewshed
+
+A viewshed colors the ground that can be seen from one point: where to watch from, and what a position can and
+can't see. It is the **Terrain** › **Viewshed** tool of the server's map, worked out on the phone from the same
+elevation data.
+
+1. Press **Menu** › **Viewshed**.
+2. Tap the map where the observer is. **My Location** uses your GPS position; **Observation Position** uses the
+   range card's.
+3. Choose the **Observer Height** (the eye above the ground: 1 ft lying, 3 ft kneeling, 6 ft standing), the
+   **Target Height** (**Ground**: can I see the ground there? A height: can I see something that tall standing
+   there?) and the **Radius**.
+4. Press **Show Viewshed**.
+
+Purple is ground that is seen. Orange is where the ground is hidden but a target of the chosen height shows. No
+color: not seen. A dashed circle marks the radius. Tap the map to move the observer, or change a height or the
+radius, and the viewshed is worked out again. It stays on the map, also in Navigate and the Range Card, until you
+press **Clear**.
+
+The elevation data comes from the server; away from it, the viewshed works where an offline area was downloaded.
+The sight line allows for the earth's curve. The default data is a 30 m surface model that includes treetops and
+roofs: the result shows what the ground allows, not what vegetation hides, and near the observer it can be too
+pessimistic in woods. The grid is as fine as the data, and coarser for a large radius.
 
 ## Permissions and privacy
 

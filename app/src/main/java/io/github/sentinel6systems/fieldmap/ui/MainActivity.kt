@@ -193,6 +193,7 @@ class MainActivity : AppCompatActivity() {
     internal val ballistics by lazy { BallisticsUi(this) }
     /** The bar's Range Card: the saved targets on the map. */
     internal val rangeCard by lazy { RangeCardUi(this) }
+    internal val viewshed by lazy { ViewshedUi(this) }
     internal lateinit var routes: RouteEditor
         private set
     internal lateinit var drawer: Drawer
@@ -470,7 +471,9 @@ class MainActivity : AppCompatActivity() {
         // Names need a font the style has (and so one that is saved with an area).
         val fonts = st.layers.mapNotNull { (it as? SymbolLayer)?.textFont?.value }.filter { it.isNotEmpty() }
         val font = fonts.firstOrNull { f -> f[0].contains("bold", true) && !f[0].contains("italic", true) } ?: fonts.firstOrNull()
-        // The MGRS grid (Navigate › Map › Layers › MGRS Grid Lines), under everything of ours, as on the map in the browser.
+        // The viewshed (Menu › Viewshed): its colours lie on the map itself, under everything else of ours.
+        viewshed.addLayers(st, ::add)
+        // The MGRS grid (Navigate › Map › Layers › MGRS Grid Lines), under the rest of ours, as on the map in the browser.
         st.addSource(GeoJsonSource(GRID, FeatureCollection.fromFeatures(emptyList())))
         val gridBlue = "#1f5fbf"
         add(LineLayer(GRID_LINES, GRID).withProperties(lineColor(gridBlue), lineOpacity(0.7f),
@@ -612,6 +615,7 @@ class MainActivity : AppCompatActivity() {
         ballistics.shot.addLayers(st, ::add)
         // The range card's targets, in range card mode.
         rangeCard.addLayers(st, ::add)
+        viewshed.addPoint(::add)
         // Other Meshtastic radios that the mesh radio hears and that say where they are: they may
         // pass our packets on. A green triangle under the markers and the people (name only: the rest is in its panel), and a faint circle
         // where a radio gives only a rough position.
@@ -1722,6 +1726,8 @@ class MainActivity : AppCompatActivity() {
         val m = map ?: return false
         if (panels.screen == Screen.SAVE) return false
         val p = m.projection.toScreenLocation(at)
+        // Menu › Viewshed: a tap is where the observer is.
+        if (viewshed.open) { viewshed.tapped(at); return true }
         // In range card mode, a tap opens a target or measures the spot.
         if (rangeCard.active) { dp(26).toFloat().let { rangeCard.tapped(at, RectF(p.x - it, p.y - it, p.x + it, p.y + it)) }; return true }
         // While a route is drawn, a tap is a new point with Add Points on, and otherwise nothing.

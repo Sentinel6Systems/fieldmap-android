@@ -95,6 +95,20 @@ class Elevation(private val context: Context) {
         return Terrain.Sampler(z) { x, y -> got[x to y] }
     }
 
+    /**
+     * A sampler at zoom z over a box (west, south, east, north), with its tiles fetched: for an area's
+     * worth of heights, as the viewshed needs. `progress` is told how far the fetching is, 0 to 1.
+     */
+    suspend fun samplerOver(base: String, s: Source, z: Int, bounds: DoubleArray, progress: (Float) -> Unit = {}): Terrain.Sampler {
+        val n = 1 shl z
+        fun tx(lon: Double, add: Int) = Math.floorDiv(floor(Terrain.fx(lon, z)).toInt() + add, Terrain.TILE).coerceIn(0, n - 1)
+        fun ty(lat: Double, add: Int) = Math.floorDiv(floor(Terrain.fy(lat, z)).toInt() + add, Terrain.TILE).coerceIn(0, n - 1)
+        val tiles = (ty(bounds[3], 0)..ty(bounds[1], 1)).flatMap { y -> (tx(bounds[0], 0)..tx(bounds[2], 1)).map { x -> x to y } }
+        val got = HashMap<Pair<Int, Int>, FloatArray?>()
+        for ((i, t) in tiles.withIndex()) { got[t] = tile(base, s, z, t.first, t.second); progress((i + 1f) / tiles.size) }
+        return Terrain.Sampler(z) { x, y -> got[x to y] }
+    }
+
     /* ---------- with Offline Areas ---------- */
 
     /** The tiles (x, y) of a box at zoom z. */
