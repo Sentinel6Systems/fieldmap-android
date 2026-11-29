@@ -64,7 +64,7 @@ import java.text.DateFormat
 import java.text.NumberFormat
 import java.util.Date
 
-/** What the panel shows. `parent` is where its Back arrow leads. */
+/** What the panel shows. `parent` is where its Back arrow leads, unless the panel was opened from another one (Panels.open). */
 enum class Screen(val title: String, val parent: Screen?) {
     NONE("", null),
     MENU("Menu", null),
@@ -81,7 +81,7 @@ enum class Screen(val title: String, val parent: Screen?) {
     SHARING("Location Sharing", MENU),
     MESH("Mesh Radio", MENU),
     MESSAGES("Messages", MENU),
-    CHAT("Conversation", null),
+    CHAT("Conversation", MESSAGES),
     NODE("Mesh Node", null),
     PEER("Shared Location", null),
     SERVER("Server", MENU),
@@ -108,8 +108,8 @@ class Panels(private val a: MainActivity) {
     var screen = Screen.NONE
         private set
     private val body get() = a.b.panelBody
-    private var markerFromList = false
-    private var shapeFromList = false
+    /** Where Back leads from a panel opened from another one (a list, a person's panel); otherwise its parent. */
+    private val origin = HashMap<Screen, Screen>()
     private var markerShare: View? = null
     private var shapeShare: View? = null
 
@@ -131,10 +131,7 @@ class Panels(private val a: MainActivity) {
     private var shareMine: TextView? = null
     private var sharePeers: LinearLayout? = null
     private var sharePeerRows = ""
-    private var peerFromList = false
-    private var nodeFromList = false
     private var chatWith: String? = null
-    private var chatFromPeer = false
     private var chatList: LinearLayout? = null
     private var chatShown = ""
     private var peerShown: Peer? = null
@@ -143,42 +140,30 @@ class Panels(private val a: MainActivity) {
     private var peerWhere: TextView? = null
 
     fun back() = show(when {
-        screen == Screen.MARKER && markerFromList -> Screen.MARKERS
-        screen == Screen.SHAPE && shapeFromList -> Screen.MARKERS
-        screen == Screen.PEER && peerFromList -> Screen.SHARING
-        screen == Screen.NODE && nodeFromList -> Screen.MESH
-        screen == Screen.CHAT -> if (chatFromPeer) Screen.PEER else Screen.MESSAGES
         // A route being edited goes back to its panel; a new one to the list it was started from.
         screen == Screen.ROUTE && a.routes.editing != null -> Screen.MARKER
-        else -> screen.parent ?: Screen.NONE
+        else -> origin[screen] ?: screen.parent ?: Screen.NONE
     })
 
-    fun showMarker(fromList: Boolean) {
-        markerFromList = fromList
-        show(Screen.MARKER)
+    /** Opens `next`, whose Back leads to `from` (a list, a person's panel); with null, to its parent. */
+    fun open(next: Screen, from: Screen?) {
+        if (from != null && from != next) origin[next] = from else origin.remove(next)
+        show(next)
     }
 
-    fun showShape(fromList: Boolean) {
-        shapeFromList = fromList
-        show(Screen.SHAPE)
-    }
+    fun showMarker(fromList: Boolean) = open(Screen.MARKER, Screen.MARKERS.takeIf { fromList })
 
-    /** The conversation with `partner` (a uid, or Message.EVERYONE); from a person's panel, Back leads there. */
+    fun showShape(fromList: Boolean) = open(Screen.SHAPE, Screen.MARKERS.takeIf { fromList })
+
+    /** The conversation with `partner` (a uid, or Message.EVERYONE); from a person's panel, Back leads there, otherwise to Messages. */
     fun showChat(partner: String, fromPeer: Boolean) {
         chatWith = partner
-        chatFromPeer = fromPeer
-        show(Screen.CHAT)
+        open(Screen.CHAT, Screen.PEER.takeIf { fromPeer })
     }
 
-    fun showNode(fromList: Boolean) {
-        nodeFromList = fromList
-        show(Screen.NODE)
-    }
+    fun showNode(fromList: Boolean) = open(Screen.NODE, Screen.MESH.takeIf { fromList })
 
-    fun showPeer(fromList: Boolean) {
-        peerFromList = fromList
-        show(Screen.PEER)
-    }
+    fun showPeer(fromList: Boolean) = open(Screen.PEER, Screen.SHARING.takeIf { fromList })
 
     /** Builds a screen again, if it is the one showing. */
     fun rebuild(which: Screen) { if (screen == which) { hideKeyboard(); build() } }
@@ -201,6 +186,7 @@ class Panels(private val a: MainActivity) {
         }
         screen = next
         val open = next != Screen.NONE
+        if (!open) origin.clear()
         a.b.panel.visibility = if (open) View.VISIBLE else View.GONE
         // With a panel open only the zoom buttons stay on the map.
         for (v in listOf(a.b.position, a.b.menu, a.b.foot)) v.visibility = if (open) View.GONE else View.VISIBLE
@@ -217,8 +203,7 @@ class Panels(private val a: MainActivity) {
             (next == Screen.MARKER || next == Screen.MOVE) && chosen?.isArrow == true -> if (next == Screen.MARKER) "Arrow" else "Move Arrow"
             else -> next.title
         }
-        val hasBack = next.parent != null || (next == Screen.MARKER && markerFromList) || (next == Screen.SHAPE && shapeFromList) || (next == Screen.PEER && peerFromList) ||
-            (next == Screen.NODE && nodeFromList) || next == Screen.CHAT
+        val hasBack = next.parent != null || next in origin
         a.b.panelBack.visibility = if (hasBack) View.VISIBLE else View.GONE
         a.b.panelTitle.setPadding(if (hasBack) 0 else a.dp(16), 0, 0, 0)
         a.b.panelScroll.scrollTo(0, 0)
