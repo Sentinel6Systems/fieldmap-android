@@ -24,6 +24,7 @@ import org.maplibre.android.geometry.LatLngQuad
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.FillLayer
 import org.maplibre.android.style.layers.Layer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
@@ -75,7 +76,7 @@ class TerrainUi(private val a: MainActivity) {
     private var rxHeight = 5 * FOOT
     private var budgetOn = false
     private var budget = Radio.Budget(sensitivity = SENSITIVITY)
-    /** How strongly the colours lie on the map, 0.1 to 1. */
+    /** How strongly the colours lie on the map, 0 (not seen) to 0.5. */
     private var opacity = OPACITY
 
     init { read() }
@@ -113,7 +114,7 @@ class TerrainUi(private val a: MainActivity) {
         budget = Radio.Budget(o.optDouble("power", 5.0), o.optDouble("txGain", -2.0), o.optDouble("rxGain", -2.0), o.optDouble("cable", 0.0),
             // The first default, the server's -116 dBm, gives way to the app's.
             o.optDouble("sensitivity", SENSITIVITY).let { if (it == -116.0) SENSITIVITY else it })
-        opacity = o.optDouble("opacity", opacity).coerceIn(0.1, 1.0)
+        opacity = o.optDouble("opacity", opacity).coerceIn(0.0, MAX_OPACITY)
     }
 
     private fun save() {
@@ -215,11 +216,16 @@ class TerrainUi(private val a: MainActivity) {
 
     private var style: Style? = null
 
-    /** Under everything else of the app: the colours lie on the map, the markers and the range card on them. */
+    /**
+     * The colours lie on the ground of the map and under what is drawn on it: on its woods and land use,
+     * under its contours, water, roads, trails, buildings and names, which stay as readable as without.
+     * A map without such layers (an aerial photo) has them on top of itself, under everything of the app.
+     */
     fun addLayers(st: Style, add: (Layer) -> Unit) {
         style = st
         st.addSource(ImageSource(IMAGE, quad(), bitmap()))
-        add(RasterLayer("fm-terrain", IMAGE).withProperties(rasterFadeDuration(0f), rasterOpacity(opacity.toFloat()), rasterResampling(Property.RASTER_RESAMPLING_NEAREST)))
+        val ground = st.layers.lastOrNull { it is FillLayer && it.sourceLayer.lowercase() in GROUND_LAYERS }
+        (ground?.let { g -> { layer: Layer -> st.addLayerAbove(layer, g.id) } } ?: add)(RasterLayer("fm-terrain", IMAGE).withProperties(rasterFadeDuration(0f), rasterOpacity(opacity.toFloat()), rasterResampling(Property.RASTER_RESAMPLING_NEAREST)))
         st.addSource(GeoJsonSource(SOURCE, features()))
         val line = Expression.eq(Expression.geometryType(), Expression.literal("LineString"))
         add(LineLayer("fm-terrain-ring-halo", SOURCE).withProperties(lineColor(Color.WHITE), lineWidth(3.5f)).withFilter(line))
@@ -369,14 +375,14 @@ class TerrainUi(private val a: MainActivity) {
         add(a.label("Overlay Opacity"))
         val opacityText = a.mono("${(opacity * 100).roundToInt()} %", 17f, muted = false).also(add)
         add(SeekBar(a).apply {
-            max = 18                                               // 10 to 100 % in steps of 5
-            progress = ((opacity * 100).roundToInt() - 10) / 5
+            max = (MAX_OPACITY * 100).roundToInt() / 5             // 0 to 50 % in steps of 5
+            progress = (opacity * 100).roundToInt() / 5
             contentDescription = "Overlay Opacity"
             setPadding(a.dp(14), a.dp(10), a.dp(14), a.dp(10))
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(bar: SeekBar, value: Int, byHand: Boolean) {
-                    opacity = (10 + value * 5) / 100.0
-                    opacityText.text = "${10 + value * 5} %"
+                    opacity = value * 5 / 100.0
+                    opacityText.text = "${value * 5} %"
                     style?.getLayer("fm-terrain")?.setProperties(rasterOpacity(opacity.toFloat()))
                 }
                 override fun onStartTrackingTouch(bar: SeekBar) {}
@@ -482,7 +488,10 @@ class TerrainUi(private val a: MainActivity) {
         private const val MAX_TILES = 260
         /** The receiver's sensitivity, dBm: 16 dB short of the server's -116, room for noise and clutter. */
         private const val SENSITIVITY = -100.0
-        private const val OPACITY = 0.5
+        private const val OPACITY = 0.35
+        private const val MAX_OPACITY = 0.5
+        /** The parts of a map's data that are the ground's own colour: the result lies on these, under the rest. */
+        private val GROUND_LAYERS = setOf("landcover", "landuse", "park")
 
         // The server's presets (print/src/terrain/panel.js), with lying and kneeling added for the observer.
         private val OBSERVER = listOf("Prone" to 1 * FOOT, "Kneeling" to 3 * FOOT, "Standing" to 6 * FOOT)

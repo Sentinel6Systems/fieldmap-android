@@ -641,7 +641,7 @@ the same elevation data, with the same settings and colors:
      **Custom**), the **Transmitter Antenna Height** and the **Receiver Antenna Height** (**Handheld**, **Vehicle
      Roof**, **Mast**).
    - **Radius**: 1 to 25 km.
-   - **Overlay Opacity**: how strongly the colors lie on the map, 10 to 100 %. Lower it to read the map under them.
+   - **Overlay Opacity**: how strongly the colors lie on the map, 0 to 50 %.
 
 The result is worked out as soon as a point is placed, and again after every change.
 
@@ -659,7 +659,8 @@ covers: compare the numbers from one place to the next.
   more, 10 to 20 dB, 0 to 10 dB, none. The defaults are a 5 W handheld with its stock antenna and a receiver sensitivity of −100 dBm: cautious (a good receiver hears about −116 dBm), to leave room for noise and clutter.
 - **Advanced**: the earth radius factor k for refraction (7/6 for sight, 4/3 for radio).
 
-A dashed circle marks the radius. The result stays on the map, also in Navigate and the Range Card, until you
+The colors lie on the ground of the map and under what is drawn on it: contour lines, water, roads, trails,
+buildings and names stay on top and readable. A dashed circle marks the radius. The result stays on the map, also in Navigate and the Range Card, until you
 press **Clear**. The app does not have the server's point-to-point profile.
 
 The elevation data comes from the server; away from it, the tools work where an offline area was downloaded.
