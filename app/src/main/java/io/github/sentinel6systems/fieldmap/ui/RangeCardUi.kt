@@ -507,20 +507,26 @@ class RangeCardUi(private val a: MainActivity) {
         return Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { Canvas(it).drawText(n, size / 2f, size / 2f - (paint.ascent() + paint.descent()) / 2, paint) }
     }
 
-    /** The label beside a dot: dark lines on a white plate, readable on any map; the first `DOT` and a gap of it are empty, for the dot. */
+    /**
+     * The label beside a dot: small outlined lettering with no plate behind it, as the map's credits, so
+     * that it covers little of the map and reads on any of them. The first `DOT` and a gap are empty, for the dot.
+     */
     private fun labelImage(lines: List<String>, color: Int): Bitmap {
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD); textSize = a.dp(12).toFloat() }
-        val left = a.dp(DOT.toInt() + 4).toFloat()
-        val pad = a.dp(3).toFloat()
-        val line = paint.descent() - paint.ascent()
-        val w = (left + 2 * pad + lines.maxOf { paint.measureText(it) }).toInt() + 1
-        val h = (2 * pad + line * lines.size).toInt() + 1
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD); textSize = a.dp(10.5f).toFloat() }
+        val left = a.dp(DOT.toInt() + 3).toFloat()
+        val edge = a.dp(2).toFloat()
+        // Lines close together: the figures have nothing below the line.
+        val line = (paint.descent() - paint.ascent()) * 0.86f
+        val w = (left + 2 * edge + lines.maxOf { paint.measureText(it) }).toInt() + 1
+        val h = (2 * edge + line * lines.size).toInt() + 1
         return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { b ->
             val c = Canvas(b)
-            c.drawRoundRect(RectF(left, 0f, w.toFloat(), h.toFloat()), pad, pad, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = 0xE6FFFFFF.toInt() })
             lines.forEachIndexed { i, text ->
-                paint.color = if (i == 0) 0xFF111111.toInt() else color
-                c.drawText(text, left + pad, pad - paint.ascent() + i * line, paint)
+                val y = edge - paint.ascent() * 0.9f + i * line
+                paint.style = Paint.Style.STROKE; paint.strokeWidth = edge * 1.4f; paint.strokeJoin = Paint.Join.ROUND; paint.color = Color.WHITE
+                c.drawText(text, left + edge, y, paint)
+                paint.style = Paint.Style.FILL; paint.color = if (i == 0) 0xFF111111.toInt() else color
+                c.drawText(text, left + edge, y, paint)
             }
         }
     }
