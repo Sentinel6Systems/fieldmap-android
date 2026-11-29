@@ -20,9 +20,10 @@ the fieldmap-server machine, and the **local network** is the Wi-Fi or home netw
 12. [Messages](#messages)
 13. [Mesh radio](#mesh-radio)
 14. [NetBird VPN](#netbird-vpn)
-15. [Ballistics](#ballistics)
-16. [Permissions and privacy](#permissions-and-privacy)
-17. [Troubleshooting](#troubleshooting)
+15. [Range card](#range-card)
+16. [Ballistics](#ballistics)
+17. [Permissions and privacy](#permissions-and-privacy)
+18. [Troubleshooting](#troubleshooting)
 
 ## Install the app
 
@@ -82,6 +83,10 @@ only looked at, but don't rely on that: download the areas you need.
 With no connection, the top of the screen shows **Offline** and the map shows your offline areas. The top strip
 always shows your GPS position and accuracy (for example **GPS ±5 m**), or **Acquiring GPS…** until the first fix.
 
+The app uses the whole screen: Android's status bar and navigation buttons are hidden. Swipe in from the top or
+bottom edge to show them for a moment. The top strip and the map's buttons are small and see-through, so that
+they hide little of the map.
+
 | Button | What it does |
 |---|---|
 | **Follow** | Shows your location and keeps the map on it, **North Up**. Press again for **Heading Up** (direction of travel when driving, compass when walking). Move the map to stop following. |
@@ -98,9 +103,9 @@ title has **Taller** and **Shorter** actions.
 
 | Bar | What is there |
 |---|---|
-| **Navigate** | Two pages side by side. **Markers**: **Add Marker Here**, **New Route**, **Record Track** (while recording: **Pause**, **Stop** and the **Point Interval**), a filter, your markers, arrows, routes, tracks and shapes by group, then **New Group**, **Import** and **Export**. **Map**: **Map Style**, **Offline Areas** (**Download Area** and the list), and **Layers**: **MGRS Grid Lines**, **Mesh Nodes** (with a paired radio), **Direction Indicators** and **Leg Distances on Map**. It opens on the page you used last. |
+| **Navigate** | Two pages side by side. **Markers**: **Record Track** (while recording: **Pause**, **Stop** and the **Point Interval**), a filter, your markers, arrows, routes, tracks and shapes by group, then **New Group**, **Import** and **Export**. **Map**: **Map Style**, **Offline Areas** (**Download Area** and the list), and **Layers**: **MGRS Grid Lines**, **Mesh Nodes** (with a paired radio), **Direction Indicators** and **Leg Distances on Map**. It opens on the page you used last. |
 | **Comms** | Three pages: **Messages**, **Team** (sharing your location, and the other devices) and **Mesh Radio**. It opens on Messages. |
-| **Range Card** | A map of your sector with saved targets. It comes with the next version; for now it points to Ballistics. |
+| **Range Card** | The map with your saved, numbered targets, each with its range and correction (see [Range card](#range-card)). |
 | **Ballistics** | The ballistic calculator (see [Ballistics](#ballistics)). |
 | **Menu** | **Server**, **Settings**, and **Exit**. |
 
@@ -184,7 +189,7 @@ and **Copy Location** copies it.
 menu shows the place's reference and its distance and bearing from you, and asks what to make. The place you hold
 is its first point; to start at your own location, touch and hold the blue dot. Then tap the map for the rest, as
 the panel says. You can move and zoom the map between taps. **Copy Location** copies the reference instead.
-**Navigate** › **Markers** › **Add Marker Here** puts a marker at your location (at the map's center with no GPS fix).
+Tap your position in the top strip for **Add Marker Here**: a marker at your location (at the map's center with no GPS fix).
 
 - **Marker:** a marker, at once.
 - **Arrow:** starts where you held. Tap where it points. Its panel shows **Length and Bearing**, **Start** and
@@ -244,8 +249,7 @@ it out on the device, so it also works offline.
 > that follow on from each other:** end the first where the next one starts (for example "Egress 1" and "Egress
 > 2"), and keep them in the same group.
 
-1. Touch and hold the map where the route starts and choose **Route**, or press **Navigate** › **Markers** ›
-   **New Route**.
+1. Touch and hold the map where the route starts and choose **Route**.
 2. **Add Points at End** is on: tap the map to add each point, in order. Change the points as in **Edit a route**
    below.
 3. Tap **Route Type** to choose **Driving**, **Walking**, **Bicycle** or **Straight Line**.
@@ -462,6 +466,36 @@ paired with.
 The server owner can see the device (as "Fieldmap" with its make and model) in their NetBird dashboard. The setup
 key is stored encrypted on the device and never shown. **Unpair Device** deletes it.
 
+## Range card
+
+A range card is a map of the ground you cover, with targets you placed ahead of time. **Range Card** in the bar
+puts the map in range card mode until you press another bar item:
+
+- Every target is a numbered dot with a label beside it: its range, and the elevation correction for your rifle
+  and load (for example **642 yd** / **U 5.1**). A target the terrain hides says **No LOS**.
+- **Tap any spot** on the map: its range and correction show at once. **Keep as Target** saves it with the next
+  number; **Clear** drops it. No typing is needed.
+- **Tap a target** (on the map or in the list): the correction in large type (up or down, left or right, and the
+  clicks), then the range, the magnetic direction, the shot angle and whether the line of sight is clear.
+  **Previous** and **Next** step through the targets. **Details** has the rest. Type a **Name** if you want one;
+  **Delete Target** removes it (its number is not used again).
+- **Touch and hold** the map for **Target** (kept at once) or **Firing Position**.
+
+The card's panel holds what all targets share:
+
+- **The rifle and load** (tap to switch), and where the card is measured from.
+- **Wind**: the speed with **−** and **+**, and the direction it comes from (N, NE, E…). Every target takes its own
+  crosswind from it, so one change corrects them all.
+- **Weather**: tap to update the temperature; the pressure is read from the phone's barometer.
+- **Lock Position**: by default the numbers follow your GPS position. Lock it once you are in place, so that the
+  numbers stay put while the GPS position wanders. **Firing Position** in the Add menu locks the card to a spot on
+  the map, to prepare a card before you are there. **Use GPS Position** goes back.
+
+Without a rifle and load the card shows ranges and directions only. Without terrain heights for the area (an
+offline area brings them), a target says **Level ground assumed**. The card and its targets are saved on the phone
+and show only in range card mode. The map does not show what is behind or near a target: know your target and
+what is beyond it.
+
 ## Ballistics
 
 A ballistic calculator for rifle shooters: the scope correction for a shot, and the distance, height and shot angle
@@ -519,8 +553,8 @@ reads it: **Use Phone Barometer**); a weather report's pressure is **Sea Level**
 
 ### Shooter and target on the map
 
-- In the Shoot panel, tap the map to set the **Target** (drag the panel down for more map). Or touch and hold the map and choose **Target** (or
-  **Shooter**) in the Add menu. The shooter is your GPS position unless you set it; **Use GPS for Shooter** goes back.
+- In the Shoot panel, drag the panel down and tap the map to set the **Target**. The shooter is your GPS position.
+  For targets you keep, use the [Range card](#range-card).
 - **Target from Bearing**: a compass bearing (**Magnetic**) or a **True** one, and the rangefinder's distance.
 - The panel shows **Line of Sight**, **Horizontal** distance, **Height** difference, **Shot Angle**, **Bearing**
   (true and magnetic) and the ground heights, and whether the **Line of Sight** is **Clear** or **Blocked**, with
@@ -538,8 +572,9 @@ beyond it.**
 
 ### Drop table
 
-**Ballistics** › **Drop Table**: a table from **Start** to **End** every **Step**, in the Shoot panel's
-weather, with the wind's correction for the **Wind** you set. **Export PDF** saves a full page (Letter, or A4 in
+**Ballistics** › **Drop Table**: four columns from **Start** to **End** every **Step**: the range, the dope (the
+elevation correction), the wind correction for the **Wind** you set, and the velocity. The corrections are in the
+**Correction Units** chosen in **Setup**: MOA, MIL, or both side by side. It uses the Shoot panel's weather. **Export PDF** saves a full page (Letter, or A4 in
 metric) or a **3×5 Card** to tape to the stock.
 
 ### Reticle

@@ -11,5 +11,8 @@
     <color name="sig">#3fb950</color>
     <color name="on_sig">#06140a</color>
     <color name="warn">#f26b63</color>
+    <!-- The strip and the buttons over the map: the map shows through. -->
+    <color name="glass">#B81c1c1b</color>
+    <color name="glass_top">#C8141413</color>
     <color name="amber">#e8a33a</color>
 </resources>

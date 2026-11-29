@@ -90,7 +90,8 @@ class ShotMap(private val a: MainActivity) {
         }
     }
 
-    private suspend fun compute(from: Pair<Double, Double>, to: Pair<Double, Double>): Result {
+    /** From one place to another: distance, bearing, and with the elevation data the heights, the angle and the line of sight. */
+    suspend fun compute(from: Pair<Double, Double>, to: Pair<Double, Double>): Result {
         val base = a.prefs.server
         val model: Magnetic = elevation.magnetic(base)
         val decl = model.declination(from.first, from.second, 0.0, Magnetic.year(LocalDate.now()))

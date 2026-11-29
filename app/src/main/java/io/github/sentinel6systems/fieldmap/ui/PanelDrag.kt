@@ -12,7 +12,8 @@ import kotlin.math.abs
  * down shorter (more map in view, for picking a target), and dragged far down closes it. On
  * release it settles at the nearest of Low, Normal and Full; each part keeps its own while the
  * app runs. A panel with less to show than that is as tall as what it shows. Comms and
- * Ballistics need no map: they start Full and fill the screen whatever they show.
+ * Ballistics need no map: they start Full and fill the screen whatever they show. The Range
+ * Card is on the map: it starts Low.
  */
 class PanelDrag(private val a: MainActivity) {
     enum class Size { LOW, NORMAL, FULL }
@@ -21,7 +22,8 @@ class PanelDrag(private val a: MainActivity) {
     /** The part whose height this is: a conversation is Comms', though the bar steps aside for it. */
     private fun part() = a.panels.screen.let { if (it == Screen.CHAT) Section.COMMS else it.section }
     private fun mapless() = part() == Section.COMMS || part() == Section.BALLISTICS
-    private fun size() = sizes[part()] ?: if (mapless()) Size.FULL else Size.NORMAL
+    // The range card is on the map: its panel starts Low.
+    private fun size() = sizes[part()] ?: if (mapless()) Size.FULL else if (part() == Section.RANGE_CARD) Size.LOW else Size.NORMAL
 
     /** Comms or Ballistics at Full: the panel covers the map, also where it has little to show. */
     fun fills() = held == null && mapless() && size() == Size.FULL

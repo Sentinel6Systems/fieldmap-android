@@ -32,7 +32,7 @@ import io.github.sentinel6systems.fieldmap.ballistics.ReticleStore
 import io.github.sentinel6systems.fieldmap.ballistics.ReticleUnits
 import io.github.sentinel6systems.fieldmap.ballistics.LoadProfile
 import io.github.sentinel6systems.fieldmap.ballistics.Presets
-import io.github.sentinel6systems.fieldmap.ballistics.RangeCard
+import io.github.sentinel6systems.fieldmap.ballistics.DropTable
 import io.github.sentinel6systems.fieldmap.ballistics.RifleProfile
 import io.github.sentinel6systems.fieldmap.ballistics.Solution
 import io.github.sentinel6systems.fieldmap.ballistics.Units
@@ -53,7 +53,7 @@ import kotlin.math.roundToInt
  */
 class BallisticsUi(private val a: MainActivity) {
     val store = BallisticsStore(File(a.filesDir, "ballistics.json"))
-    private val f get() = Format(store.settings.metric)
+    internal val f get() = Format(store.settings.metric)
 
     // The rifle or load being edited (a copy until Save), and whether the first-use setup is running.
     private var rifleDraft: RifleProfile? = null
@@ -453,7 +453,7 @@ class BallisticsUi(private val a: MainActivity) {
         "${f.temperature(c.temperature)} · ${f.pressure(c.pressure)} ${if (c.seaLevel) "Sea Level" else "Station"} · ${(c.humidity * 100).roundToInt()} %"
 
     /** Another rifle and load, from all the loads of all the rifles; or Setup to add one. */
-    private fun chooseRifleLoad() {
+    internal fun chooseRifleLoad() {
         val pairs = store.rifles.flatMap { r -> store.loadsOf(r.id).map { r to it } }
         androidx.appcompat.app.AlertDialog.Builder(a)
             .setTitle("Rifle and Load")
@@ -462,10 +462,18 @@ class BallisticsUi(private val a: MainActivity) {
                 dialog.dismiss()
                 store.select(pairs[i].first.id, pairs[i].second.id)
                 a.panels.rebuild(Screen.BAL_SHOOT)
+                a.rangeCard.changed()
             }
             .setNeutralButton("Setup") { _, _ -> show(Screen.BALLISTICS) }
             .setNegativeButton("Cancel", null)
             .show()
+    }
+
+    /** The phone's barometer, read once: the station pressure for the calculator and the range card. Null: the phone has none. */
+    internal fun barometer(): (() -> Unit)? {
+        val sensors = a.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        val sensor = sensors.getDefaultSensor(Sensor.TYPE_PRESSURE) ?: return null
+        return { readBarometer(sensors, sensor) }
     }
 
     private fun readBarometer(sensors: SensorManager, sensor: Sensor) {
@@ -475,6 +483,7 @@ class BallisticsUi(private val a: MainActivity) {
                 store.setConditions(store.conditions.copy(pressure = e.values[0] * Units.HPA, seaLevel = false))
                 a.toast("Station pressure from the phone: ${f.pressure(e.values[0] * Units.HPA)}")
                 a.panels.rebuild(Screen.BAL_SHOOT)
+                a.rangeCard.weatherUpdated()
             }
             override fun onAccuracyChanged(s: Sensor?, accuracy: Int) {}
         }, sensor, SensorManager.SENSOR_DELAY_NORMAL)
@@ -515,7 +524,7 @@ class BallisticsUi(private val a: MainActivity) {
     }
 
     /** "UP 4.3 MOA  17 Clicks" on one line: the angle large, the clicks smaller. */
-    private fun correction(direction: String, angle: String, clicks: String) = TextView(a).apply {
+    internal fun correction(direction: String, angle: String, clicks: String) = TextView(a).apply {
         val head = "$direction $angle"
         text = android.text.SpannableString("$head   $clicks").apply {
             setSpan(android.text.style.RelativeSizeSpan(0.62f), head.length, length, 0)
@@ -641,21 +650,21 @@ class BallisticsUi(private val a: MainActivity) {
         return a.buttons(*buttons.toTypedArray(), top = 12)
     }
 
-    private fun other(u: AngleUnit): AngleUnit? = when (store.settings.correction) {
+    internal fun other(u: AngleUnit): AngleUnit? = when (store.settings.correction) {
         CorrectionUnits.BOTH -> if (u == AngleUnit.MOA) AngleUnit.MIL else AngleUnit.MOA
         else -> null
     }
 
     /** The correction in the chosen units; with both, the turret's first. */
-    private fun angle(d: Dial, u: AngleUnit): String =
+    internal fun angle(d: Dial, u: AngleUnit): String =
         f.angle(d.radians, when (store.settings.correction) { CorrectionUnits.MOA -> AngleUnit.MOA; CorrectionUnits.MIL -> AngleUnit.MIL; else -> u })
 
-    private fun clicks(d: Dial, u: AngleUnit, click: Double): String {
+    internal fun clicks(d: Dial, u: AngleUnit, click: Double): String {
         val n = abs(d.clicks(click, u))
         return "$n Click${if (n == 1) "" else "s"}"
     }
 
-    private fun text(w: Warning): String = when (w) {
+    internal fun text(w: Warning): String = when (w) {
         is Warning.BelowEnergy -> "Below the minimum energy (${f.energy(w.min)})."
         is Warning.BelowVelocity -> "Below the minimum velocity (${f.velocity(w.min)})."
         Warning.Transonic -> "The bullet is near the speed of sound here: the solution is less reliable."
@@ -697,7 +706,9 @@ class BallisticsUi(private val a: MainActivity) {
         val r = store.rifle ?: return
         val l = store.load ?: return
         val rows = Calculator.card(r, l, store.conditions, store.settings)
-        box.addView(a.mono(RangeCard.table(rows, r, l, store.settings).joinToString("\n"), 13f, muted = false))
+        val lines = DropTable.table(rows, r, l, store.settings)
+        // Four columns in large type; with MOA and MIL side by side, six in smaller type.
+        box.addView(a.mono(lines.joinToString("\n"), if (lines[0].length <= 30) 17f else 14f, muted = false))
         if (rows.isEmpty()) box.addView(a.body("No rows: check the start, end and the load.", muted = true))
     }
 
@@ -705,7 +716,7 @@ class BallisticsUi(private val a: MainActivity) {
         val r = store.rifle ?: return
         val l = store.load ?: return
         val rows = Calculator.card(r, l, store.conditions, store.settings)
-        a.pdfWriter = { out -> RangeCardPdf.write(out, rows, r, l, store.conditions, store.settings, card) }
+        a.pdfWriter = { out -> DropTablePdf.write(out, rows, r, l, store.conditions, store.settings, card) }
         a.savePdf.launch("Drop Table ${r.name} ${l.name}.pdf".replace(Regex("[\\\\/:*?\"<>|]"), " "))
     }
 
@@ -946,7 +957,7 @@ class BallisticsUi(private val a: MainActivity) {
 
     /* ---------- pieces ---------- */
 
-    private fun big(text: String, color: Int = R.color.ink, size: Float = 30f) = TextView(a).apply {
+    internal fun big(text: String, color: Int = R.color.ink, size: Float = 30f) = TextView(a).apply {
         this.text = text
         typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
@@ -954,7 +965,7 @@ class BallisticsUi(private val a: MainActivity) {
         layoutParams = lp(top = a.dp(4))
     }
 
-    private fun warning(text: String) = TextView(a).apply {
+    internal fun warning(text: String) = TextView(a).apply {
         this.text = text
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
         setTextColor(a.color(R.color.amber))

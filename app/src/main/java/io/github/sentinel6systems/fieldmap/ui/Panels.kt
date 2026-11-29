@@ -96,6 +96,7 @@ enum class Screen(val title: String, val parent: Screen?, val section: Section) 
     SERVER("Server", MENU, Section.MENU),
     SETTINGS("Settings", MENU, Section.MENU),
     RANGE_CARD("Range Card", null, Section.RANGE_CARD),
+    RC_TARGET("Target", RANGE_CARD, Section.RANGE_CARD),
     // Ballistics: Shoot, Drop Table, Reticle and Setup side by side (Panels.BALLISTICS) once a load is set up.
     BALLISTICS("Ballistics", null, Section.BALLISTICS),
     BAL_SHOOT("Ballistics", null, Section.BALLISTICS),
@@ -252,6 +253,7 @@ class Panels(private val a: MainActivity) {
             if (next != Screen.PEER) a.selectPeer(null)
         }
         screen = next
+        a.rangeCard.screenChanged()
         val open = next != Screen.NONE
         if (!open) origin.clear()
         if (next.section == Section.NAVIGATE && next.parent == null) navigatePage = next
@@ -319,7 +321,8 @@ class Panels(private val a: MainActivity) {
             Screen.AREAS -> mapSheet.areas()
             Screen.SAVE -> mapSheet.save()
             Screen.MARKERS -> markersSheet.markers()
-            Screen.RANGE_CARD -> rangeCard()
+            Screen.RANGE_CARD -> a.rangeCard.card(::add)
+            Screen.RC_TARGET -> a.rangeCard.target(::add)
             Screen.MARKER -> marker()
             Screen.SHAPE -> shape()
             Screen.ROUTE -> route()
@@ -359,16 +362,6 @@ class Panels(private val a: MainActivity) {
         add(a.button("Exit") { a.quit() }.apply { layoutParams = lp(top = a.dp(16)) })
         add(a.body("When you leave Fieldmap or swipe it away, it keeps sharing your location (while on) and takes in new messages with a notification. Exit stops it.", muted = true, top = 8))
         add(a.mono("Fieldmap ${BuildConfig.VERSION_NAME}", 12f).apply { layoutParams = lp(top = a.dp(14)) })
-    }
-
-    /* ---------- range card ---------- */
-
-    /** Range Card: until its mode is built, what it will be and where a target on the map is today. */
-    private fun rangeCard() {
-        add(a.body("A range card is a map of your sector with saved, numbered targets. A tap on one shows its range, " +
-            "direction and the scope correction from where you are.", top = 12))
-        add(a.body("It comes with the next version. Until then, Ballistics › Shoot takes one target at a time: tap the map there.", muted = true, top = 10))
-        add(a.button("Open Ballistics", Kind.PRIMARY) { openSection(Section.BALLISTICS) }.apply { layoutParams = lp(top = a.dp(14)) })
     }
 
     /* ---------- my location ---------- */

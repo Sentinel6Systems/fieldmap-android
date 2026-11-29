@@ -189,6 +189,8 @@ class MainActivity : AppCompatActivity() {
     private val panelDrag = PanelDrag(this)
     /** The bar's Ballistics: the ballistic calculator's panels. */
     internal val ballistics by lazy { BallisticsUi(this) }
+    /** The bar's Range Card: the saved targets on the map. */
+    internal val rangeCard by lazy { RangeCardUi(this) }
     internal lateinit var routes: RouteEditor
         private set
     internal lateinit var drawer: Drawer
@@ -248,8 +250,13 @@ class MainActivity : AppCompatActivity() {
         HttpRequestUtil.setOkHttpClient(Http.client)
         Net.start(this)
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        // The map goes up beside a camera cut-out too; the strip keeps clear of it (insets).
+        if (android.os.Build.VERSION.SDK_INT >= 28) window.attributes = window.attributes.apply {
+            layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
         b = ActivityMainBinding.inflate(layoutInflater)
         setContentView(b.root)
+        hideSystemBars()
         val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         WindowCompat.getInsetsController(window, b.root).isAppearanceLightStatusBars = !night
 
@@ -583,6 +590,8 @@ class MainActivity : AppCompatActivity() {
         )
         // The ballistic shot (the bar's Ballistics): shooter, target and the line between them.
         ballistics.shot.addLayers(st, ::add)
+        // The range card's targets, in range card mode.
+        rangeCard.addLayers(st, ::add)
         // Other Meshtastic radios that the mesh radio hears and that say where they are: they may
         // pass our packets on. A green triangle under the markers and the people (name only: the rest is in its panel), and a faint circle
         // where a radio gives only a rough position.
@@ -1015,7 +1024,7 @@ class MainActivity : AppCompatActivity() {
     internal fun place() {
         val m = dp(12)
         val size = resources.getDimensionPixelSize(R.dimen.map_button)
-        b.top.setPadding(insets.left + dp(14), insets.top + dp(6), insets.right + dp(12), dp(9))
+        b.top.setPadding(insets.left + dp(12), insets.top + dp(1), insets.right + dp(10), dp(3))
         // The bar steps aside for a panel opened from the map, and under the keyboard.
         val barShown = panels.screen.section != Section.TASK && keyboard == 0
         b.bar.visibility = if (barShown) View.VISIBLE else View.GONE
@@ -1064,6 +1073,23 @@ class MainActivity : AppCompatActivity() {
     /** Upright, all the room there is for the panel: between the strip and the bar. */
     internal fun panelRoom() = b.root.height - b.top.height - barBottom
 
+    /**
+     * Full screen: Android's status bar and navigation buttons stay away, for more map and no stray
+     * touches. A swipe from the screen's edge shows them for a moment.
+     */
+    private fun hideSystemBars() {
+        WindowCompat.getInsetsController(window, b.root).apply {
+            systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    /** Back from a dialog, the keyboard or another app: the bars go again. */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemBars()
+    }
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         b.root.post { place() }
@@ -1102,7 +1128,7 @@ class MainActivity : AppCompatActivity() {
         val above = if (open && !sideways) h - b.panel.top + gap else maxOf(insets.bottom, barBottom) + gap
         val lp = b.controls.layoutParams as FrameLayout.LayoutParams
         if (lp.rightMargin != beside || lp.bottomMargin != above) b.controls.updateLayoutParams<FrameLayout.LayoutParams> { rightMargin = beside; bottomMargin = above }
-        val room = h - above - top >= 2 * resources.getDimensionPixelSize(R.dimen.map_button) + 3 * gap
+        val room = h - above - top >= 2 * resources.getDimensionPixelSize(R.dimen.map_control) + 3 * gap
         b.controls.visibility = if (room) View.VISIBLE else View.INVISIBLE
         val m = map ?: return
         // As the keyboard closes under a tall panel, the panel is for a moment still where the
@@ -1532,11 +1558,12 @@ class MainActivity : AppCompatActivity() {
 
     /**
      * The Add menu: the pressed spot's position and how far it is from you, then what to make
-     * there, in large buttons two by two, and Copy Location.
+     * there, in large buttons two by two, and Copy Location. On the map as it is, the things you
+     * navigate by; in range card mode, a target or the firing position.
      */
     private fun chooseKind(spot: LatLng) {
         val first = spot.latitude to spot.longitude
-        val kinds = listOf("Marker", "Arrow", "Circle", "Rectangle", "Polygon", "Route", "Target", "Shooter")
+        val kinds = if (rangeCard.active) listOf("Target", "Firing Position") else listOf("Marker", "Arrow", "Circle", "Rectangle", "Polygon", "Route")
         val where = coords(spot.latitude, spot.longitude)
         lateinit var dialog: androidx.appcompat.app.AlertDialog
         fun make(kind: String) {
@@ -1548,8 +1575,8 @@ class MainActivity : AppCompatActivity() {
                 "Rectangle" -> drawer.start(Drawer.Kind.RECT, first)
                 "Polygon" -> drawer.start(Drawer.Kind.POLYGON, first)
                 "Route" -> routes.start(null, first)
-                "Target" -> ballistics.setTarget(first)
-                "Shooter" -> ballistics.setShooter(first)
+                "Target" -> rangeCard.addAt(first)
+                "Firing Position" -> rangeCard.lockAt(first)
             }
         }
         val content = android.widget.LinearLayout(this).apply {
@@ -1647,6 +1674,8 @@ class MainActivity : AppCompatActivity() {
         val m = map ?: return false
         if (panels.screen == Screen.SAVE) return false
         val p = m.projection.toScreenLocation(at)
+        // In range card mode, a tap opens a target or measures the spot.
+        if (rangeCard.active) { dp(26).toFloat().let { rangeCard.tapped(at, RectF(p.x - it, p.y - it, p.x + it, p.y + it)) }; return true }
         // In the ballistic calculator's Shoot panel, a tap is the target.
         if (panels.screen == Screen.BAL_SHOOT) { ballistics.setTarget((spotAt(p) ?: at).let { it.latitude to it.longitude }); return true }
         // While a route is drawn, a tap is a new point with Add Points on, and otherwise nothing.
@@ -1976,7 +2005,7 @@ class MainActivity : AppCompatActivity() {
     internal val openPackZip = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) ballistics.loadZip(uri, false) }
     internal val openPackFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) ballistics.loadFolder(uri, false) }
 
-    /** Where the range card's PDF goes: the person picks the file, then `pdfWriter` fills it. */
+    /** Where the drop table's PDF goes: the person picks the file, then `pdfWriter` fills it. */
     internal var pdfWriter: ((java.io.OutputStream) -> Unit)? = null
     internal val savePdf = registerForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         val write = pdfWriter
@@ -2210,6 +2239,7 @@ class MainActivity : AppCompatActivity() {
             if (ticks % 15 == 0 || (ticks < 6 && !reachable)) probe()
             // Messages that wait try again, by whatever way there is now.
             if (ticks % 15 == 7) Messaging.push()
+            rangeCard.tick()
             // The routing files: half a minute after opening, then every ten minutes (the server may have new ones).
             if (ticks % 60 == 30) syncRouting(notWithin = ROUTING_CHECK_MS)
             ticks++

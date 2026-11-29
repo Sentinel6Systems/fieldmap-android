@@ -22,10 +22,10 @@
     </style>
 
     <!-- A small section label: monospace capitals, as .fm-label on the pages. -->
-    <!-- A tag in the top strip that opens its panel: 40 dp high with room around it for a finger. -->
+    <!-- A tag in the top strip that opens its panel: 30 dp high, as the strip is kept small. -->
     <style name="Chip" parent="Label">
         <item name="android:layout_width">wrap_content</item>
-        <item name="android:layout_height">40dp</item>
+        <item name="android:layout_height">30dp</item>
         <item name="android:layout_marginStart">8dp</item>
         <item name="android:background">@drawable/bg_chip</item>
         <item name="android:foreground">?android:attr/selectableItemBackground</item>

@@ -8,17 +8,17 @@ import io.github.sentinel6systems.fieldmap.ballistics.BallisticsSettings
 import io.github.sentinel6systems.fieldmap.ballistics.CardRow
 import io.github.sentinel6systems.fieldmap.ballistics.Conditions
 import io.github.sentinel6systems.fieldmap.ballistics.LoadProfile
-import io.github.sentinel6systems.fieldmap.ballistics.RangeCard
+import io.github.sentinel6systems.fieldmap.ballistics.DropTable
 import io.github.sentinel6systems.fieldmap.ballistics.RifleProfile
 import java.io.OutputStream
 import java.text.DateFormat
 import java.util.Date
 
 /**
- * The range card on paper, black on white, with Android's own PDF writer: a full page (Letter, or A4 in
+ * The drop table on paper, black on white, with Android's own PDF writer: a full page (Letter, or A4 in
  * metric), or a 3 × 5 in card to tape to the stock. Sizes in points (1/72 in).
  */
-object RangeCardPdf {
+object DropTablePdf {
     fun write(out: OutputStream, rows: List<CardRow>, r: RifleProfile, l: LoadProfile, c: Conditions, s: BallisticsSettings, card: Boolean) {
         val (w, h) = when {
             card -> 360 to 216                         // 5 × 3 in, landscape
@@ -26,8 +26,8 @@ object RangeCardPdf {
             else -> 612 to 792                         // Letter
         }
         val margin = if (card) 12f else 40f
-        val table = RangeCard.table(rows, r, l, s)
-        val header = RangeCard.header(r, l, c, s)
+        val table = DropTable.table(rows, r, l, s)
+        val header = DropTable.header(r, l, c, s)
         val mono = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.MONOSPACE; color = Color.BLACK }
         // The widest table line fills the width at most; on paper never above 12 pt.
         val longest = table.maxOfOrNull { it.length } ?: 60

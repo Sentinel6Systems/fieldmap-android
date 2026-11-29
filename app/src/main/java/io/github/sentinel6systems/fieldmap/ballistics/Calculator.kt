@@ -38,7 +38,7 @@ data class Solution(
     val warnings: List<Warning>,
 )
 
-/** One line of the range card. */
+/** One line of the drop table. */
 data class CardRow(val point: Point, val elevation: Dial, val wind: Dial)
 
 /** The zero: its bore angle, the path near it, and the point-blank range. */
@@ -86,7 +86,7 @@ object Calculator {
         ZeroInfo(angle, path, sv.pointBlank(angle, l.killZone, r.zeroAir), sv.pointBlank(sv.bestPointBlankAngle(l.killZone, r.zeroAir), l.killZone, r.zeroAir))
     }.getOrNull()
 
-    /** The range card: every `step` from `start` to `end`, the card's wind full value from the right. */
+    /** The drop table: every `step` from `start` to `end`, the table's wind full value from the right. */
     fun card(r: RifleProfile, l: LoadProfile, c: Conditions, s: BallisticsSettings): List<CardRow> = runCatching {
         val sv = solver(r, l, s)
         val zero = sv.zeroAngle(r.zeroAir)

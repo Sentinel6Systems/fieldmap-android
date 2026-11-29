@@ -47,13 +47,13 @@
                 android:background="?android:attr/selectableItemBackground"
                 android:contentDescription="@string/my_location"
                 android:gravity="center_vertical"
-                android:minHeight="48dp"
+                android:minHeight="34dp"
                 android:orientation="horizontal">
 
                 <ImageView
-                    android:layout_width="28dp"
-                    android:layout_height="28dp"
-                    android:layout_marginEnd="12dp"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:layout_marginEnd="8dp"
                     android:importantForAccessibility="no"
                     android:src="@drawable/ic_mark"
                     app:tint="@color/sig" />
@@ -67,15 +67,15 @@
                     <TextView
                         android:id="@+id/grid"
                         android:layout_width="match_parent"
-                        android:layout_height="28dp"
-                        android:autoSizeMaxTextSize="20sp"
-                        android:autoSizeMinTextSize="12sp"
+                        android:layout_height="21dp"
+                        android:autoSizeMaxTextSize="16sp"
+                        android:autoSizeMinTextSize="11sp"
                         android:autoSizeTextType="uniform"
                         android:fontFamily="monospace"
                         android:gravity="center_vertical"
                         android:maxLines="1"
                         android:textColor="@color/ink"
-                        android:textSize="20sp"
+                        android:textSize="16sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -86,7 +86,7 @@
                         android:fontFamily="monospace"
                         android:maxLines="1"
                         android:textColor="@color/muted"
-                        android:textSize="13sp" />
+                        android:textSize="11sp" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -97,7 +97,7 @@
                 android:layout_marginStart="8dp"
                 android:background="?android:attr/selectableItemBackground"
                 android:minWidth="48dp"
-                android:minHeight="48dp">
+                android:minHeight="34dp">
 
                 <TextView
                     android:id="@+id/status"
@@ -107,7 +107,7 @@
                     android:layout_gravity="center"
                     android:background="@drawable/bg_chip"
                     android:paddingHorizontal="8dp"
-                    android:paddingVertical="6dp" />
+                    android:paddingVertical="3dp" />
             </FrameLayout>
         </LinearLayout>
 
@@ -207,23 +207,23 @@
 
         <io.github.sentinel6systems.fieldmap.ui.MapButton
             android:id="@+id/zoomIn"
-            android:layout_width="@dimen/map_button"
-            android:layout_height="@dimen/map_button"
+            android:layout_width="@dimen/map_control"
+            android:layout_height="@dimen/map_control"
             android:contentDescription="@string/zoom_in"
             android:src="@drawable/ic_plus" />
 
         <io.github.sentinel6systems.fieldmap.ui.MapButton
             android:id="@+id/zoomOut"
-            android:layout_width="@dimen/map_button"
-            android:layout_height="@dimen/map_button"
+            android:layout_width="@dimen/map_control"
+            android:layout_height="@dimen/map_control"
             android:layout_marginTop="@dimen/gap"
             android:contentDescription="@string/zoom_out"
             android:src="@drawable/ic_minus" />
 
         <io.github.sentinel6systems.fieldmap.ui.MapButton
             android:id="@+id/position"
-            android:layout_width="@dimen/map_button"
-            android:layout_height="@dimen/map_button"
+            android:layout_width="@dimen/map_control"
+            android:layout_height="@dimen/map_control"
             android:layout_marginTop="22dp"
             android:src="@drawable/ic_locate"
             android:text="@string/follow" />

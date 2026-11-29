@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A button over the map: as bg_control, but the map shows through it. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true" android:drawable="@drawable/bg_glass_on" />
+    <item android:state_selected="true" android:drawable="@drawable/bg_glass_on" />
+    <item android:drawable="@drawable/bg_glass_normal" />
+</selector>

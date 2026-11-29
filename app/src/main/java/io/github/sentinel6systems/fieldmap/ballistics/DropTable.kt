@@ -3,21 +3,28 @@ package io.github.sentinel6systems.fieldmap.ballistics
 import java.util.Locale
 import kotlin.math.abs
 
-/** The range card as lines of fixed-width text: the same on the screen and on paper. */
-object RangeCard {
+/**
+ * The drop table as lines of fixed-width text, the same on the screen and on paper: the range, the
+ * dope (the elevation correction), the wind correction and the velocity. In the correction units
+ * chosen in Setup: MOA, MIL, or both side by side (the turret's first).
+ */
+object DropTable {
     fun table(rows: List<CardRow>, r: RifleProfile, l: LoadProfile, s: BallisticsSettings): List<String> {
         val f = Format(s.metric)
-        val u = r.turret
-        val digits = if (u == AngleUnit.MOA) 1 else 2
+        val units = when (s.correction) {
+            CorrectionUnits.MOA -> listOf(AngleUnit.MOA)
+            CorrectionUnits.MIL -> listOf(AngleUnit.MIL)
+            CorrectionUnits.BOTH -> listOf(r.turret, if (r.turret == AngleUnit.MOA) AngleUnit.MIL else AngleUnit.MOA)
+        }
         val out = ArrayList<String>()
-        out += String.format(Locale.US, "%6s %7s %5s %7s %8s %6s %7s %5s", f.distanceUnit, "Up ${u.title}", "Clk", "Wind", "Drop ${f.smallUnit}", f.velocityUnit, f.energyUnit, "s")
+        out += String.format(Locale.US, "%5s", f.distanceUnit) + units.joinToString("") { String.format(Locale.US, " %6s", it.title) } +
+            units.joinToString("") { String.format(Locale.US, " %6s", if (units.size == 1) "Wind" else "W ${it.title}") } + String.format(Locale.US, " %6s", f.velocityUnit)
         for (row in rows) {
             val p = row.point
-            out += String.format(
-                Locale.US, "%6.0f %7.${digits}f %5d %7.${digits}f %8.1f %6.0f %7.0f %5.2f",
-                f.distanceOut(p.range), tidy(row.elevation.inUnit(u), digits), row.elevation.clicks(r.clickElevation, u), abs(row.wind.inUnit(u)),
-                tidy(f.smallOut(-p.drop), 1), f.velocityOut(p.velocity), f.energyOut(p.energy), p.time,
-            )
+            out += String.format(Locale.US, "%5.0f", f.distanceOut(p.range)) +
+                units.joinToString("") { String.format(Locale.US, " %6.1f", tidy(row.elevation.inUnit(it), 1)) } +
+                units.joinToString("") { String.format(Locale.US, " %6.1f", abs(row.wind.inUnit(it))) } +
+                String.format(Locale.US, " %6.0f", f.velocityOut(p.velocity))
         }
         return out
     }
@@ -28,7 +35,7 @@ object RangeCard {
         return Math.round(v * scale) / scale + 0.0
     }
 
-    /** The lines over the table: what the card is for. */
+    /** The lines over the table: what it is for. */
     fun header(r: RifleProfile, l: LoadProfile, c: Conditions, s: BallisticsSettings): List<String> {
         val f = Format(s.metric)
         return listOf(

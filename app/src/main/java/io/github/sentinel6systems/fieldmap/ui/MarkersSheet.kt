@@ -21,7 +21,7 @@ import java.text.DateFormat
 import java.util.Date
 
 /**
- * Navigate's Markers page: Add Marker Here, New Route and Track Recording, the markers, arrows, routes,
+ * Navigate's Markers page: Track Recording, the markers, arrows, routes,
  * tracks and shapes under their groups (shown or hidden, folded or open), New Group, Import and
  * Export; and the Track Recording panel.
  */
@@ -38,15 +38,14 @@ class MarkersSheet(private val a: MainActivity, private val p: Panels) {
 
     fun clearFilter() { filter = "" }
 
-    /** Markers: Add Marker Here, New Route, Track Recording, Filter, then every item under its group, New Group, Import and Export. */
+    /** Markers: Track Recording, Filter, then every item under its group, New Group, Import and Export. */
     fun markers() {
         val list = a.markers.markers
         val shapes = a.shapes.shapes
-        // What to do here: a marker where you are, a route, a recording (a card with its state while it runs).
-        add(a.buttons(a.button("Add Marker Here", Kind.PRIMARY) { a.markHere() }, a.button("New Route") { a.routes.start(null) }, top = 10))
+        // Markers and routes are made on the map (touch and hold); here, the recording (a card with its state while it runs).
         recordingCard()
         if (list.isEmpty() && shapes.isEmpty()) add(a.body("No markers. To add one, touch and hold the map, then choose Marker, Arrow, Circle, Rectangle, " +
-            "Polygon or Route. The place you hold is its first point. Add Marker Here puts one at your location.", muted = true, top = 12))
+            "Polygon or Route. The place you hold is its first point; hold your own position for a marker where you are.", muted = true, top = 12))
         else add(a.field("Filter by Name or Kind", filter) { p.hideKeyboard() }.apply {
             layoutParams = lp(top = a.dp(14))
             setSelectAllOnFocus(false)

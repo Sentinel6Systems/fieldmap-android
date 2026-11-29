@@ -34,9 +34,9 @@ class MapButton @JvmOverloads constructor(context: Context, attrs: AttributeSet?
         gravity = Gravity.CENTER
         isClickable = true
         isFocusable = true
-        elevation = context.dp(3).toFloat()
-        setBackgroundResource(R.drawable.bg_control)
-        addView(icon, LayoutParams(context.dp(28), context.dp(28)))
+        // Small and see-through: it hides little of the map. No shadow, which would show through it.
+        setBackgroundResource(R.drawable.bg_glass)
+        addView(icon, LayoutParams(context.dp(22), context.dp(22)))
         caption.typeface = Typeface.MONOSPACE
         caption.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
         caption.letterSpacing = 0.06f
@@ -45,7 +45,7 @@ class MapButton @JvmOverloads constructor(context: Context, attrs: AttributeSet?
         caption.maxLines = 1
         // A long caption ("Heading Up") gets a smaller size, so that it fits the button.
         TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(caption, 7, 10, 1, TypedValue.COMPLEX_UNIT_SP)
-        addView(caption, LayoutParams(LayoutParams.MATCH_PARENT, context.dp(14)).apply { topMargin = context.dp(2); marginStart = context.dp(3); marginEnd = context.dp(3) })
+        addView(caption, LayoutParams(LayoutParams.MATCH_PARENT, context.dp(12)).apply { topMargin = context.dp(1); marginStart = context.dp(3); marginEnd = context.dp(3) })
         // The two attributes are read by their place in the list.
         val a = context.obtainStyledAttributes(attrs, intArrayOf(android.R.attr.src, android.R.attr.text))
         set(a.getResourceId(0, 0), a.getString(1).orEmpty(), false)

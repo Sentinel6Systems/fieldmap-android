@@ -20,15 +20,16 @@ gloves. It shows where you are; it does not give turn-by-turn directions.
   messages, also with the app in the background. Off until you start it.
 - **Mesh Radio**: pair a Meshtastic radio to keep sharing and messaging with nearby devices when nobody can reach
   the server.
-- **Ballistics** (off until switched on): the scope correction for a rifle shot in MOA, MIL and clicks; the distance,
-  height and shot angle between two points on the map from the server's elevation data, and whether the line of
-  sight is clear; range cards as PDF; your scope's reticle with the hold marked, and reticle packs you load.
+- **Range Card**: your targets, saved and numbered on the map; each shows its range and the scope correction from
+  where you are, with the direction, the shot angle from the elevation data, and whether the line of sight is clear.
+- **Ballistics**: the scope correction for a rifle shot in MOA, MIL and clicks; a drop table on screen and as PDF;
+  your scope's reticle with the hold marked, and reticle packs you load.
 
 No account, no advertising, no analytics. The app connects only to the server you set (and its NetBird network, if
 the server owner set one up). It also works with other [TileServer GL](https://github.com/maptiler/tileserver-gl)
 servers that have vector styles.
 
-Status: version 0.9.1. Needs Android 8.0 or newer. See [what was tested](docs/testing.md).
+Status: version 0.9.2. Needs Android 8.0 or newer. See [what was tested](docs/testing.md).
 
 ## Install
 

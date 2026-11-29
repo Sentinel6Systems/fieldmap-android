@@ -10,7 +10,8 @@ import io.github.sentinel6systems.fieldmap.ballistics.DragModel
 import io.github.sentinel6systems.fieldmap.ballistics.Format
 import io.github.sentinel6systems.fieldmap.ballistics.LoadProfile
 import io.github.sentinel6systems.fieldmap.ballistics.Presets
-import io.github.sentinel6systems.fieldmap.ballistics.RangeCard
+import io.github.sentinel6systems.fieldmap.ballistics.DropTable
+import io.github.sentinel6systems.fieldmap.ballistics.CorrectionUnits
 import io.github.sentinel6systems.fieldmap.ballistics.RifleProfile
 import io.github.sentinel6systems.fieldmap.ballistics.Units
 import io.github.sentinel6systems.fieldmap.ballistics.Warning
@@ -112,15 +113,19 @@ class BallisticsProfilesTest {
         assertTrue(z.bestPointBlank.range >= z.pointBlank.range)
     }
 
-    @Test fun theRangeCardHasARowPerStep() {
+    @Test fun theDropTableHasARowPerStep() {
         val s = BallisticsSettings(cardStart = 100 * Units.YARD, cardEnd = 1000 * Units.YARD, cardStep = 100 * Units.YARD)
         val rows = Calculator.card(rifle, load, Conditions(), s)
         assertEquals(10, rows.size)
         assertEquals(0, rows[0].elevation.clicks(0.25, AngleUnit.MOA))
         assertTrue(rows.zipWithNext().all { (a, b) -> b.elevation.radians > a.elevation.radians && b.wind.radians > a.wind.radians })
-        val text = RangeCard.table(rows, rifle, load, s)
+        val text = DropTable.table(rows, rifle, load, s)
         assertEquals(11, text.size)
         assertTrue(text.all { it.length == text[0].length })
+        // Range, dope, wind and velocity, in the correction units chosen: one, or both side by side.
+        assertEquals(listOf("yd", "MOA", "MIL", "W", "MOA", "W", "MIL", "fps"), text[0].trim().split(Regex(" +")))
+        assertEquals(listOf("yd", "MIL", "Wind", "fps"), DropTable.table(rows, rifle, load, s.copy(correction = CorrectionUnits.MIL))[0].trim().split(Regex(" +")))
+        assertEquals(listOf("yd", "MOA", "Wind", "fps"), DropTable.table(rows, rifle, load, s.copy(correction = CorrectionUnits.MOA))[0].trim().split(Regex(" +")))
         // The same card at the shot's conditions as the Shoot panel gives.
         val at500 = Calculator.solve(rifle, load, Conditions(range = 500 * Units.YARD), s.copy(spinDrift = true))!!
         assertTrue(abs(at500.elevation.radians - rows[4].elevation.radians) < 1e-9)

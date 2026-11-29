@@ -2,6 +2,8 @@
 <resources>
     <!-- Sized for a thumb, a car mount and gloves. -->
     <dimen name="map_button">64dp</dimen>
+    <!-- The zoom and Follow buttons on the map: small, so that they hide little of it. -->
+    <dimen name="map_control">48dp</dimen>
     <dimen name="control">56dp</dimen>
     <dimen name="gap">10dp</dimen>
     <!-- Corners of buttons, fields and tags: square here, rounded in the dark look (values-night). -->
