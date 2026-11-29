@@ -84,7 +84,7 @@ class PanelDrag(private val a: MainActivity) {
 
     // The range card's Low is its minimized height: the heading, and under it a target's name and its two
     // corrections. The map above keeps the observation position and the sector in view.
-    private fun low(room: Int) = (if (part() == Section.RANGE_CARD) bar() + a.dp(130) else (room * 0.4f).toInt().coerceAtLeast(a.dp(220))).coerceAtMost(room)
+    private fun low(room: Int) = (if (part() == Section.RANGE_CARD) bar() + a.dp(144) else (room * 0.4f).toInt().coerceAtLeast(a.dp(220))).coerceAtMost(room)
 
     private var startY = 0f
     private var startHeight = 0

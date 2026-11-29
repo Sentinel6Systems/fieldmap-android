@@ -929,12 +929,21 @@ class RangeCardUi(private val a: MainActivity) {
         val rifle = bal.store.rifle
         val load = bal.store.load
         // The title in the colour of the target's dot on the map.
-        add(a.body(t?.title ?: spotName.ifEmpty { "Spot on the Map" }, top = 8).apply {
+        val title = a.body(t?.title ?: spotName.ifEmpty { "Spot on the Map" }, top = 0).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f); typeface = Typeface.DEFAULT_BOLD
             if (t != null) setTextColor(onPanel(t.color))
+        }
+        // A spot's panel is laid out as a target's, so the correction is in the same place with the panel Low:
+        // Keep as Target sits beside the title, and the panel's own back and close drop the spot.
+        add(android.widget.LinearLayout(a).apply {
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            minimumHeight = a.dp(40)
+            layoutParams = lp(top = a.dp(8))
+            addView(title, android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            if (t == null) addView(a.button("Keep as Target", Kind.PRIMARY) { keep() }.apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); minHeight = a.dp(40); setPadding(a.dp(14), 0, a.dp(14), 0)
+            }, android.widget.LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.WRAP_CONTENT, a.dp(40)))
         })
-        // A spot is kept or dropped first of all: the buttons are in reach with the panel Low.
-        if (t == null) add(a.buttons(a.button("Keep as Target", Kind.PRIMARY) { keep() }, a.button("Clear") { a.panels.show(Screen.RANGE_CARD) }, top = 8))
         // Move: the next tap on the map is the target's new place.
         if (t != null && ask == Ask.MOVE) {
             add(a.body("Tap the map where this target is. You can move and zoom the map first.", top = 6).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f); typeface = Typeface.DEFAULT_BOLD })

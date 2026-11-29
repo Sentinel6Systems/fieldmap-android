@@ -477,8 +477,9 @@ puts the map in range card mode until you press another bar item:
 
 - Every target is a numbered dot with a label beside it: its range, and the elevation correction for your rifle
   and load (for example **642 yd** / **U 5.1**). A target the terrain hides says **No LOS**.
-- **Tap any spot** on the map: its range and correction show at once. **Keep as Target** saves it with the next
-  number; **Clear** drops it. No typing is needed.
+- **Tap any spot** on the map: its range and correction show at once. **Keep as Target**, beside the spot's title, saves it
+  with the next number; the panel's back arrow or **X** drops it. No typing is needed. A spot's panel is laid out
+  as a target's, so the correction is in the same place either way.
 - **Tap a target** (on the map or in the list): the correction in large type (up or down, left or right, and the
   clicks), then the range, the direction, the shot angle and whether the line of sight is clear. Directions are
   given twice: magnetic (**M**, for a compass) and grid (**G**, for a protractor on the MGRS grid), for example
