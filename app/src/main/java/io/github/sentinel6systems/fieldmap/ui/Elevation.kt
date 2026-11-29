@@ -8,15 +8,21 @@ import io.github.sentinel6systems.fieldmap.ballistics.Terrain
 import io.github.sentinel6systems.fieldmap.server.Http
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import io.github.sentinel6systems.fieldmap.offline.Box
+import io.github.sentinel6systems.fieldmap.server.TileServer
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.net.URI
 import kotlin.math.atan
+import kotlin.math.floor
 import kotlin.math.sqrt
 
 /**
- * The server's elevation tiles (data/elevation.json, terrain-RGB): fetched once, kept on the phone in the
- * cache folder, decoded on the phone. Also the magnetic model: the one the app carries, or the server's newer one.
+ * The server's elevation tiles (data/elevation.json, terrain-RGB), decoded on the phone. Tiles looked at are
+ * kept in the cache folder; the tiles of Offline Areas are kept with the app's files, so that the shot's
+ * terrain works without a connection where an area is downloaded. Also the magnetic model: the one the app
+ * carries, or the server's newer one.
  */
 class Elevation(private val context: Context) {
     /** What the server's elevation source is: where its tiles are, their zooms, and what data it was built from. */
@@ -32,31 +38,41 @@ class Elevation(private val context: Context) {
     private val memory = object : LruCache<String, FloatArray>(48) {}
     private val missing = HashSet<String>()
 
-    /** The source of the server at `base`, read once per server; null when it has no elevation data or does not answer. */
-    suspend fun source(base: String): Source? = withContext(Dispatchers.IO) {
-        if (base == this@Elevation.base && source != null) return@withContext source
-        val o = runCatching { Http.call("${base}data/elevation.json", 6000).use { r -> if (r.code == 200) JSONObject(r.body!!.string()) else null } }.getOrNull()
+    /**
+     * The source of the server at `base`; null when it has no elevation data. The copy kept on the phone is
+     * used without asking the server (so that it works offline at once); `fresh` asks the server first.
+     */
+    suspend fun source(base: String, fresh: Boolean = false): Source? = withContext(Dispatchers.IO) {
+        if (!fresh && base == this@Elevation.base && source != null) return@withContext source
+        val saved = if (fresh) null else readSaved(base)
+        val o = saved ?: runCatching { Http.call("${base}data/elevation.json", 6000).use { r -> if (r.code == 200) JSONObject(r.body!!.string()) else null } }.getOrNull()
             ?: readSaved(base) ?: return@withContext null
         val tiles = o.optJSONArray("tiles")?.optString(0).orEmpty().ifEmpty { return@withContext null }
         val about = (o.optString("attribution") + " " + o.optString("description") + " " + o.optString("name")).lowercase()
         val max = o.optInt("maxzoom", 12)
         val s = Source(tiles, o.optInt("minzoom", 8), max, o.optString("encoding") == "terrarium", "usgs" in about || "3dep" in about || max >= 13)
-        File(dir(base), "elevation.json").apply { parentFile?.mkdirs() }.writeText(o.toString())
+        File(kept(base), "elevation.json").apply { parentFile?.mkdirs() }.writeText(o.toString())
         this@Elevation.base = base
         source = s
         s
     }
 
-    private fun readSaved(base: String) = runCatching { JSONObject(File(dir(base), "elevation.json").readText()) }.getOrNull()
+    private fun readSaved(base: String) = runCatching { JSONObject(File(kept(base), "elevation.json").readText()) }.getOrNull()
 
-    private fun dir(base: String) = File(context.cacheDir, "elevation/" + Integer.toHexString(base.hashCode()))
+    private fun serverId(base: String) = Integer.toHexString(base.hashCode())
+    /** Tiles looked at: Android may clear these. */
+    private fun dir(base: String) = File(context.cacheDir, "elevation/" + serverId(base))
+    /** Tiles of Offline Areas, and the server's TileJSON: kept until the areas are deleted. */
+    private fun kept(base: String) = File(context.filesDir, "elevation/" + serverId(base))
+    private val index = File(context.filesDir, "elevation/areas.json")
 
     /** One decoded tile, from memory, the phone, or the server; null where the server has none. */
     suspend fun tile(base: String, s: Source, z: Int, x: Int, y: Int): FloatArray? = withContext(Dispatchers.IO) {
         val key = "$z/$x/$y"
         memory.get(key)?.let { return@withContext it }
         if (key in missing) return@withContext null
-        val file = File(dir(base), "$key.tile")
+        val stored = File(kept(base), "$key.tile")
+        val file = if (stored.isFile) stored else File(dir(base), "$key.tile")
         val bytes = if (file.isFile) file.readBytes() else runCatching {
             Http.call(s.tiles.replace("{z}", "$z").replace("{x}", "$x").replace("{y}", "$y"), 8000).use { r ->
                 if (r.code == 200) r.body?.bytes() else { if (r.code == 204 || r.code == 404) missing += key; null }
@@ -78,6 +94,68 @@ class Elevation(private val context: Context) {
         for ((x, y) in Terrain.tilesFor(points, z)) got[x to y] = tile(base, s, z, x, y)
         return Terrain.Sampler(z) { x, y -> got[x to y] }
     }
+
+    /* ---------- with Offline Areas ---------- */
+
+    /** The tiles (x, y) of a box at zoom z. */
+    private fun tilesOf(box: Box, z: Int): List<Pair<Int, Int>> {
+        val n = 1 shl z
+        fun tx(lon: Double) = floor(Terrain.fx(lon, z) / Terrain.TILE).toInt().coerceIn(0, n - 1)
+        fun ty(lat: Double) = floor(Terrain.fy(lat, z) / Terrain.TILE).toInt().coerceIn(0, n - 1)
+        return (ty(box.north)..ty(box.south)).flatMap { y -> (tx(box.west)..tx(box.east)).map { x -> x to y } }
+    }
+
+    /** About how many bytes an area's elevation tiles take; 0 when the server has none. */
+    suspend fun estimate(base: String, box: Box): Long {
+        val s = source(base) ?: return 0
+        val tiles = tilesOf(box, s.maxZoom)
+        val sample = tiles.shuffled().take(4).map { (x, y) -> TileServer.size(url(s, s.maxZoom, x, y)) }.filter { it > 0 }
+        return if (sample.isEmpty()) 0 else sample.average().toLong() * tiles.size
+    }
+
+    private fun url(s: Source, z: Int, x: Int, y: Int) = s.tiles.replace("{z}", "$z").replace("{x}", "$x").replace("{y}", "$y")
+
+    /**
+     * Downloads an Offline Area's elevation tiles (at the finest zoom, the one the shot uses) and notes
+     * which tiles the area has. `id` names the area; the same id again only adds what is missing.
+     */
+    suspend fun saveArea(base: String, id: String, box: Box): Int = withContext(Dispatchers.IO) {
+        val s = source(base, fresh = true) ?: return@withContext 0
+        val z = s.maxZoom
+        val keys = ArrayList<String>()
+        for ((x, y) in tilesOf(box, z)) {
+            val key = "$z/$x/$y"
+            val file = File(kept(base), "$key.tile")
+            if (!file.isFile) {
+                val bytes = runCatching { Http.call(url(s, z, x, y), 15000).use { r -> if (r.code == 200) r.body?.bytes() else null } }.getOrNull() ?: continue
+                file.parentFile?.mkdirs()
+                file.writeBytes(bytes)
+            }
+            keys += key
+        }
+        synchronized(index) {
+            val all = readIndex()
+            all.put(id, JSONObject().put("base", base).put("tiles", JSONArray(keys)))
+            index.parentFile?.mkdirs()
+            index.writeText(all.toString())
+        }
+        keys.size
+    }
+
+    /** An Offline Area was deleted: its elevation tiles go, unless another area has them too. */
+    fun dropArea(id: String) = synchronized(index) {
+        val all = readIndex()
+        val gone = all.optJSONObject(id) ?: return@synchronized
+        all.remove(id)
+        index.writeText(all.toString())
+        val base = gone.getString("base")
+        for (key in Terrain.unshared(gone, all)) File(kept(base), "$key.tile").delete()
+    }
+
+    /** The bytes the areas' elevation tiles take on the phone. */
+    fun storedBytes(): Long = File(context.filesDir, "elevation").walkTopDown().filter { it.isFile }.sumOf { it.length() }
+
+    private fun readIndex() = runCatching { JSONObject(index.readText()) }.getOrDefault(JSONObject())
 
     /* ---------- the magnetic model ---------- */
 

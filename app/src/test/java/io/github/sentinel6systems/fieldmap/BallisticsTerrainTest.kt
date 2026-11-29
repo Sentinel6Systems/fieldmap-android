@@ -90,6 +90,16 @@ class BallisticsTerrainTest {
         assertEquals(lat2, pts.last().first, 1e-12)
     }
 
+    @Test fun aDeletedAreaKeepsTheTilesAnotherAreaUses() {
+        val a = org.json.JSONObject().put("base", "http://192.0.2.10/").put("tiles", org.json.JSONArray(listOf("12/1/1", "12/1/2", "12/2/2")))
+        val others = org.json.JSONObject()
+            .put("b", org.json.JSONObject().put("base", "http://192.0.2.10/").put("tiles", org.json.JSONArray(listOf("12/1/2"))))
+            .put("c", org.json.JSONObject().put("base", "http://198.51.100.7/").put("tiles", org.json.JSONArray(listOf("12/2/2"))))
+        // 12/1/2 is area b's too; 12/2/2 belongs to another server's area, a different file.
+        assertEquals(listOf("12/1/1", "12/2/2"), Terrain.unshared(a, others))
+        assertEquals(listOf("12/1/1", "12/1/2", "12/2/2"), Terrain.unshared(a, org.json.JSONObject()))
+    }
+
     private val wmm = Magnetic.fromCof(File("src/main/assets/ballistics/WMM2025.COF").readText())
 
     @Test fun declinationMatchesAnIndependentImplementation() {

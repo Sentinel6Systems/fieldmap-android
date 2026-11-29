@@ -304,7 +304,7 @@ class MainActivity : AppCompatActivity() {
         b.top.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> layoutMap() }
 
         areas.onChange = ::areasChanged
-        areas.onSaved = { toast("Area downloaded: ${it.name} (${bytesText(it.bytes)})"); syncRouting() }
+        areas.onSaved = { toast("Area downloaded: ${it.name} (${bytesText(it.bytes)})"); syncRouting(); ballistics.syncAreas() }
         areas.load()
 
         followChanged()
@@ -1172,6 +1172,7 @@ class MainActivity : AppCompatActivity() {
         if (on) {
             if (!viewedRefreshed) { viewedRefreshed = true; areas.refreshViewed() }
             syncRouting()
+            ballistics.syncAreas()
             routeLines.serverBack()
             if (pendingStyle == null && shownStyle != currentStyle()?.url) showStyle()
         }

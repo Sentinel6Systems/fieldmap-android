@@ -57,6 +57,7 @@ import io.github.sentinel6systems.fieldmap.share.Peer
 import io.github.sentinel6systems.fieldmap.share.Messaging
 import io.github.sentinel6systems.fieldmap.share.ShareJson
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.DateFormat
@@ -360,7 +361,7 @@ class Panels(private val a: MainActivity) {
 
         add(a.label("Ballistics"))
         add(a.check("Ballistics", "A ballistic calculator for rifle shooters: the scope correction for a shot, and the distance and shot angle between two points on the map. Adds Menu > Ballistics.",
-            p.ballistics) { p.ballistics = it; build() })
+            p.ballistics) { p.ballistics = it; if (it) a.ballistics.syncAreas(); build() })
         if (p.ballistics) a.ballistics.settings(::add) { build() }
     }
 
@@ -428,7 +429,7 @@ class Panels(private val a: MainActivity) {
             .setTitle("Delete \"${area.name}\"?")
             .setMessage("The maps for this area will be removed from this device.")
             .setNegativeButton("Cancel", null)
-            .setPositiveButton("Delete") { _, _ -> a.areas.delete(area); a.syncRouting() }
+            .setPositiveButton("Delete") { _, _ -> a.areas.delete(area); a.syncRouting(); a.ballistics.areaDeleted(area) }
             .show()
     }
 
@@ -486,9 +487,14 @@ class Panels(private val a: MainActivity) {
             say("${number(tiles)} tiles. Calculating size…")
             // With the routing files the area touches that are not on the device yet.
             val routing = a.routingFiles.bytesFor(box)
-            val bytes = Estimate.bytes(list, box, depth) + routing
+            // With the elevation for the ballistic calculator's terrain, while it is on: measured alongside the map.
+            val elevation = async { if (a.prefs.ballistics) a.prefs.server?.let { a.ballistics.shot.elevation.estimate(it, box) } ?: 0L else 0L }
+            val map = Estimate.bytes(list, box, depth)
+            val elevationBytes = elevation.await()
+            val bytes = map + routing + elevationBytes
             val free = a.filesDir.usableSpace
             val line = "Size: about ${bytesText(bytes)} · ${number(tiles)} tiles" + (if (routing > 0) " · routing data ${bytesText(routing)}" else "") +
+                (if (elevationBytes > 0) " · elevation ${bytesText(elevationBytes)}" else "") +
                 "\nFree space: ${bytesText(free)}"
             when {
                 bytes > free - Areas.KEEP_FREE_BYTES -> say("$line\nNot enough free space. Select a smaller area.", R.color.warn)

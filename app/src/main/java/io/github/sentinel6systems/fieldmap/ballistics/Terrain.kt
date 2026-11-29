@@ -1,5 +1,6 @@
 package io.github.sentinel6systems.fieldmap.ballistics
 
+import org.json.JSONObject
 import kotlin.math.PI
 import kotlin.math.asinh
 import kotlin.math.atan2
@@ -67,6 +68,20 @@ object Terrain {
             val dx = x - x0; val dy = y - y0
             return (px(x0, y0) * (1 - dx) + px(x0 + 1, y0) * dx) * (1 - dy) + (px(x0, y0 + 1) * (1 - dx) + px(x0 + 1, y0 + 1) * dx) * dy
         }
+    }
+
+    /**
+     * The tiles of a deleted Offline Area that no other area of the same server uses: the ones that can go.
+     * `gone` is the area's entry ({base, tiles}); `others` all the remaining entries by area id.
+     */
+    fun unshared(gone: JSONObject, others: JSONObject): List<String> {
+        val base = gone.getString("base")
+        val still = HashSet<String>()
+        for (k in others.keys()) others.getJSONObject(k).takeIf { it.getString("base") == base }?.getJSONArray("tiles")?.let { a ->
+            for (i in 0 until a.length()) still += a.getString(i)
+        }
+        val tiles = gone.getJSONArray("tiles")
+        return (0 until tiles.length()).map { tiles.getString(it) }.filter { it !in still }
     }
 
     /** Points along the geodesic from a to b, about `step` meters apart (at least two). */

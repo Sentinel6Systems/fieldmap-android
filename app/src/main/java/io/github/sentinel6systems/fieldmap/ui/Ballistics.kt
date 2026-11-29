@@ -32,6 +32,10 @@ import io.github.sentinel6systems.fieldmap.ballistics.RifleProfile
 import io.github.sentinel6systems.fieldmap.ballistics.Solution
 import io.github.sentinel6systems.fieldmap.ballistics.Units
 import io.github.sentinel6systems.fieldmap.ballistics.Warning
+import androidx.lifecycle.lifecycleScope
+import io.github.sentinel6systems.fieldmap.offline.Box
+import io.github.sentinel6systems.fieldmap.offline.SavedArea
+import kotlinx.coroutines.launch
 import java.io.File
 import java.text.DateFormat
 import java.util.Date
@@ -57,6 +61,24 @@ class BallisticsUi(private val a: MainActivity) {
 
     /** The shot on the map: shooter, target, terrain. */
     val shot = ShotMap(a).apply { onChange = { if (a.panels.screen == Screen.BAL_SHOOT) fillMap() } }
+
+    /**
+     * The elevation tiles of every downloaded Offline Area, so that the shot's terrain works without a
+     * connection there. Only what is missing is fetched; nothing happens without the server.
+     */
+    fun syncAreas() {
+        val base = a.prefs.server ?: return
+        if (!a.prefs.ballistics || !a.reachable) return
+        val areas = a.areas.list.filter { it.complete && it.bounds != null }
+        a.lifecycleScope.launch {
+            for (area in areas) {
+                val b = area.bounds!!
+                shot.elevation.saveArea(base, area.created.toString(), Box(b.longitudeWest, b.latitudeSouth, b.longitudeEast, b.latitudeNorth))
+            }
+        }
+    }
+
+    fun areaDeleted(area: SavedArea) = shot.elevation.dropArea(area.created.toString())
 
     /** Add menu > Target, or a tap in the Shoot panel. */
     fun setTarget(p: Pair<Double, Double>) {
