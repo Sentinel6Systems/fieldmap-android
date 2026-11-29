@@ -38,6 +38,8 @@ import io.github.sentinel6systems.fieldmap.server.Http
 import io.github.sentinel6systems.fieldmap.server.Net
 import io.github.sentinel6systems.fieldmap.server.Route
 import io.github.sentinel6systems.fieldmap.ui.MainActivity
+import io.github.sentinel6systems.fieldmap.ui.OPEN_PANEL
+import io.github.sentinel6systems.fieldmap.ui.Screen
 import io.github.sentinel6systems.fieldmap.ui.Prefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -424,10 +426,13 @@ class ShareService : Service() {
             description = "Shows while Fieldmap runs in the background: location sharing, track recording, messages, the mesh radio."
             setShowBadge(false)
         })
-        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val stop = PendingIntent.getService(this, 1, Intent(this, ShareService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
         val sharing = prefs.shareOn
         val recording = Recording.state != Recording.State.OFF
+        // A press opens the panel of what runs: Track Recording, Location Sharing, or Messages.
+        val panel = if (recording) Screen.RECORD else if (sharing) Screen.SHARING else Screen.MESSAGES
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).putExtra(OPEN_PANEL, panel.name),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val stop = PendingIntent.getService(this, 1, Intent(this, ShareService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
         val radio = prefs.radioAddress != null
         val what = listOfNotNull("location sharing".takeIf { sharing }, "track recording".takeIf { recording }, "new messages").joinToString(", ")
         return NotificationCompat.Builder(this, CHANNEL)

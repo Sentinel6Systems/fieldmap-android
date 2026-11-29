@@ -19,6 +19,7 @@ import io.github.sentinel6systems.fieldmap.data.MessageStore
 import io.github.sentinel6systems.fieldmap.mesh.MeshRadio
 import io.github.sentinel6systems.fieldmap.mesh.MeshShare
 import io.github.sentinel6systems.fieldmap.ui.MainActivity
+import io.github.sentinel6systems.fieldmap.ui.OPEN_CHAT
 import io.github.sentinel6systems.fieldmap.ui.Prefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -292,7 +293,8 @@ object Messaging {
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL, "Messages", NotificationManager.IMPORTANCE_DEFAULT))
-        val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        // A press opens the conversation.
+        val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(OPEN_CHAT, m.partner),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val title = if (m.to == Message.EVERYONE) "${m.name} · Group (Private)" else m.name
         manager.notify(NOTIFIED, NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_message)

@@ -28,7 +28,7 @@ No account, no advertising, no analytics. The app connects only to the server yo
 the server owner set one up). It also works with other [TileServer GL](https://github.com/maptiler/tileserver-gl)
 servers that have vector styles.
 
-Status: version 0.2.7. Needs Android 8.0 or newer. See [what was tested](docs/testing.md).
+Status: version 0.4.0. Needs Android 8.0 or newer. See [what was tested](docs/testing.md).
 
 ## Install
 
@@ -43,8 +43,10 @@ see [building](docs/building.md).
 
 1. On the server's local network, open the app and press **Find Server** (or type the **Server Address** and
    press **Connect**).
-2. Go to **Menu** › **Offline Areas** › **Download Area**, frame the area you need, and press **Download**.
-3. Press **Follow** to show your position. Touch and hold the map to add a marker.
+2. Press **Download Area** (the Server panel offers it after the first connection; later: **Menu** › **Offline
+   Areas** › **Download Area**), frame the area you need, and press **Download**.
+3. Press **Follow** to show your position. Touch and hold the map to add a marker. Tap your position at the top
+   to see and copy it in every coordinate format.
 
 ## Documentation
 

@@ -23,82 +23,116 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
+    <!-- The strip at the top: your position (a tap shows it in every format), the connection (a tap
+         opens Server), and under them a tag for each thing going on (a tap opens its panel). -->
     <LinearLayout
         android:id="@+id/top"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="top"
         android:background="@drawable/bg_top"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <ImageView
-            android:layout_width="28dp"
-            android:layout_height="28dp"
-            android:layout_marginEnd="12dp"
-            android:importantForAccessibility="no"
-            android:src="@drawable/ic_mark"
-            app:tint="@color/sig" />
+        android:orientation="vertical">
 
         <LinearLayout
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:orientation="vertical">
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-            <TextView
-                android:id="@+id/grid"
-                android:layout_width="match_parent"
-                android:layout_height="28dp"
-                android:autoSizeMaxTextSize="20sp"
-                android:autoSizeMinTextSize="12sp"
-                android:autoSizeTextType="uniform"
-                android:fontFamily="monospace"
-                android:gravity="center_vertical"
-                android:maxLines="1"
-                android:textColor="@color/ink"
-                android:textSize="20sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/latlon"
-                android:layout_width="match_parent"
+            <LinearLayout
+                android:id="@+id/readout"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:fontFamily="monospace"
-                android:maxLines="1"
-                android:textColor="@color/muted"
-                android:textSize="13sp" />
+                android:layout_weight="1"
+                android:background="?android:attr/selectableItemBackground"
+                android:contentDescription="@string/my_location"
+                android:gravity="center_vertical"
+                android:minHeight="48dp"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:layout_marginEnd="12dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_mark"
+                    app:tint="@color/sig" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/grid"
+                        android:layout_width="match_parent"
+                        android:layout_height="28dp"
+                        android:autoSizeMaxTextSize="20sp"
+                        android:autoSizeMinTextSize="12sp"
+                        android:autoSizeTextType="uniform"
+                        android:fontFamily="monospace"
+                        android:gravity="center_vertical"
+                        android:maxLines="1"
+                        android:textColor="@color/ink"
+                        android:textSize="20sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/latlon"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:fontFamily="monospace"
+                        android:maxLines="1"
+                        android:textColor="@color/muted"
+                        android:textSize="13sp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <FrameLayout
+                android:id="@+id/statusBox"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:background="?android:attr/selectableItemBackground"
+                android:minWidth="48dp"
+                android:minHeight="48dp">
+
+                <TextView
+                    android:id="@+id/status"
+                    style="@style/Label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_chip"
+                    android:paddingHorizontal="8dp"
+                    android:paddingVertical="6dp" />
+            </FrameLayout>
         </LinearLayout>
 
+        <!-- Shown while something goes on: Sharing, Recording or Paused, new messages. -->
         <LinearLayout
-            android:layout_width="wrap_content"
+            android:id="@+id/chips"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
+            android:layout_marginTop="2dp"
             android:gravity="end"
-            android:orientation="vertical">
+            android:orientation="horizontal"
+            android:visibility="gone">
 
-            <TextView
-                android:id="@+id/status"
-                style="@style/Label"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:background="@drawable/bg_chip"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="6dp" />
-
-            <!-- Shown while this phone's position is shared: a tag, not a button. -->
             <TextView
                 android:id="@+id/sharing"
-                style="@style/Label"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
-                android:background="@drawable/bg_chip"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="2dp"
-                android:text="@string/sharing"
-                android:visibility="gone" />
+                style="@style/Chip"
+                android:text="@string/sharing" />
+
+            <TextView
+                android:id="@+id/recording"
+                style="@style/Chip" />
+
+            <TextView
+                android:id="@+id/unread"
+                style="@style/Chip" />
         </LinearLayout>
     </LinearLayout>
 

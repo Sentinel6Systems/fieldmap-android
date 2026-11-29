@@ -42,7 +42,8 @@ To update, download and install it again over the old one. Your offline areas an
 2. Open the app. The first time, it opens the **Server** panel (later: **Menu** › **Server**).
 3. Press **Find Server**, or type the **Server Address** (for example `192.168.1.10`) and press **Connect**.
 
-The app remembers the server. **Menu** › **Map Style** changes the style.
+The app remembers the server. The first time, the **Server** panel then shows **Next Step** with **Download
+Area**: see the next section. **Menu** › **Map Style** changes the style.
 
 ## Download offline areas
 
@@ -50,13 +51,15 @@ An offline area is part of the map that the app keeps on the device. Away from t
 offline areas. Download the areas you need before you leave the local network.
 
 1. Move the map to the area you want.
-2. Go to **Menu** › **Offline Areas** › **Download Area**.
+2. Go to **Menu** › **Offline Areas** › **Download Area** (or, right after the first connection, press **Download
+   Area** in the **Server** panel).
 3. Move and zoom until the area is in the frame, and enter an **Area Name**.
 4. Choose a **Detail Level** from 11 to 14. Level 14 has every detail of the map; each level lower has about a
    quarter of the tiles.
 5. Check the number of tiles and the download size, and press **Download**.
 
-Keep the app open until the download finishes; the bar at the top shows progress and the screen stays on. If the
+Keep the app open until the download finishes; the bar at the top shows progress and the screen stays on. Tap the
+percentage at the top to open **Offline Areas**. If the
 download stops, it carries on the next time the app is open on the local network.
 
 The app downloads the area in the style on screen. Downloading the same area in a second style only adds that
@@ -82,6 +85,16 @@ always shows your GPS position and accuracy (for example **GPS ±5 m**), or **Ac
 | **Follow** | Shows your location and keeps the map on it, **North Up**. Press again for **Heading Up** (direction of travel when driving, compass when walking). Move the map to stop following. |
 | **+** / **−** | Zoom. You can also pinch or double-tap. |
 | **Menu** | Map Style, Offline Areas, Markers, Track Recording, Location Sharing, Messages, Mesh Radio, Server, Settings, and **Exit**. |
+
+The top strip is also a set of buttons:
+
+| Tap | What opens |
+|---|---|
+| Your position | **My Location**: your position in all four coordinate formats, each with **Copy** and **Use This Format**, the GPS accuracy, altitude and speed, and **Add Marker Here**. With no GPS fix it shows the map's center. |
+| **Connected** / **Offline** / **No Server** | **Server**. During a download, the percentage opens **Offline Areas**. |
+| **Sharing** | **Location Sharing**. |
+| **Recording** / **Paused** | **Track Recording**. |
+| **N New** | The conversation with new messages (**Messages** when several have some). |
 
 **Menu** › **Settings** › **Coordinate Format** sets how positions are shown: **MGRS**, **UTM**, **Decimal Degrees
 (DD)** or **Degrees Minutes Seconds (DMS)**.
@@ -130,8 +143,9 @@ For most uses, 6 digits (100 m) or 8 digits (10 m) are enough.
 7. Estimate how far the location is above that line, in tenths. Example: **0**.
 8. Write the parts in this order: zone and square, then right, then up. Example: **13S DC 961 990**.
 
-**Get the reference without reading it.** The top strip shows your own position. For another place, put a marker
-on it (touch and hold the map, then choose **Point**): its panel shows the reference to 1 m.
+**Get the reference without reading it.** The top strip shows your own position; tap it to see it in every format
+and to copy it. For another place, put a marker on it (touch and hold the map, then choose **Point**): its panel
+shows the reference to 1 m.
 
 **Write and say a reference correctly:**
 
@@ -284,7 +298,7 @@ A track is the path you actually travel, recorded from the GPS.
 2. Choose the **Point Interval** (15 s, 30 s, 1 min or 5 min) and press **Start Recording**.
 3. **Pause** and **Resume** as needed; press **Stop** to save.
 
-While recording, the top of the screen shows **Recording** (or **Paused**). A saved track appears in the
+While recording, the top of the screen shows **Recording** (or **Paused**); tap it to open **Track Recording**. A saved track appears in the
 **Markers** list with its distance and time. Its panel shows **Distance and Time**, moving and stopped time,
 **Elevation** and when it was **Recorded**. **Export** sends it as a GPX file to another app. Tracks are not
 shared with other devices.
@@ -323,7 +337,7 @@ the app shows "Location sharing and messages are disabled on the server."
 3. Press **Start Sharing**.
 
 A **Sharing** tag shows at the top: amber when your location reaches the server, gray when it doesn't (no
-connection or no GPS fix). Sharing continues in the background and with the screen off, with a **Location Sharing
+connection or no GPS fix). Tap it to open **Location Sharing**. Sharing continues in the background and with the screen off, with a **Location Sharing
 Active** notification that has a **Stop Sharing** button. While sharing, Back leaves the app without closing it.
 
 To stop, press **Stop Sharing**, or close the app with **Menu** › **Exit**. Leaving the app or swiping it away
@@ -359,7 +373,8 @@ can't be reached. Messages through the server need **Location Sharing and Messag
 A line under the field says how the message will go (through the server, over the mesh, or waiting for either).
 Each message shows **Waiting**, **Sent (Server)**, **Sent (Mesh)**, **Delivered**, or for a group **Delivered to
 N**. A mesh message that isn't confirmed also goes through the server after a minute. The app keeps the last 1,000
-messages. New messages arrive in the background with a notification until you **Exit**.
+messages. New messages arrive in the background with a notification until you **Exit**; the notification opens the
+conversation. In the app, a **N New** tag at the top shows unread messages; tap it to read them.
 
 ## Mesh radio
 
@@ -522,7 +537,7 @@ doesn't answer, the app reaches it over the Wi-Fi directly; there's nothing to s
 
 | Problem | What to do |
 |---|---|
-| The top shows **No Server**. | Go to **Menu** › **Server** and connect. |
+| The top shows **No Server**. | Tap it (or go to **Menu** › **Server**) and connect. |
 | **Find Server** finds nothing. | Check the device is on the local network, then type the **Server Address** and press **Connect**. |
 | The top shows **Offline**. | There's no connection to the server. Go back to the local network, or (if paired) to a place with internet. Your offline areas still work. |
 | The map is blank offline. | That area isn't downloaded. Download offline areas on the local network before you go. |

@@ -68,6 +68,7 @@ import java.util.Date
 enum class Screen(val title: String, val parent: Screen?) {
     NONE("", null),
     MENU("Menu", null),
+    POSITION("My Location", null),
     STYLES("Map Style", MENU),
     AREAS("Offline Areas", MENU),
     SAVE("Download Area", AREAS),
@@ -211,6 +212,8 @@ class Panels(private val a: MainActivity) {
         a.b.panelPinned.visibility = View.GONE
         build()
         a.layoutMap()
+        // Opening a conversation reads its messages: the New tag in the strip goes.
+        a.updateStatus()
     }
 
     /** Something outside changed (a download moved on, the server came or went): draw the lists again. */
@@ -243,6 +246,7 @@ class Panels(private val a: MainActivity) {
         body.removeAllViews()
         when (screen) {
             Screen.MENU -> menu()
+            Screen.POSITION -> position()
             Screen.STYLES -> styles()
             Screen.AREAS -> areas()
             Screen.SAVE -> save()
@@ -297,6 +301,48 @@ class Panels(private val a: MainActivity) {
         add(a.button("Exit") { a.quit() }.apply { layoutParams = lp(top = a.dp(16)) })
         add(a.body("When you leave Fieldmap or swipe it away, it keeps sharing your location (while on) and takes in new messages with a notification. Exit stops it.", muted = true, top = 8))
         add(a.mono("Fieldmap ${BuildConfig.VERSION_NAME}", 12f).apply { layoutParams = lp(top = a.dp(14)) })
+    }
+
+    /* ---------- my location ---------- */
+
+    // The My Location panel's moving parts: the line of each format, and the GPS line.
+    private var positionLines = listOf<Pair<CoordFormat, TextView>>()
+    private var positionGps: TextView? = null
+
+    /** Your position in every coordinate format, to read out or copy (with no GPS fix, the map's center), and Add Marker Here. */
+    private fun position() {
+        positionGps = a.mono("", 15f, muted = false).apply { layoutParams = lp(top = a.dp(12)) }.also(::add)
+        val chosen = a.prefs.coordFormat
+        positionLines = CoordFormat.entries.map { f ->
+            add(a.label(f.title + if (f == chosen) " · In Use" else ""))
+            val line = a.mono("", 18f, muted = false).also(::add)
+            add(a.buttons(*listOfNotNull(
+                a.button("Copy") { copy(f.title, line.text.toString()) },
+                if (f != chosen) a.button("Use This Format") { a.prefs.coordFormat = f; a.coordsChanged(); build() } else null,
+            ).toTypedArray(), top = 8))
+            f to line
+        }
+        add(a.button("Add Marker Here", Kind.PRIMARY) { a.markHere() }.apply { layoutParams = lp(top = a.dp(18)) })
+        positionFill()
+    }
+
+    private fun positionFill() {
+        val fix = a.fix()
+        val at = fix?.let { it.lat to it.lon } ?: a.map?.cameraPosition?.target?.let { it.latitude to it.longitude } ?: return
+        positionGps?.text = if (fix == null) "No GPS Fix · Map Center" else listOfNotNull(
+            fix.acc?.let { "GPS ±" + a.heightText(it.coerceAtLeast(1.0)) },
+            fix.alt?.let { "Altitude " + a.heightText(it) },
+            fix.speed?.takeIf { it > 1.0 }?.let { v ->
+                (if (a.imperial) "${(v * 2.23694).toInt()} mph" else "${(v * 3.6).toInt()} km/h") + (fix.course?.let { " " + Routes.bearingText(it) } ?: "")
+            },
+        ).joinToString(" · ")
+        for ((f, line) in positionLines) line.text = Coords.text(at.first, at.second, f)
+    }
+
+    private fun copy(what: String, text: String) {
+        val clip = a.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        clip.setPrimaryClip(android.content.ClipData.newPlainText(what, text))
+        a.toast("Copied: $text")
     }
 
     /* ---------- map style ---------- */
@@ -1124,6 +1170,7 @@ class Panels(private val a: MainActivity) {
 
     /** Once a second: the ages in the open panel of another phone, and in the list. */
     fun peerTick() {
+        if (screen == Screen.POSITION) positionFill()
         if (screen == Screen.PEER) peerFill()
         // The wait before the next trace route counts down.
         if (screen == Screen.NODE && nodeLook() != nodeShown) build()
@@ -1439,6 +1486,12 @@ class Panels(private val a: MainActivity) {
     private fun server() {
         serverBusy = false
         serverText = a.body(serverState(), muted = true, top = 12).also(::add)
+        // Connected, and nothing downloaded yet: what to do next.
+        if (a.reachable && a.areas.list.isEmpty() && a.currentStyle() != null) {
+            add(a.label("Next Step"))
+            add(a.body("Download the areas you need while connected to the server. Away from it, the map shows only your offline areas.", muted = true))
+            add(a.button("Download Area", Kind.PRIMARY) { a.startFraming() }.apply { layoutParams = lp(top = a.dp(10)) })
+        }
         add(a.label("Server Address"))
         val address = a.field("For example 192.168.1.10", a.prefs.server?.let(ServerAddress::short).orEmpty(), address = true) {}
         val go = { connect(address.text.toString()) }

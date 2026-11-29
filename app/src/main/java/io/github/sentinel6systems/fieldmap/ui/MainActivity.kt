@@ -22,6 +22,7 @@ import org.maplibre.android.style.layers.PropertyFactory.symbolSpacing
 import org.maplibre.geojson.LineString
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -164,6 +165,10 @@ import kotlin.math.hypot
 /** How the map follows the phone's position. */
 enum class Follow { FREE, NORTH, HEADING }
 
+/** In the Intent of a notification: the conversation (a partner) or the panel (a Screen's name) to open. */
+const val OPEN_CHAT = "open-chat"
+const val OPEN_PANEL = "open-panel"
+
 /**
  * The one screen of the app: the map of a fieldmap-server box (or any TileServer GL), the
  * phone's position on it, coloured dot markers, and saved areas that work with no network.
@@ -262,7 +267,7 @@ class MainActivity : AppCompatActivity() {
         MeshRadio.init(this)
         MeshRadio.onChange = { panels.refresh(); nodesChanged() }
         Messaging.init(this)
-        Messaging.onChange = { panels.refresh() }
+        Messaging.onChange = { panels.refresh(); updateStatus() }
         MeshShare.markers = { markers.markers }
         MeshShare.onPeers = { peersChanged(); panels.refresh() }
         MeshShare.onMarker = { sharing.fromMesh(it) }
@@ -278,6 +283,12 @@ class MainActivity : AppCompatActivity() {
         b.zoomOut.setOnClickListener { zoomBy(-1.0) }
         b.position.setOnClickListener { positionPressed() }
         b.menu.setOnClickListener { panels.show(Screen.MENU) }
+        // The strip: each part opens the panel that explains or changes it.
+        b.readout.setOnClickListener { panels.show(Screen.POSITION) }
+        b.statusBox.setOnClickListener { panels.show(if (areas.downloading != null) Screen.AREAS else Screen.SERVER) }
+        b.sharing.setOnClickListener { panels.show(Screen.SHARING) }
+        b.recording.setOnClickListener { panels.show(Screen.RECORD) }
+        b.unread.setOnClickListener { openUnread() }
         b.shot.setOnClickListener { panels.show(if (ballistics.store.load != null) Screen.BAL_SHOOT else Screen.BALLISTICS) }
         b.shot.visibility = if (prefs.ballistics) View.VISIBLE else View.GONE
         b.panelClose.setOnClickListener { panels.show(Screen.NONE) }
@@ -310,6 +321,28 @@ class MainActivity : AppCompatActivity() {
         followChanged()
         updateStatus()
         if (prefs.server == null) panels.show(Screen.SERVER)
+        opened(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        opened(intent)
+    }
+
+    /** A notification was pressed: its panel (a conversation, Location Sharing, Track Recording). */
+    private fun opened(intent: Intent?) {
+        val chat = intent?.getStringExtra(OPEN_CHAT)
+        val panel = intent?.getStringExtra(OPEN_PANEL)?.let { name -> Screen.entries.firstOrNull { it.name == name } }
+        intent?.removeExtra(OPEN_CHAT)
+        intent?.removeExtra(OPEN_PANEL)
+        if (chat != null) panels.showChat(chat, fromPeer = false)
+        else if (panel != null) panels.show(panel)
+    }
+
+    /** The New tag: the one conversation with new messages, or the list when there are several. */
+    private fun openUnread() {
+        val with = Messaging.store.partners().filter { Messaging.store.unread(it) > 0 }
+        if (with.size == 1) panels.showChat(with[0], fromPeer = false) else panels.show(Screen.MESSAGES)
     }
 
     /* ---------- the map ---------- */
@@ -1289,7 +1322,8 @@ class MainActivity : AppCompatActivity() {
         setReachable(true)
         updateStatus()
         showStyle()
-        panels.show(Screen.NONE)
+        // The first time, the Server panel stays open with the next step: download an area.
+        panels.show(if (areas.list.isEmpty() && currentStyle() != null) Screen.SERVER else Screen.NONE)
         val style = currentStyle()
         if (style == null) { notice("No map styles on this server."); return }
         scope.launch {
@@ -1307,7 +1341,7 @@ class MainActivity : AppCompatActivity() {
         panels.show(Screen.NONE)
     }
 
-    private fun updateStatus() {
+    internal fun updateStatus() {
         val saving = areas.downloading
         val (text, colour) = when {
             // Short: a wide tag cuts the grid reference beside it. The bar under the strip says "download".
@@ -1325,11 +1359,18 @@ class MainActivity : AppCompatActivity() {
         if (saving != null) b.progress.progress = saving.percent
         // While this phone's position is shared, the strip says so: amber while it is getting
         // through, grey while it is not (out of reach, no position yet).
-        // A recording says so beside it, in the same tag.
-        val recording = when (Recording.state) { Recording.State.ON -> "Recording"; Recording.State.PAUSED -> "Paused"; else -> null }
-        b.sharing.text = listOfNotNull(getString(R.string.sharing).takeIf { sharing.on }, recording).joinToString(" · ")
-        b.sharing.visibility = if (sharing.on || recording != null) View.VISIBLE else View.GONE
-        b.sharing.setTextColor(color(if (sharing.live || Recording.state == Recording.State.ON) R.color.amber else R.color.muted))
+        b.sharing.visibility = if (sharing.on) View.VISIBLE else View.GONE
+        b.sharing.setTextColor(color(if (sharing.live) R.color.amber else R.color.muted))
+        // A recording, amber while on, grey while paused.
+        b.recording.text = when (Recording.state) { Recording.State.ON -> "Recording"; Recording.State.PAUSED -> "Paused"; else -> "" }
+        b.recording.visibility = if (Recording.state != Recording.State.OFF) View.VISIBLE else View.GONE
+        b.recording.setTextColor(color(if (Recording.state == Recording.State.ON) R.color.amber else R.color.muted))
+        // New messages, until they are read.
+        val unread = Messaging.store.unread()
+        b.unread.text = "$unread New"
+        b.unread.visibility = if (unread > 0) View.VISIBLE else View.GONE
+        b.unread.setTextColor(color(R.color.sig))
+        b.chips.visibility = if (b.sharing.visibility == View.VISIBLE || b.recording.visibility == View.VISIBLE || unread > 0) View.VISIBLE else View.GONE
     }
 
     /* ---------- saved areas ---------- */
@@ -1409,6 +1450,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     /* ---------- markers ---------- */
+
+    /** Add Marker Here: a marker at the GPS position, or at the map's center with no fix. */
+    internal fun markHere() {
+        val at = fix()?.let { it.lat to it.lon } ?: map?.cameraPosition?.target?.let { it.latitude to it.longitude } ?: return
+        mark(at.first, at.second)
+    }
 
     private fun mark(lat: Double, lon: Double) {
         val marker = markers.add(lat, lon, prefs.color)
