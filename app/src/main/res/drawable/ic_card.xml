@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A target of three rings: the bar's Range Card. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FF000000" android:strokeWidth="1.8" android:fillColor="#00000000"
+        android:pathData="M12,2.5a9.5,9.5 0 1,0 0.01,0z M12,6.5a5.5,5.5 0 1,0 0.01,0z M12,10.4a1.6,1.6 0 1,0 0.01,0z" />
+</vector>

@@ -4,4 +4,6 @@
     <dimen name="map_button">64dp</dimen>
     <dimen name="control">56dp</dimen>
     <dimen name="gap">10dp</dimen>
+    <!-- Corners of buttons, fields and tags: square here, rounded in the dark look (values-night). -->
+    <dimen name="corner">0dp</dimen>
 </resources>

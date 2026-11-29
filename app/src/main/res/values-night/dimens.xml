@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark: buttons, fields and tags have rounded corners. -->
+    <dimen name="corner">8dp</dimen>
+</resources>

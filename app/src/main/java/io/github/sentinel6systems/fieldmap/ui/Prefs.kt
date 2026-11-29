@@ -143,12 +143,12 @@ class Prefs(context: Context) {
         get() = p.getBoolean("radio.readOnly", true)
         set(v) = p.edit { putBoolean("radio.readOnly", v) }
 
-    /** Other Meshtastic radios on the map (Map › Layers › Mesh Nodes); on until switched off. */
+    /** Other Meshtastic radios on the map (Navigate › Map › Layers › Mesh Nodes); on until switched off. */
     var meshNodesOnMap: Boolean
         get() = p.getBoolean("radio.nodesOnMap", true)
         set(v) = p.edit { putBoolean("radio.nodesOnMap", v) }
 
-    /** What routes show (Map › Layers, Menu › Settings › Route Panel); each on until switched off. */
+    /** What routes show (Navigate › Map › Layers, Menu › Settings › Route Panel); each on until switched off. */
     var routeDirection: Boolean
         get() = p.getBoolean("route.direction", true)
         set(v) = p.edit { putBoolean("route.direction", v) }
@@ -158,7 +158,7 @@ class Prefs(context: Context) {
     var routeLegs: Boolean
         get() = p.getBoolean("route.legs", true)
         set(v) = p.edit { putBoolean("route.legs", v) }
-    /** Seconds between the points of a track recording (Markers › Track Recording): 15, 30, 60 or 300. */
+    /** Seconds between the points of a track recording (Navigate › Markers › Track Recording): 15, 30, 60 or 300. */
     var recordInterval: Int
         get() = p.getInt("record.interval", 30)
         set(v) = p.edit { putInt("record.interval", v) }
@@ -172,15 +172,10 @@ class Prefs(context: Context) {
         get() = io.github.sentinel6systems.fieldmap.data.Groups.read(p.getString("groups", null))
         set(v) = p.edit { putString("groups", io.github.sentinel6systems.fieldmap.data.Groups.write(v)) }
 
-    /** The MGRS grid on the map (Map › Layers): off until switched on. */
+    /** The MGRS grid on the map (Navigate › Map › Layers): off until switched on. */
     var gridLines: Boolean
         get() = p.getBoolean("map.grid", false)
         set(v) = p.edit { putBoolean("map.grid", v) }
-
-    /** The ballistic calculator (the bar's Ballistics): off until the person switches it on in Menu › Settings. */
-    var ballistics: Boolean
-        get() = p.getBoolean("ballistics.on", false)
-        set(v) = p.edit { putBoolean("ballistics.on", v) }
 
     var routeLegLabels: Boolean
         get() = p.getBoolean("route.legLabels", true)

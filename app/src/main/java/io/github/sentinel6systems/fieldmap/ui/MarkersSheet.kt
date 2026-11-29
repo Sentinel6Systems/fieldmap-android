@@ -21,7 +21,7 @@ import java.text.DateFormat
 import java.util.Date
 
 /**
- * The bar's Markers: Add Marker Here, New Route and Track Recording, the markers, arrows, routes,
+ * Navigate's Markers page: Add Marker Here, New Route and Track Recording, the markers, arrows, routes,
  * tracks and shapes under their groups (shown or hidden, folded or open), New Group, Import and
  * Export; and the Track Recording panel.
  */

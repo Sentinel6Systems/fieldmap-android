@@ -1,14 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Dark: near-black neutral surfaces, hairline rules, white text, one bright green for what is on or chosen. -->
 <resources>
-    <color name="bg">#0e110f</color>
-    <color name="panel">#151a16</color>
-    <color name="panel2">#1b211c</color>
-    <color name="ink">#e4e6df</color>
-    <color name="muted">#8e978c</color>
-    <color name="line">#283028</color>
-    <color name="edge">#3b463b</color>
-    <color name="sig">#a9c06a</color>
-    <color name="on_sig">#10140c</color>
-    <color name="warn">#e0705c</color>
-    <color name="amber">#e2b13c</color>
+    <color name="bg">#141413</color>
+    <color name="panel">#1c1c1b</color>
+    <color name="panel2">#2a2a28</color>
+    <color name="ink">#f2f1ed</color>
+    <color name="muted">#a3a29c</color>
+    <color name="line">#30302d</color>
+    <color name="edge">#4d4d49</color>
+    <color name="sig">#3fb950</color>
+    <color name="on_sig">#06140a</color>
+    <color name="warn">#f26b63</color>
+    <color name="amber">#e8a33a</color>
 </resources>

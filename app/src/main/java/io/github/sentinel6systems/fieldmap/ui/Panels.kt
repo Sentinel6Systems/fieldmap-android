@@ -68,33 +68,35 @@ import java.util.Date
  * The parts of the app, one per item of the bar along the foot of the map. TASK: a panel opened
  * from the map (an item, a drawing, a route, a person): the bar steps aside while it is open.
  */
-enum class Section { NONE, MENU, MAP, MARKERS, TEAM, BALLISTICS, TASK }
+enum class Section { NONE, NAVIGATE, COMMS, RANGE_CARD, BALLISTICS, MENU, TASK }
 
 /** What the panel shows. `parent` is where its Back arrow leads, unless the panel was opened from another one (Panels.open). */
 enum class Screen(val title: String, val parent: Screen?, val section: Section) {
     NONE("", null, Section.NONE),
     MENU("Menu", null, Section.MENU),
     POSITION("My Location", null, Section.TASK),
-    MAP("Map", null, Section.MAP),
-    AREAS("Offline Areas", MAP, Section.MAP),
+    // Navigate: two pages side by side (Panels.NAVIGATE), under one title.
+    MAP("Navigate", null, Section.NAVIGATE),
+    AREAS("Offline Areas", MAP, Section.NAVIGATE),
     SAVE("Download Area", AREAS, Section.TASK),
-    MARKERS("Markers", null, Section.MARKERS),
+    MARKERS("Navigate", null, Section.NAVIGATE),
     MARKER("Marker", null, Section.TASK),
     SHAPE("Shape", null, Section.TASK),
     MOVE("Move Marker", MARKER, Section.TASK),
     ROUTE("New Route", MARKERS, Section.TASK),
     DRAW("Add", null, Section.TASK),
-    RECORD("Track Recording", MARKERS, Section.MARKERS),
-    // Team: three pages side by side (Panels.TEAM), under one title.
-    SHARING("Team", null, Section.TEAM),
-    MESSAGES("Team", null, Section.TEAM),
-    MESH("Team", null, Section.TEAM),
+    RECORD("Track Recording", MARKERS, Section.NAVIGATE),
+    // Comms: three pages side by side (Panels.COMMS), under one title.
+    SHARING("Comms", null, Section.COMMS),
+    MESSAGES("Comms", null, Section.COMMS),
+    MESH("Comms", null, Section.COMMS),
     CHAT("Conversation", MESSAGES, Section.TASK),
     NODE("Mesh Node", null, Section.TASK),
     PEER("Shared Location", null, Section.TASK),
     SERVER("Server", MENU, Section.MENU),
     SETTINGS("Settings", MENU, Section.MENU),
-    // Ballistics: Shoot, Range Card, Reticle and Setup side by side (Panels.BALLISTICS) once a load is set up.
+    RANGE_CARD("Range Card", null, Section.RANGE_CARD),
+    // Ballistics: Shoot, Drop Table, Reticle and Setup side by side (Panels.BALLISTICS) once a load is set up.
     BALLISTICS("Ballistics", null, Section.BALLISTICS),
     BAL_SHOOT("Ballistics", null, Section.BALLISTICS),
     BAL_RIFLES("Rifles", BALLISTICS, Section.BALLISTICS),
@@ -115,8 +117,9 @@ enum class Screen(val title: String, val parent: Screen?, val section: Section) 
  */
 class Panels(private val a: MainActivity) {
     private companion object {
-        val TEAM = listOf(Screen.SHARING to "Sharing", Screen.MESSAGES to "Messages", Screen.MESH to "Mesh Radio")
-        val BALLISTICS = listOf(Screen.BAL_SHOOT to "Shoot", Screen.BAL_CARD to "Range Card", Screen.BAL_RETICLE to "Reticle", Screen.BALLISTICS to "Setup")
+        val NAVIGATE = listOf(Screen.MARKERS to "Markers", Screen.MAP to "Map")
+        val COMMS = listOf(Screen.MESSAGES to "Messages", Screen.SHARING to "Team", Screen.MESH to "Mesh Radio")
+        val BALLISTICS = listOf(Screen.BAL_SHOOT to "Shoot", Screen.BAL_CARD to "Drop Table", Screen.BAL_RETICLE to "Reticle", Screen.BALLISTICS to "Setup")
     }
 
     var screen = Screen.NONE
@@ -179,37 +182,38 @@ class Panels(private val a: MainActivity) {
 
     fun showPeer(fromList: Boolean) = open(Screen.PEER, Screen.SHARING.takeIf { fromList })
 
-    /** The Team page last shown: the bar's Team opens it again. */
-    private var teamPage = Screen.SHARING
+    /** The Navigate page last shown: the bar's Navigate opens it again. */
+    private var navigatePage = Screen.MARKERS
 
     /**
-     * A press on the bar: that part's panel, or nothing when it is the part already open. Team
-     * opens on Messages while some are new; Ballistics on Shoot once a load is set up.
+     * A press on the bar: that part's panel, or nothing when it is the part already open. Navigate
+     * opens on the page it showed last, Comms on Messages, Ballistics on Shoot once a load is set up.
      */
     fun openSection(section: Section) {
         if (screen.section == section) return show(Screen.NONE)
-        // Markers from the bar starts with the whole list; Back from an item keeps what Filter found.
-        if (section == Section.MARKERS) markersSheet.clearFilter()
+        // Navigate from the bar starts with the whole list; Back from an item keeps what Filter found.
+        if (section == Section.NAVIGATE) markersSheet.clearFilter()
         show(when (section) {
             Section.MENU -> Screen.MENU
-            Section.MAP -> Screen.MAP
-            Section.MARKERS -> Screen.MARKERS
-            Section.TEAM -> if (Messaging.store.unread() > 0) Screen.MESSAGES else teamPage
+            Section.NAVIGATE -> navigatePage
+            Section.COMMS -> Screen.MESSAGES
+            Section.RANGE_CARD -> Screen.RANGE_CARD
             Section.BALLISTICS -> if (a.ballistics.store.load != null) Screen.BAL_SHOOT else Screen.BALLISTICS
             else -> Screen.NONE
         })
     }
 
     /**
-     * The pages of a part side by side, over the panel: for Team, Sharing, Messages and Mesh Radio;
-     * for Ballistics once a load is set up, Shoot, Range Card, Reticle and Setup.
+     * The pages of a part side by side, over the panel: for Navigate, Markers and Map; for Comms,
+     * Messages, Team and Mesh Radio; for Ballistics once a load is set up, Shoot, Drop Table, Reticle and Setup.
      */
     private fun tabs(next: Screen) {
         val row = a.b.panelTabs
         row.removeAllViews()
         val pages = when {
             next.parent != null -> emptyList()
-            next.section == Section.TEAM -> TEAM
+            next.section == Section.NAVIGATE -> NAVIGATE
+            next.section == Section.COMMS -> COMMS
             next.section == Section.BALLISTICS && a.ballistics.store.load != null -> BALLISTICS
             else -> emptyList()
         }
@@ -222,7 +226,7 @@ class Panels(private val a: MainActivity) {
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                 setPadding(a.dp(4), 0, a.dp(4), 0)
                 maxLines = 1
-                // Four tabs on a narrow phone: "Range Card" gets smaller rather than cut.
+                // Four tabs on a narrow phone: "Drop Table" gets smaller rather than cut.
                 androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 10, 14, 1, TypedValue.COMPLEX_UNIT_SP)
             }, lp(0, a.dp(48), 1f, start = if (i == 0) 0 else a.dp(6)))
         }
@@ -250,7 +254,7 @@ class Panels(private val a: MainActivity) {
         screen = next
         val open = next != Screen.NONE
         if (!open) origin.clear()
-        if (next.section == Section.TEAM && next.parent == null) teamPage = next
+        if (next.section == Section.NAVIGATE && next.parent == null) navigatePage = next
         a.b.panel.visibility = if (open) View.VISIBLE else View.GONE
         // With a panel open only the zoom buttons (and the bar) stay on the map.
         for (v in listOf(a.b.position, a.b.foot)) v.visibility = if (open) View.GONE else View.VISIBLE
@@ -315,6 +319,7 @@ class Panels(private val a: MainActivity) {
             Screen.AREAS -> mapSheet.areas()
             Screen.SAVE -> mapSheet.save()
             Screen.MARKERS -> markersSheet.markers()
+            Screen.RANGE_CARD -> rangeCard()
             Screen.MARKER -> marker()
             Screen.SHAPE -> shape()
             Screen.ROUTE -> route()
@@ -348,12 +353,22 @@ class Panels(private val a: MainActivity) {
     private fun menu() {
         add(a.row("Server", a.prefs.server?.let { ServerAddress.short(it) + " · " + boxState() } ?: "Not Configured") { show(Screen.SERVER) }.apply { layoutParams = lp(top = a.dp(6)) })
         add(a.row("Settings", "Coordinate format: ${a.prefs.coordFormat.title}") { show(Screen.SETTINGS) })
-        add(a.body("Map Style and Offline Areas are under Map, Track Recording under Markers, and Location Sharing, " +
-            "Messages and Mesh Radio under Team.", muted = true, top = 12))
+        add(a.body("The bar is now by job. Navigate holds Markers and Map (Map Style, Offline Areas, Layers); Comms holds " +
+            "Messages, Team (location sharing) and Mesh Radio; Ballistics is always there.", muted = true, top = 12))
         // The one way to end a shared position for good, besides swiping the app away.
         add(a.button("Exit") { a.quit() }.apply { layoutParams = lp(top = a.dp(16)) })
         add(a.body("When you leave Fieldmap or swipe it away, it keeps sharing your location (while on) and takes in new messages with a notification. Exit stops it.", muted = true, top = 8))
         add(a.mono("Fieldmap ${BuildConfig.VERSION_NAME}", 12f).apply { layoutParams = lp(top = a.dp(14)) })
+    }
+
+    /* ---------- range card ---------- */
+
+    /** Range Card: until its mode is built, what it will be and where a target on the map is today. */
+    private fun rangeCard() {
+        add(a.body("A range card is a map of your sector with saved, numbered targets. A tap on one shows its range, " +
+            "direction and the scope correction from where you are.", top = 12))
+        add(a.body("It comes with the next version. Until then, Ballistics › Shoot takes one target at a time: tap the map there.", muted = true, top = 10))
+        add(a.button("Open Ballistics", Kind.PRIMARY) { openSection(Section.BALLISTICS) }.apply { layoutParams = lp(top = a.dp(14)) })
     }
 
     /* ---------- my location ---------- */
@@ -415,12 +430,8 @@ class Panels(private val a: MainActivity) {
         val p = a.prefs
         option("Total Distance and Time", "In the route's panel.", p.routeTotals) { p.routeTotals = it }
         option("Leg Details", "Each leg's distance and bearing, in the route's panel.", p.routeLegs) { p.routeLegs = it }
-        add(a.body("MGRS Grid Lines, Direction Indicators and Leg Distances on Map are now under Map › Layers.", muted = true, top = 10))
-
-        add(a.label("Features"))
-        add(a.check("Ballistics", "A ballistic calculator for rifle shooters: the scope correction for a shot, and the distance and shot angle between two points on the map. Adds Ballistics to the bar.",
-            p.ballistics) { p.ballistics = it; if (it) a.ballistics.syncAreas(); a.place(); build() })
-        if (p.ballistics) add(a.body("Its units and options are under Ballistics › Setup.", muted = true, top = 4))
+        add(a.body("MGRS Grid Lines, Direction Indicators and Leg Distances on Map are under Navigate › Map › Layers. " +
+            "The calculator's units and options are under Ballistics › Setup.", muted = true, top = 10))
     }
 
     /** A marker's group. */
@@ -942,7 +953,7 @@ class Panels(private val a: MainActivity) {
             else "Other Meshtastic users see this radio under your display name.", readOnly) { radio.setReadOnly(it) })
         add(a.body("The public channel shows the other Meshtastic radios nearby. They can pass your packets on, but cannot read them. " +
             "Locations and markers always go on the server's private channel only.", muted = true, top = 4))
-        add(a.body("The radios heard nearby are listed under Sharing; Mesh Nodes on the map is under Map › Layers.", muted = true, top = 10))
+        add(a.body("The radios heard nearby are listed under Sharing; Mesh Nodes on the map is under Navigate › Map › Layers.", muted = true, top = 10))
         if (a.prefs.radioPin != 0) {
             add(a.row("Bluetooth PIN", "%06d".format(a.prefs.radioPin), icon = null))
             add(a.body("Fieldmap replaced the radio's factory PIN. Use this PIN to pair the radio again.", muted = true))
@@ -1007,7 +1018,7 @@ class Panels(private val a: MainActivity) {
         chatShown = ""
         chatFill()
         if (partner == Message.PUBLIC && a.prefs.meshReadOnly) {
-            add(a.body("The public channel is Read Only (Team › Mesh Radio). You see its messages but do not send there, " +
+            add(a.body("The public channel is Read Only (Comms › Mesh Radio). You see its messages but do not send there, " +
                 "so other Meshtastic users do not see this radio.", muted = true, top = 16))
             return
         }

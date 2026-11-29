@@ -48,7 +48,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * The bar's Ballistics: the ballistic calculator's panels (Shoot, Rifles, Loads, Zero, Range Card).
+ * The bar's Ballistics: the ballistic calculator's panels (Shoot, Rifles, Loads, Zero, Drop Table).
  * Shown only when Settings > Ballistics is on. The numbers come from the ballistics package.
  */
 class BallisticsUi(private val a: MainActivity) {
@@ -79,7 +79,7 @@ class BallisticsUi(private val a: MainActivity) {
      */
     fun syncAreas() {
         val base = a.prefs.server ?: return
-        if (!a.prefs.ballistics || !a.reachable) return
+        if (!a.reachable) return
         val areas = a.areas.list.filter { it.complete && it.bounds != null }
         a.lifecycleScope.launch {
             for (area in areas) {
@@ -140,8 +140,8 @@ class BallisticsUi(private val a: MainActivity) {
     /* ---------- setup ---------- */
 
     /**
-     * Setup: the first-use Set Up; afterwards Rifles, Loads and Zero. Then the Ballistics Settings,
-     * and Disable Ballistics. (Shoot, Range Card and Reticle are the tabs beside it.)
+     * Setup: the first-use Set Up; afterwards Rifles, Loads and Zero. Then the Ballistics Settings.
+     * (Shoot, Drop Table and Reticle are the tabs beside it.)
      */
     private fun menu(add: (View) -> Unit) {
         val r = store.rifle
@@ -150,14 +150,13 @@ class BallisticsUi(private val a: MainActivity) {
             add(a.button("Set Up", Kind.PRIMARY) { setup = true; rifleDraft = RifleProfile(); show(Screen.BAL_RIFLE) }.apply { layoutParams = lp(top = a.dp(14)) })
         } else {
             val l = store.load
-            if (l == null) add(a.body("Add a load for this rifle to use Shoot, Range Card and Reticle.", muted = true, top = 10))
+            if (l == null) add(a.body("Add a load for this rifle to use Shoot, Drop Table and Reticle.", muted = true, top = 10))
             add(a.row("Rifles", r.name) { show(Screen.BAL_RIFLES) }.apply { layoutParams = lp(top = a.dp(6)) })
             add(a.row("Loads", l?.name ?: "None") { show(Screen.BAL_LOADS) })
             add(a.row("Zero", "${f.distance(r.zeroRange)} · " + if (r.zeroChecked > 0) "Confirmed ${DateFormat.getDateInstance().format(Date(r.zeroChecked))}" else "Not confirmed") { show(Screen.BAL_ZERO) }.apply { enable(l != null) })
         }
         add(a.label("Ballistics Settings"))
         settings(add) { a.panels.rebuild(Screen.BALLISTICS) }
-        add(a.button("Disable Ballistics", Kind.DANGER) { a.prefs.ballistics = false; show(Screen.NONE) }.apply { layoutParams = lp(top = a.dp(18)) })
         add(a.body("Removes Ballistics from the bar. Your rifles, loads and reticles stay on this device; switch it on again in Menu › Settings.", muted = true, top = 6))
     }
 
@@ -665,7 +664,7 @@ class BallisticsUi(private val a: MainActivity) {
         Warning.NoSpinDrift -> "Spin drift not included: enter the bullet's length and the twist rate."
     }
 
-    /* ---------- range card ---------- */
+    /* ---------- drop table ---------- */
 
     private fun card(add: (View) -> Unit) {
         val r = store.rifle ?: return
@@ -707,7 +706,7 @@ class BallisticsUi(private val a: MainActivity) {
         val l = store.load ?: return
         val rows = Calculator.card(r, l, store.conditions, store.settings)
         a.pdfWriter = { out -> RangeCardPdf.write(out, rows, r, l, store.conditions, store.settings, card) }
-        a.savePdf.launch("Range Card ${r.name} ${l.name}.pdf".replace(Regex("[\\\\/:*?\"<>|]"), " "))
+        a.savePdf.launch("Drop Table ${r.name} ${l.name}.pdf".replace(Regex("[\\\\/:*?\"<>|]"), " "))
     }
 
     /* ---------- reticles ---------- */

@@ -12,19 +12,19 @@ import androidx.core.widget.TextViewCompat
 import io.github.sentinel6systems.fieldmap.R
 
 /**
- * The bar along the foot of the map, a rail down its left side when the phone lies on its side:
- * Menu, Map, Markers, Team and, while it is switched on, Ballistics. A tap opens that part's
+ * The bar along the foot of the map, a rail down its left side when the phone lies on its side,
+ * one item per job: Navigate, Comms, Range Card, Ballistics, and Menu. A tap opens that part's
  * panel; on the part already open, it closes it. The open part is green, with a green line.
  */
 class Bar(private val a: MainActivity, private val view: LinearLayout, onPress: (Section) -> Unit) {
     private class Item(val section: Section, val title: String, val icon: Int)
 
     private val items = listOf(
-        Item(Section.MENU, "Menu", R.drawable.ic_menu),
-        Item(Section.MAP, "Map", R.drawable.ic_map),
-        Item(Section.MARKERS, "Markers", R.drawable.ic_pin),
-        Item(Section.TEAM, "Team", R.drawable.ic_team),
+        Item(Section.NAVIGATE, "Navigate", R.drawable.ic_map),
+        Item(Section.COMMS, "Comms", R.drawable.ic_comms),
+        Item(Section.RANGE_CARD, "Range Card", R.drawable.ic_card),
         Item(Section.BALLISTICS, "Ballistics", R.drawable.ic_shot),
+        Item(Section.MENU, "Menu", R.drawable.ic_menu),
     )
     private val views = HashMap<Section, LinearLayout>()
 
@@ -41,13 +41,15 @@ class Bar(private val a: MainActivity, private val view: LinearLayout, onPress: 
             addView(ImageView(a).apply { setImageResource(item.icon) }, LinearLayout.LayoutParams(a.dp(26), a.dp(26)).apply { topMargin = a.dp(7) })
             addView(TextView(a).apply {
                 text = item.title
-                typeface = Typeface.MONOSPACE
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
-                letterSpacing = 0.06f
-                isAllCaps = true
+                // Capitals in the fixed-width face, or plain words in the dark look.
+                val caps = a.resources.getBoolean(R.bool.bar_caps)
+                typeface = if (caps) Typeface.MONOSPACE else Typeface.DEFAULT
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (caps) 10f else 11f)
+                letterSpacing = if (caps) 0.06f else 0f
+                isAllCaps = caps
                 gravity = Gravity.CENTER
                 maxLines = 1
-                TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 7, 10, 1, TypedValue.COMPLEX_UNIT_SP)
+                TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 7, if (caps) 10 else 11, 1, TypedValue.COMPLEX_UNIT_SP)
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, a.dp(14)).apply { topMargin = a.dp(3); marginStart = a.dp(2); marginEnd = a.dp(2) })
             setOnClickListener { onPress(item.section) }
             views[item.section] = this
@@ -67,9 +69,8 @@ class Bar(private val a: MainActivity, private val view: LinearLayout, onPress: 
             else LinearLayout.LayoutParams(0, size, 1f)
     }
 
-    /** Marks the part that is open; Ballistics is there only while it is switched on. */
+    /** Marks the part that is open. */
     fun update(open: Section) {
-        views[Section.BALLISTICS]?.visibility = if (a.prefs.ballistics) View.VISIBLE else View.GONE
         for ((section, v) in views) {
             val on = section == open
             val c = a.color(if (on) R.color.sig else R.color.ink)

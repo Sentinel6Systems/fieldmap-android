@@ -24,7 +24,7 @@ import java.text.NumberFormat
 import java.util.Date
 
 /**
- * The bar's Map: the panel with Map Style, Offline Areas and Layers; the Offline Areas list; and
+ * Navigate's Map page: the panel with Map Style, Offline Areas and Layers; the Offline Areas list; and
  * Download Area, the frame over the map with its size worked out as the map moves.
  */
 class MapSheet(private val a: MainActivity, private val p: Panels) {
@@ -227,7 +227,7 @@ class MapSheet(private val a: MainActivity, private val p: Panels) {
             // With the routing files the area touches that are not on the device yet.
             val routing = a.routingFiles.bytesFor(box)
             // With the elevation for the ballistic calculator's terrain, while it is on: measured alongside the map.
-            val elevation = async { if (a.prefs.ballistics) a.prefs.server?.let { a.ballistics.shot.elevation.estimate(it, box) } ?: 0L else 0L }
+            val elevation = async { a.prefs.server?.let { a.ballistics.shot.elevation.estimate(it, box) } ?: 0L }
             val map = Estimate.bytes(list, box, depth)
             val elevationBytes = elevation.await()
             val bytes = map + routing + elevationBytes

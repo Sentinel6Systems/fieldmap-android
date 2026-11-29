@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A folded map: the bar's Map. -->
+<!-- A folded map with a pin on it: the bar's Navigate. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path android:strokeColor="#FF000000" android:fillColor="#00000000" android:strokeWidth="2" android:strokeLineJoin="miter"
-        android:pathData="M2.5,5.5l6,-2.5l7,2.5l6,-2.5v15.5l-6,2.5l-7,-2.5l-6,2.5z M8.5,3v15.5 M15.5,5.5v15.5" />
+    <path android:strokeColor="#FF000000" android:fillColor="#00000000" android:strokeWidth="1.8" android:strokeLineJoin="round" android:strokeLineCap="round"
+        android:pathData="M12.5,5.6L9,4L3,6.5v13L9,17l6,2.5l6,-2.5v-4 M9,4v13 M15,12.5v7 M18,2.5a3,3 0 0,1 3,3c0,2.2 -3,5 -3,5s-3,-2.8 -3,-5a3,3 0 0,1 3,-3z" />
 </vector>

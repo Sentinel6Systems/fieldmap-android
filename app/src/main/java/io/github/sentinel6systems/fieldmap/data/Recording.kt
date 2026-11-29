@@ -10,7 +10,7 @@ import org.json.JSONObject
 import java.io.File
 
 /**
- * The track being recorded (Markers › Track Recording): Start, Pause, Resume, Stop. The positions
+ * The track being recorded (Navigate › Markers › Track Recording): Start, Pause, Resume, Stop. The positions
  * come from the background service (share/ShareService.kt), on the screen or not; which become
  * points is TrackKeeper's choice. Kept in a file at every new point, so a recording survives the
  * app being closed by Android; Stop makes it a track in the Markers list.

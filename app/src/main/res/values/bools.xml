@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The bar's labels: capitals in the fixed-width face (light), or plain words (dark, values-night). -->
+    <bool name="bar_caps">true</bool>
+</resources>

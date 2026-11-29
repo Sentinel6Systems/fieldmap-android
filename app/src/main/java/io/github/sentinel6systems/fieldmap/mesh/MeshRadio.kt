@@ -29,7 +29,7 @@ import org.meshtastic.proto.ToRadio
 import kotlin.random.Random
 
 /**
- * The paired Meshtastic radio: found and paired from Team › Mesh Radio, then connected while
+ * The paired Meshtastic radio: found and paired from Comms › Mesh Radio, then connected while
  * the app is in view, and set up for the server's mesh as soon as it has said what it has
  * (RadioSetup.plan). A radio restarts after new settings; it is then set up when it is back.
  */

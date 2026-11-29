@@ -415,7 +415,7 @@ class MainActivity : AppCompatActivity() {
     /** A style could not be loaded: show a saved area's style instead, or say what is missing. */
     private fun styleMissing(url: String) {
         if (pendingStyle != url) return
-        if (reachable) { pendingStyle = null; showStyle(null); notice("The server does not have this map style. Select a different style under Map › Map Style."); return }
+        if (reachable) { pendingStyle = null; showStyle(null); notice("The server does not have this map style. Select a different style under Navigate › Map › Map Style."); return }
         missingStyles += url
         val centre = map?.cameraPosition?.target
         val saved = areas.list.filter { it.styleUrl !in missingStyles }
@@ -429,8 +429,8 @@ class MainActivity : AppCompatActivity() {
         pendingStyle = null
         showStyle(null)
         notice(
-            if (areas.list.isEmpty()) "No connection to the server and no offline areas on this device.\n\nConnect to the server, then press Map › Download Area."
-            else "This map style is not downloaded. Select an offline area under Map › Offline Areas.",
+            if (areas.list.isEmpty()) "No connection to the server and no offline areas on this device.\n\nConnect to the server, then press Navigate › Map › Download Area."
+            else "This map style is not downloaded. Select an offline area under Navigate › Map › Offline Areas.",
         )
     }
 
@@ -443,7 +443,7 @@ class MainActivity : AppCompatActivity() {
         // Names need a font the style has (and so one that is saved with an area).
         val fonts = st.layers.mapNotNull { (it as? SymbolLayer)?.textFont?.value }.filter { it.isNotEmpty() }
         val font = fonts.firstOrNull { f -> f[0].contains("bold", true) && !f[0].contains("italic", true) } ?: fonts.firstOrNull()
-        // The MGRS grid (Map › Layers › MGRS Grid Lines), under everything of ours, as on the map in the browser.
+        // The MGRS grid (Navigate › Map › Layers › MGRS Grid Lines), under everything of ours, as on the map in the browser.
         st.addSource(GeoJsonSource(GRID, FeatureCollection.fromFeatures(emptyList())))
         val gridBlue = "#1f5fbf"
         add(LineLayer(GRID_LINES, GRID).withProperties(lineColor(gridBlue), lineOpacity(0.7f),
@@ -1042,16 +1042,19 @@ class MainActivity : AppCompatActivity() {
         }
         // Upright, the panel covers the lower part, above the bar; on its side, the right part.
         b.panel.updateLayoutParams<FrameLayout.LayoutParams> {
-            width = if (sideways) dp(380) else ViewGroup.LayoutParams.MATCH_PARENT
+            // On its side, Comms and Ballistics take all the width beside the rail.
+            width = if (!sideways) ViewGroup.LayoutParams.MATCH_PARENT else if (panelDrag.fills()) (b.root.width - barLeft).coerceAtLeast(dp(380)) else dp(380)
             height = if (sideways) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT
             gravity = if (sideways) Gravity.END else Gravity.BOTTOM
             bottomMargin = barBottom
+            // Filling the width, it starts under the strip: your position stays in view.
+            topMargin = if (sideways && panelDrag.fills()) b.top.height else 0
         }
         b.panel.maxHeight = if (sideways) Int.MAX_VALUE else panelDrag.height() + keyboard
-        // A part with pages side by side (Team) keeps one height, so that its tabs stay where the finger is.
-        b.panel.minimumHeight = if (!sideways && keyboard == 0 && b.panelTabs.visibility == View.VISIBLE) b.panel.maxHeight else 0
+        // A part with pages side by side keeps one height, so that its tabs stay where the finger is; one that fills the screen too.
+        b.panel.minimumHeight = if (!sideways && keyboard == 0 && (b.panelTabs.visibility == View.VISIBLE || panelDrag.fills())) b.panel.maxHeight else 0
         b.panelHandle.visibility = if (sideways) View.GONE else View.VISIBLE
-        b.panel.setPadding(0, if (sideways) insets.top else 0, if (sideways) insets.right else 0, if (barBottom > 0) 0 else maxOf(insets.bottom, keyboard))
+        b.panel.setPadding(0, if (sideways && !panelDrag.fills()) insets.top else 0, if (sideways) insets.right else 0, if (barBottom > 0) 0 else maxOf(insets.bottom, keyboard))
         layoutMap()
     }
 
@@ -1106,6 +1109,8 @@ class MainActivity : AppCompatActivity() {
         // keyboard held it: no map would be left in view, and the map would jump. Wait for the
         // panel's own layout, which comes here again.
         if (top + bottom > h - dp(40)) return
+        // A panel over all of the map (Comms, Ballistics): the map stays as it was under it.
+        if (left + right > w - dp(40)) return
         // While the panel is dragged, the map stays put; it moves once, where the panel settles.
         if (panelDrag.held != null) return
         val padding = doubleArrayOf(left.toDouble(), top.toDouble(), right.toDouble(), bottom.toDouble())
@@ -1531,7 +1536,7 @@ class MainActivity : AppCompatActivity() {
      */
     private fun chooseKind(spot: LatLng) {
         val first = spot.latitude to spot.longitude
-        val kinds = listOf("Marker", "Arrow", "Circle", "Rectangle", "Polygon", "Route") + if (prefs.ballistics) listOf("Target", "Shooter") else emptyList()
+        val kinds = listOf("Marker", "Arrow", "Circle", "Rectangle", "Polygon", "Route", "Target", "Shooter")
         val where = coords(spot.latitude, spot.longitude)
         lateinit var dialog: androidx.appcompat.app.AlertDialog
         fun make(kind: String) {
@@ -2054,10 +2059,10 @@ class MainActivity : AppCompatActivity() {
         askBluetooth.launch(MeshRadio.permissions)
     }
 
-    /** Team › Mesh Radio › Pair Radio. */
+    /** Comms › Mesh Radio › Pair Radio. */
     internal fun searchRadios() = withBluetooth { MeshRadio.search() }
 
-    /** Team › Mesh Radio › Connect. */
+    /** Comms › Mesh Radio › Connect. */
     internal fun connectRadio() = withBluetooth { MeshRadio.retryNow() }
 
     private fun mayLocate() = listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)

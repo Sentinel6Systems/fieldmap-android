@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Two people: the bar's Team (location sharing, messages, the mesh radio). -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path android:strokeColor="#FF000000" android:fillColor="#00000000" android:strokeWidth="2"
-        android:pathData="M9,4a3.3,3.3 0 1,0 0.01,0z M2.5,20c0,-4 2.9,-6.5 6.5,-6.5s6.5,2.5 6.5,6.5 M16,4.2a3,3 0 0,1 0,6 M18,13.8c2.2,0.8 3.5,3 3.5,6.2" />
-</vector>

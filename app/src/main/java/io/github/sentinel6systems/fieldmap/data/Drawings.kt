@@ -69,7 +69,7 @@ data class Shape(
 )
 
 /**
- * A track recorded by this device (Markers › Track Recording): its segments, the parts between
+ * A track recorded by this device (Navigate › Markers › Track Recording): its segments, the parts between
  * Pause and Resume, each of at least two points.
  */
 data class RecordedTrack(val segments: List<List<TrackPoint>>)
