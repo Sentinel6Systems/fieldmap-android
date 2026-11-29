@@ -61,13 +61,14 @@ class ViewshedTest {
 
     @Test fun thePictureCoversTheCircleNorthUp() {
         val cells = Viewshed.compute(grid, ground { _, j -> if (j <= grid.c) 100f else Float.NaN }, 2.0, 0.0)
-        val p = Viewshed.picture(grid, cells)
+        val picture = Viewshed.picture(grid, cells)
+        val p = picture.frame
         assertTrue(p.west < -75.0 && p.east > -75.0 && p.south < 40.0 && p.north > 40.0)
         // About 1 km each way: 0.009 degrees of latitude.
         assertEquals(0.009, p.north - 40.0, 0.002)
         // Data only in the north half: the picture's top half has answers, its bottom half none.
-        val top = (0 until p.width).count { p.cells[(p.height / 4) * p.width + it] != Viewshed.NONE }
-        val bottom = (0 until p.width).count { p.cells[(p.height * 3 / 4) * p.width + it] != Viewshed.NONE }
+        val top = (0 until p.width).count { picture.cells[(p.height / 4) * p.width + it] != Viewshed.NONE }
+        val bottom = (0 until p.width).count { picture.cells[(p.height * 3 / 4) * p.width + it] != Viewshed.NONE }
         assertTrue(top > 0)
         assertEquals(0, bottom)
     }

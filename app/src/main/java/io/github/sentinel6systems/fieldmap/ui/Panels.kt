@@ -95,8 +95,8 @@ enum class Screen(val title: String, val parent: Screen?, val section: Section) 
     PEER("Shared Location", null, Section.TASK),
     SERVER("Server", MENU, Section.MENU),
     SETTINGS("Settings", MENU, Section.MENU),
-    // On the map, as a marker's panel: the observer is tapped there. Back leads to the Menu.
-    VIEWSHED("Viewshed", MENU, Section.TASK),
+    // On the map, as a marker's panel: the point is tapped there. Back leads to the Menu.
+    TERRAIN("Terrain", MENU, Section.TASK),
     RANGE_CARD("Range Card", null, Section.RANGE_CARD),
     RC_TARGET("Target", RANGE_CARD, Section.RANGE_CARD),
     // Ballistics: the calculator (BAL_SHOOT); from it, Drop Table and Rifle and Load (BALLISTICS).
@@ -257,7 +257,7 @@ class Panels(private val a: MainActivity) {
         if (next != screen && (next.parent != null || next.section == Section.TASK)) a.panelDrag.unfoldFor(next)
         screen = next
         a.rangeCard.screenChanged()
-        a.viewshed.screenChanged()
+        a.terrain.screenChanged()
         val open = next != Screen.NONE
         if (!open) origin.clear()
         if (next.section == Section.NAVIGATE && next.parent == null) navigatePage = next
@@ -330,7 +330,7 @@ class Panels(private val a: MainActivity) {
             Screen.MARKERS -> markersSheet.markers()
             Screen.RANGE_CARD -> a.rangeCard.card(::add)
             Screen.RC_TARGET -> a.rangeCard.target(::add)
-            Screen.VIEWSHED -> a.viewshed.panel(::add)
+            Screen.TERRAIN -> a.terrain.panel(::add)
             Screen.MARKER -> marker()
             Screen.SHAPE -> shape()
             Screen.ROUTE -> route()
@@ -365,7 +365,7 @@ class Panels(private val a: MainActivity) {
         add(a.row("Server", a.prefs.server?.let { ServerAddress.short(it) + " · " + boxState() } ?: "Not Configured") { show(Screen.SERVER) }.apply { layoutParams = lp(top = a.dp(6)) })
         add(a.row("Settings", "Coordinate format: ${a.prefs.coordFormat.title}") { show(Screen.SETTINGS) })
         add(a.label("Tools"))
-        add(a.row("Viewshed", "What can be seen from a point, colored on the map") { show(Screen.VIEWSHED) })
+        add(a.row("Terrain", "Viewshed and radio coverage from a point, colored on the map") { show(Screen.TERRAIN) })
         add(a.body("The bar is now by job. Navigate holds Markers and Map (Map Style, Offline Areas, Layers); Comms holds " +
             "Messages, Team (location sharing) and Mesh Radio; Ballistics is always there.", muted = true, top = 12))
         // The one way to end a shared position for good, besides swiping the app away.

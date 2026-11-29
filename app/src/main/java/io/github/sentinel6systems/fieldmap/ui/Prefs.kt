@@ -177,6 +177,11 @@ class Prefs(context: Context) {
         get() = p.getBoolean("map.grid", false)
         set(v) = p.edit { putBoolean("map.grid", v) }
 
+    /** The settings of Menu › Terrain, as JSON. */
+    var terrain: String
+        get() = p.getString("terrain", "").orEmpty()
+        set(v) = p.edit { putString("terrain", v) }
+
     /** The panel's height in each part of the app, as it was left ("NAVIGATE=LOW,RANGE_CARD=BAR"). */
     var panelSizes: String
         get() = p.getString("panel.sizes", "").orEmpty()

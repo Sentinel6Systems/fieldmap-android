@@ -149,32 +149,46 @@ object Viewshed {
         return out
     }
 
-    /** The answers as a picture for the map: Web Mercator pixels, row 0 at the north, with the box it covers. */
-    class Picture(val width: Int, val height: Int, val cells: ByteArray, val west: Double, val south: Double, val east: Double, val north: Double)
+    /** Where a picture lies on the map: Web Mercator pixels, row 0 at the north, and the box they cover. */
+    class Frame(val width: Int, val height: Int, val west: Double, val south: Double, val east: Double, val north: Double)
+
+    /** The answers as a picture for the map. */
+    class Picture(val frame: Frame, val cells: ByteArray)
 
     private fun mercY(lat: Double) = (1 - asinh(tan(lat * D2R)) / PI) / 2
     private fun mercLat(y: Double) = atan(sinh(PI * (1 - 2 * y))) / D2R
 
-    /** The grid's answers on the map's own pixels, at the zoom whose pixels are about one cell. */
-    fun picture(g: Grid, cells: ByteArray): Picture {
+    /**
+     * The map's own pixels over a grid, at the zoom whose pixels are about one cell: `put` is told each
+     * pixel's place in the picture and where its middle is on the grid (metres east and north of the centre).
+     */
+    fun raster(g: Grid, put: (pixel: Int, x: Double, y: Double) -> Unit): Frame {
         val z = max(0, (ln(2 * PI * A * cos(g.lat0 * D2R) / (Terrain.TILE * g.res)) / ln(2.0)).roundToInt())
         val world = Terrain.TILE * 2.0.pow(z)
         val (w0, s0, e0, n0) = g.bounds
         val x0 = floor((w0 + 180) / 360 * world).toInt(); val x1 = ceil((e0 + 180) / 360 * world).toInt()
         val y0 = floor(mercY(n0) * world).toInt(); val y1 = ceil(mercY(s0) * world).toInt()
         val width = x1 - x0; val height = y1 - y0
-        val data = ByteArray(width * height)
         for (py in 0 until height) {
             val lat = mercLat((y0 + py + 0.5) / world)
-            val j = g.c - (g.y(lat) / g.res).roundToInt()
-            if (j < 0 || j >= g.n) continue
-            for (px in 0 until width) {
-                val lon = (x0 + px + 0.5) / world * 360 - 180
-                val i = (g.x(lon, lat) / g.res).roundToInt() + g.c
-                if (i in 0 until g.n) data[py * width + px] = cells[j * g.n + i]
-            }
+            val y = g.y(lat)
+            for (px in 0 until width) put(py * width + px, g.x((x0 + px + 0.5) / world * 360 - 180, lat), y)
         }
-        return Picture(width, height, data, x0 / world * 360 - 180, mercLat(y1 / world), x1 / world * 360 - 180, mercLat(y0 / world))
+        return Frame(width, height, x0 / world * 360 - 180, mercLat(y1 / world), x1 / world * 360 - 180, mercLat(y0 / world))
+    }
+
+    /** How many pixels the picture of a grid has: for the arrays `raster` fills. */
+    fun rasterSize(g: Grid): Int = raster(g) { _, _, _ -> }.let { it.width * it.height }
+
+    /** The grid's answers on the map's own pixels. */
+    fun picture(g: Grid, cells: ByteArray): Picture {
+        val data = ByteArray(rasterSize(g))
+        val frame = raster(g) { pixel, x, y ->
+            val i = (x / g.res).roundToInt() + g.c
+            val j = g.c - (y / g.res).roundToInt()
+            if (i in 0 until g.n && j in 0 until g.n) data[pixel] = cells[j * g.n + i]
+        }
+        return Picture(frame, data)
     }
 
     /** How much of the circle is seen: the cells with data, and of them those whose ground, or only a target, is seen. */

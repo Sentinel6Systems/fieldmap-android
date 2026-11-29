@@ -100,14 +100,21 @@ class Elevation(private val context: Context) {
      * worth of heights, as the viewshed needs. `progress` is told how far the fetching is, 0 to 1.
      */
     suspend fun samplerOver(base: String, s: Source, z: Int, bounds: DoubleArray, progress: (Float) -> Unit = {}): Terrain.Sampler {
-        val n = 1 shl z
-        fun tx(lon: Double, add: Int) = Math.floorDiv(floor(Terrain.fx(lon, z)).toInt() + add, Terrain.TILE).coerceIn(0, n - 1)
-        fun ty(lat: Double, add: Int) = Math.floorDiv(floor(Terrain.fy(lat, z)).toInt() + add, Terrain.TILE).coerceIn(0, n - 1)
-        val tiles = (ty(bounds[3], 0)..ty(bounds[1], 1)).flatMap { y -> (tx(bounds[0], 0)..tx(bounds[2], 1)).map { x -> x to y } }
+        val tiles = tilesOver(z, bounds)
         val got = HashMap<Pair<Int, Int>, FloatArray?>()
         for ((i, t) in tiles.withIndex()) { got[t] = tile(base, s, z, t.first, t.second); progress((i + 1f) / tiles.size) }
         return Terrain.Sampler(z) { x, y -> got[x to y] }
     }
+
+    /** The tiles (x, y) at zoom z that heights over a box (west, south, east, north) need. */
+    private fun tilesOver(z: Int, bounds: DoubleArray): List<Pair<Int, Int>> {
+        val n = 1 shl z
+        fun tx(lon: Double, add: Int) = Math.floorDiv(floor(Terrain.fx(lon, z)).toInt() + add, Terrain.TILE).coerceIn(0, n - 1)
+        fun ty(lat: Double, add: Int) = Math.floorDiv(floor(Terrain.fy(lat, z)).toInt() + add, Terrain.TILE).coerceIn(0, n - 1)
+        return (ty(bounds[3], 0)..ty(bounds[1], 1)).flatMap { y -> (tx(bounds[0], 0)..tx(bounds[2], 1)).map { x -> x to y } }
+    }
+
+    fun tileCount(z: Int, bounds: DoubleArray) = tilesOver(z, bounds).size
 
     /* ---------- with Offline Areas ---------- */
 

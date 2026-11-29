@@ -23,8 +23,8 @@ gloves. It shows where you are; it does not give turn-by-turn directions.
 - **Range Card**: your targets, saved and numbered on the map; each shows its range and the scope correction from
   where you are, with the direction, the shot angle from the elevation data, and whether the line of sight is clear.
   The map turns to your sector with range rings and limits, as on a paper card; several cards, as PDF or file.
-- **Viewshed**: what can be seen from a point, colored on the map, worked out on the device from the server's
-  elevation data.
+- **Terrain**: viewshed (what can be seen from a point) and radio coverage (where a VHF or UHF radio can probably
+  reach), colored on the map, worked out on the device from the server's elevation data.
 - **Ballistics**: the scope correction for a rifle shot in MOA, MIL and clicks; a drop table on screen and as PDF;
   your scope's reticle with the hold marked, and reticle packs you load.
 

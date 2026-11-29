@@ -22,7 +22,7 @@ the fieldmap-server machine, and the **local network** is the Wi-Fi or home netw
 14. [NetBird VPN](#netbird-vpn)
 15. [Range card](#range-card)
 16. [Ballistics](#ballistics)
-17. [Viewshed](#viewshed)
+17. [Terrain: viewshed and radio coverage](#terrain-viewshed-and-radio-coverage)
 18. [Permissions and privacy](#permissions-and-privacy)
 19. [Troubleshooting](#troubleshooting)
 
@@ -111,7 +111,7 @@ title has **Taller** and **Shorter** actions.
 | **Comms** | Three pages: **Messages**, **Team** (sharing your location, and the other devices) and **Mesh Radio**. It opens on Messages. |
 | **Range Card** | The map with your saved, numbered targets, each with its range and correction (see [Range card](#range-card)). |
 | **Ballistics** | The ballistic calculator (see [Ballistics](#ballistics)). |
-| **Menu** | **Server**, **Settings**, **Viewshed** (under **Tools**) and **Exit**. |
+| **Menu** | **Server**, **Settings**, **Terrain** (under **Tools**: viewshed and radio coverage) and **Exit**. |
 
 **Comms** and **Ballistics** need no map and open over the whole screen, under the top strip; drag the heading
 down if you want the map beside them.
@@ -623,29 +623,43 @@ hold changes with it.
   [Ballistics](ballistics.md#reticle-pack-format-version-1)). Entries that cannot be used are listed with the
   reason. A reticle whose units are unknown is drawn without a hold point.
 
-## Viewshed
+## Terrain: viewshed and radio coverage
 
-A viewshed colors the ground that can be seen from one point: where to watch from, and what a position can and
-can't see. It is the **Terrain** › **Viewshed** tool of the server's map, worked out on the phone from the same
-elevation data.
+**Menu** › **Terrain** has the terrain tools of the server's map (its **Terrain** tab), worked out on the phone from
+the same elevation data, with the same settings and colors:
 
-1. Press **Menu** › **Viewshed**.
-2. Tap the map where the observer is. **My Location** uses your GPS position; **Observation Position** uses the
-   range card's.
-3. Choose the **Observer Height** (the eye above the ground: 1 ft lying, 3 ft kneeling, 6 ft standing), the
-   **Target Height** (**Ground**: can I see the ground there? A height: can I see something that tall standing
-   there?) and the **Radius**.
-4. Press **Show Viewshed**.
+- **Viewshed**: what can be seen from a point. Where to watch from, and what a position can and can't see.
+- **Radio Coverage**: where a VHF or UHF radio can probably reach from a point.
 
-Purple is ground that is seen. Orange is where the ground is hidden but a target of the chosen height shows. No
-color: not seen. A dashed circle marks the radius. Tap the map to move the observer, or change a height or the
-radius, and the viewshed is worked out again. It stays on the map, also in Navigate and the Range Card, until you
-press **Clear**.
+1. Under **Analysis**, choose **Viewshed** or **Radio Coverage**.
+2. Tap the map to place the **Observer** (the **Transmitter**). **My Location** uses your GPS position;
+   **Observation Position** uses the range card's. Tap again to move it.
+3. Set the heights and the range. Each height has presets and **Other** for any value.
+   - Viewshed: **Observer Height (AGL)** (**Prone**, **Kneeling**, **Standing**) and **Target Height (AGL)**
+     (**Ground** means "can I see the ground there"; **Person** or **Building**: something that tall standing there).
+   - Radio Coverage: the **Frequency** (presets for MURS, 2 m and 70 cm amateur, GMRS/FRS and 915 MHz LoRa, or
+     **Custom**), the **Transmitter Antenna Height** and the **Receiver Antenna Height** (**Handheld**, **Vehicle
+     Roof**, **Mast**).
+   - **Radius**: 1 to 25 km.
 
-The elevation data comes from the server; away from it, the viewshed works where an offline area was downloaded.
-The sight line allows for the earth's curve. The default data is a 30 m surface model that includes treetops and
-roofs: the result shows what the ground allows, not what vegetation hides, and near the observer it can be too
-pessimistic in woods. The grid is as fine as the data, and coarser for a large radius.
+The result is worked out as soon as a point is placed, and again after every change.
+
+- **Viewshed**: purple is ground that is seen; orange is where the ground is hidden but the target shows; no
+  color is not seen.
+- **Radio Coverage**: green is clear (line of sight, 60 % of the Fresnel zone clear); yellow is marginal (line of
+  sight, the zone partly blocked); orange is behind one ridge (up to 20 dB extra loss); no color is blocked.
+- **Link Budget** (Radio Coverage): enter the transmit power, the antenna gains, the cable loss and the receiver
+  sensitivity, and tick **Color by Link Margin**. The map is then colored by how much signal is to spare: 20 dB or
+  more, 10 to 20 dB, 0 to 10 dB, none. The defaults are a 5 W handheld with its stock antenna.
+- **Advanced**: the earth radius factor k for refraction (7/6 for sight, 4/3 for radio).
+
+A dashed circle marks the radius. The result stays on the map, also in Navigate and the Range Card, until you
+press **Clear**. The app does not have the server's point-to-point profile.
+
+The elevation data comes from the server; away from it, the tools work where an offline area was downloaded.
+Both are planning estimates from terrain alone: no trees, buildings or clutter loss, and for radio no reflection
+or ducting and one ridge at most. Real coverage is usually worse in forest and towns. The radio model is for VHF
+and UHF line of sight, not CB or HF. The grid is as fine as the data, and coarser for a large radius.
 
 ## Permissions and privacy
 
