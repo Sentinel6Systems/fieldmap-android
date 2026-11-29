@@ -1022,7 +1022,7 @@ class MainActivity : AppCompatActivity() {
 
     /** Puts the strip, the bar, the buttons and the panel inside the screen's edges and cut-outs. */
     internal fun place() {
-        val m = dp(12)
+        val m = dp(3)                             // the scale and the credits sit right in the corner
         val size = resources.getDimensionPixelSize(R.dimen.map_button)
         b.top.setPadding(insets.left + dp(12), insets.top + dp(1), insets.right + dp(10), dp(3))
         // The bar steps aside for a panel opened from the map, and under the keyboard.
@@ -1559,11 +1559,11 @@ class MainActivity : AppCompatActivity() {
     /**
      * The Add menu: the pressed spot's position and how far it is from you, then what to make
      * there, in large buttons two by two, and Copy Location. On the map as it is, the things you
-     * navigate by; in range card mode, a target or the firing position.
+     * navigate by; in range card mode, a target or the observation position.
      */
     private fun chooseKind(spot: LatLng) {
         val first = spot.latitude to spot.longitude
-        val kinds = if (rangeCard.active) listOf("Target", "Firing Position") else listOf("Marker", "Arrow", "Circle", "Rectangle", "Polygon", "Route")
+        val kinds = if (rangeCard.active) listOf("Target", "Observation Position") else listOf("Marker", "Arrow", "Circle", "Rectangle", "Polygon", "Route")
         val where = coords(spot.latitude, spot.longitude)
         lateinit var dialog: androidx.appcompat.app.AlertDialog
         fun make(kind: String) {
@@ -1576,7 +1576,7 @@ class MainActivity : AppCompatActivity() {
                 "Polygon" -> drawer.start(Drawer.Kind.POLYGON, first)
                 "Route" -> routes.start(null, first)
                 "Target" -> rangeCard.addAt(first)
-                "Firing Position" -> rangeCard.lockAt(first)
+                "Observation Position" -> rangeCard.lockAt(first)
             }
         }
         val content = android.widget.LinearLayout(this).apply {

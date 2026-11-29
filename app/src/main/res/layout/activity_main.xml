@@ -175,25 +175,19 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|start"
-        android:background="#b3ffffff"
-        android:orientation="vertical"
-        android:paddingHorizontal="6dp"
-        android:paddingTop="2dp"
-        android:paddingBottom="3dp">
+        android:orientation="vertical">
 
+        <!-- The scale and the map's credits: small, outlined lettering in the corner, straight on the map. -->
         <io.github.sentinel6systems.fieldmap.ui.ScaleBarView
             android:id="@+id/scale"
-            android:layout_width="130dp"
-            android:layout_height="26dp" />
+            android:layout_width="96dp"
+            android:layout_height="18dp" />
 
-        <TextView
+        <io.github.sentinel6systems.fieldmap.ui.OutlinedText
             android:id="@+id/attribution"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:text="@string/attribution"
-            android:textColor="#111111"
-            android:textSize="11sp" />
+            android:text="@string/attribution" />
     </LinearLayout>
 
     <LinearLayout

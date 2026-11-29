@@ -84,8 +84,8 @@ With no connection, the top of the screen shows **Offline** and the map shows yo
 always shows your GPS position and accuracy (for example **GPS ±5 m**), or **Acquiring GPS…** until the first fix.
 
 The app uses the whole screen: Android's status bar and navigation buttons are hidden. Swipe in from the top or
-bottom edge to show them for a moment. The top strip and the map's buttons are small and see-through, so that
-they hide little of the map.
+bottom edge to show them for a moment. The top strip and the map's buttons are small and see-through, and the
+scale and the map's credits are small outlined lettering in the corner, so that they hide little of the map.
 
 | Button | What it does |
 |---|---|
@@ -479,7 +479,7 @@ puts the map in range card mode until you press another bar item:
   clicks), then the range, the magnetic direction, the shot angle and whether the line of sight is clear.
   **Previous** and **Next** step through the targets. **Details** has the rest. Type a **Name** if you want one;
   **Delete Target** removes it (its number is not used again).
-- **Touch and hold** the map for **Target** (kept at once) or **Firing Position**.
+- **Touch and hold** the map for **Target** (kept at once) or **Observation Position**.
 
 The card's panel holds what all targets share:
 
@@ -488,7 +488,7 @@ The card's panel holds what all targets share:
   crosswind from it, so one change corrects them all.
 - **Weather**: tap to update the temperature; the pressure is read from the phone's barometer.
 - **Lock Position**: by default the numbers follow your GPS position. Lock it once you are in place, so that the
-  numbers stay put while the GPS position wanders. **Firing Position** in the Add menu locks the card to a spot on
+  numbers stay put while the GPS position wanders. **Observation Position** in the Add menu locks the card to a spot on
   the map, to prepare a card before you are there. **Use GPS Position** goes back.
 
 Without a rifle and load the card shows ranges and directions only. Without terrain heights for the area (an

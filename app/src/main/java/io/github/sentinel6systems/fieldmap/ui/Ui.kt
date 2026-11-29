@@ -22,6 +22,7 @@ import io.github.sentinel6systems.fieldmap.R
 // labels. Everything you press is at least 56 dp high.
 
 fun Context.dp(v: Int): Int = (v * resources.displayMetrics.density + 0.5f).toInt()
+fun Context.dp(v: Float): Float = v * resources.displayMetrics.density
 fun Context.color(id: Int): Int = ContextCompat.getColor(this, id)
 
 private val MATCH = ViewGroup.LayoutParams.MATCH_PARENT

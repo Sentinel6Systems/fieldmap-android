@@ -59,7 +59,7 @@ import kotlin.math.abs
  * The bar's Range Card: a map of the sector with saved, numbered targets. While it is open the map
  * is in range card mode: each target shows its range and elevation correction beside it, a tap on
  * one opens its panel, and a tap anywhere else measures that spot (Keep as Target saves it). The
- * numbers are from the firing position (the phone's GPS position, or a locked one) with the
+ * numbers are from the observation position (the phone's GPS position, or a locked one) with the
  * calculator's rifle, load and weather, and the card's own wind for every target.
  */
 class RangeCardUi(private val a: MainActivity) {
@@ -84,7 +84,7 @@ class RangeCardUi(private val a: MainActivity) {
     /** Range card mode: the card or one of its targets is open. */
     val active get() = a.panels.screen.section == Section.RANGE_CARD
 
-    /** The firing position: the locked one, else where the phone is. */
+    /** The observation position: the locked one, else where the phone is. */
     private fun position(): Pair<Double, Double>? = store.card.let { c -> if (c.locked) c.lockLat!! to c.lockLon!! else a.fix()?.let { it.lat to it.lon } }
 
     /* ---------- what happens ---------- */
@@ -127,7 +127,7 @@ class RangeCardUi(private val a: MainActivity) {
         if (was) measure(t.id)
     }
 
-    /** Add menu > Firing Position: the card is measured from there, not from the GPS position, until Use GPS. */
+    /** Add menu > Observation Position: the card is measured from there, not from the GPS position, until Use GPS. */
     fun lockAt(p: Pair<Double, Double>) {
         store.put(store.card.copy(lockLat = p.first, lockLon = p.second))
         if (active) { measure(); fill() } else a.panels.show(Screen.RANGE_CARD)
@@ -306,7 +306,7 @@ class RangeCardUi(private val a: MainActivity) {
 
     /* ---------- the card ---------- */
 
-    /** The card's panel: the rifle and load with the firing position, the wind, the weather, and the targets in number order. */
+    /** The card's panel: the rifle and load with the observation position, the wind, the weather, and the targets in number order. */
     fun card(add: (View) -> Unit) {
         val card = store.card
         val rifle = bal.store.rifle
@@ -342,7 +342,7 @@ class RangeCardUi(private val a: MainActivity) {
             if (card.weatherAt == 0L) "not updated for this card" else "updated " + DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(card.weatherAt))) { weatherDialog() })
 
         add(a.label("Targets"))
-        if (from == null) add(a.body("No GPS fix yet. Press Follow on the map, or touch and hold the map where you are and choose Firing Position.", top = 4))
+        if (from == null) add(a.body("No GPS fix yet. Press Follow on the map, or touch and hold the map where you are and choose Observation Position.", top = 4))
         if (card.targets.isEmpty()) add(a.body("None yet. Tap the map: the spot's range and correction show at once, and Keep as Target saves it with the next number.", muted = true, top = 4))
         for (t in card.targets.sortedBy { it.number }) add(a.row(t.title, line(t)) { open(t.id) })
         if (card.targets.isNotEmpty()) add(a.body("Tap the map for any other spot's range and correction.", muted = true, top = 10))
@@ -394,7 +394,7 @@ class RangeCardUi(private val a: MainActivity) {
 
     /* ---------- a target ---------- */
 
-    /** A target's panel (or the tapped spot's): the correction in the largest type, then where it is from the firing position. */
+    /** A target's panel (or the tapped spot's): the correction in the largest type, then where it is from the observation position. */
     fun target(add: (View) -> Unit) {
         val card = store.card
         val id = selected ?: return
@@ -407,7 +407,7 @@ class RangeCardUi(private val a: MainActivity) {
         if (t == null) add(a.buttons(a.button("Keep as Target", Kind.PRIMARY) { keep() }, a.button("Clear") { a.panels.show(Screen.RANGE_CARD) }, top = 8))
         val r = results[id]
         when {
-            position() == null -> add(a.body("No GPS fix yet. Press Follow on the map, or touch and hold the map where you are and choose Firing Position.", top = 8))
+            position() == null -> add(a.body("No GPS fix yet. Press Follow on the map, or touch and hold the map where you are and choose Observation Position.", top = 8))
             r == null -> add(a.body("Measuring…", muted = true, top = 8))
             else -> {
                 val g = r.geometry

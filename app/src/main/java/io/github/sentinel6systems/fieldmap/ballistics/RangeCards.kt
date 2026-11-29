@@ -20,9 +20,9 @@ data class CardTarget(
 }
 
 /**
- * A range card: the targets of one firing position, and the wind for all of them.
+ * A range card: the targets of one observation position, and the wind for all of them.
  *
- * @property lockLat the firing position, when it is locked; null: where the phone is (GPS).
+ * @property lockLat the observation position, when it is locked; null: where the phone is (GPS).
  * @property windSpeed m/s.
  * @property windFrom where the wind comes from, degrees clockwise from north.
  * @property weatherAt when the weather was last updated for this card (ms since 1970); 0: never.

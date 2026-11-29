@@ -118,14 +118,40 @@ class AreaFrameView @JvmOverloads constructor(context: Context, attrs: Attribute
 }
 
 /** A scale bar: a round distance and the line that long on the map. Miles and feet where they are used. */
+/** Very small lettering straight on the map (the map's credits): dark with a light outline, no plate behind it. */
+class OutlinedText @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
+    private val text: String
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 8f, context.resources.displayMetrics)
+        color = 0xFF111111.toInt()
+    }
+    private val edge = Paint(fill).apply { style = Paint.Style.STROKE; strokeWidth = context.dp(2f); strokeJoin = Paint.Join.ROUND; color = 0xD9FFFFFF.toInt() }
+
+    init {
+        val a = context.obtainStyledAttributes(attrs, intArrayOf(android.R.attr.text))
+        text = a.getString(0).orEmpty()
+        a.recycle()
+        contentDescription = text
+    }
+
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) =
+        setMeasuredDimension((fill.measureText(text) + context.dp(4)).toInt(), (fill.descent() - fill.ascent() + context.dp(2)).toInt())
+
+    override fun onDraw(canvas: Canvas) {
+        val y = context.dp(1) - fill.ascent()
+        canvas.drawText(text, context.dp(2).toFloat(), y, edge)
+        canvas.drawText(text, context.dp(2).toFloat(), y, fill)
+    }
+}
+
 class ScaleBarView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
     private val imperial = Locale.getDefault().country in setOf("US", "GB", "LR", "MM")
     private var label = ""
     private var length = 0f
-    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = context.dp(2).toFloat(); color = 0xFF111111.toInt() }
-    private val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = context.dp(5).toFloat(); color = 0xCCFFFFFF.toInt() }
-    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.MONOSPACE; textSize = context.dp(13).toFloat(); color = 0xFF111111.toInt() }
-    private val textHalo = Paint(text).apply { style = Paint.Style.STROKE; strokeWidth = context.dp(3).toFloat(); color = 0xCCFFFFFF.toInt() }
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = context.dp(1.5f); color = 0xFF111111.toInt() }
+    private val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = context.dp(4f); color = 0xD9FFFFFF.toInt() }
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.MONOSPACE; textSize = context.dp(10f); color = 0xFF111111.toInt() }
+    private val textHalo = Paint(text).apply { style = Paint.Style.STROKE; strokeWidth = context.dp(2.5f); strokeJoin = Paint.Join.ROUND; color = 0xD9FFFFFF.toInt() }
 
     fun setMetersPerPixel(mpp: Double) {
         if (mpp <= 0 || width == 0) return
@@ -149,16 +175,16 @@ class ScaleBarView @JvmOverloads constructor(context: Context, attrs: AttributeS
 
     override fun onDraw(canvas: Canvas) {
         if (length <= 0) return
-        val y = height - context.dp(4).toFloat()
+        val y = height - context.dp(3).toFloat()
         val x0 = context.dp(2).toFloat()
-        val tick = context.dp(6).toFloat()
+        val tick = context.dp(4).toFloat()
         for (p in listOf(halo, line)) {
             canvas.drawLine(x0, y, x0 + length, y, p)
             canvas.drawLine(x0, y, x0, y - tick, p)
             canvas.drawLine(x0 + length, y, x0 + length, y - tick, p)
         }
-        canvas.drawText(label, x0 + context.dp(6), y - context.dp(6), textHalo)
-        canvas.drawText(label, x0 + context.dp(6), y - context.dp(6), text)
+        canvas.drawText(label, x0 + context.dp(5), y - context.dp(4), textHalo)
+        canvas.drawText(label, x0 + context.dp(5), y - context.dp(4), text)
     }
 }
 
