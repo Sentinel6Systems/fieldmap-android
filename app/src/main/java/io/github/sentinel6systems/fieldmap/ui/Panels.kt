@@ -179,6 +179,16 @@ class Panels(private val a: MainActivity) {
 
     fun showPeer(fromList: Boolean) = open(Screen.PEER, Screen.SHARING.takeIf { fromList })
 
+    /**
+     * The bar item that is open: Terrain is the Menu's; a page opened from another part's page (the Server from
+     * Navigate's Map) is that part's, as its Back leads there.
+     */
+    val barSection: Section get() = when (screen.section) {
+        Section.TERRAIN -> Section.MENU
+        Section.TASK -> Section.TASK
+        else -> origin[screen]?.section?.takeIf { it != Section.TASK } ?: screen.section
+    }
+
     /** The Navigate page last shown: the bar's Navigate opens it again. */
     private var navigatePage = Screen.MARKERS
 
@@ -187,7 +197,7 @@ class Panels(private val a: MainActivity) {
      * opens on the page it showed last, Comms on Messages, Ballistics on the calculator.
      */
     fun openSection(section: Section) {
-        if (screen.section == section) return show(Screen.NONE)
+        if (barSection == section) return show(Screen.NONE)
         // Navigate from the bar starts with the whole list; Back from an item keeps what Filter found.
         if (section == Section.NAVIGATE) markersSheet.clearFilter()
         show(when (section) {
@@ -355,14 +365,12 @@ class Panels(private val a: MainActivity) {
 
     /* ---------- menu ---------- */
 
-    /** Menu: the server and the settings, Exit; and, for a while, where the old Menu's rows went. */
+    /** Menu: the server, the settings, the tools, and Exit. */
     private fun menu() {
-        add(a.row("Server", a.prefs.server?.let { ServerAddress.short(it) + " · " + boxState() } ?: "Not Configured") { show(Screen.SERVER) }.apply { layoutParams = lp(top = a.dp(6)) })
+        add(a.row("Server", a.prefs.server?.let { ServerAddress.short(it) + " · " + boxState() } ?: "Not Configured") { open(Screen.SERVER, null) }.apply { layoutParams = lp(top = a.dp(6)) })
         add(a.row("Settings", "Coordinate format: ${a.prefs.coordFormat.title}") { show(Screen.SETTINGS) })
         add(a.label("Tools"))
         add(a.row("Terrain", "Viewshed and radio coverage from a point, colored on the map") { show(Screen.TERRAIN) })
-        add(a.body("The bar is now by job. Navigate holds Markers and Map (Map Style, Offline Areas, Layers); Comms holds " +
-            "Messages, Team (location sharing) and Mesh Radio; Ballistics is always there.", muted = true, top = 12))
         // The one way to end a shared position for good, besides swiping the app away.
         add(a.button("Exit") { a.quit() }.apply { layoutParams = lp(top = a.dp(16)) })
         add(a.body("When you leave Fieldmap or swipe it away, it keeps sharing your location (while on) and takes in new messages with a notification. Exit stops it.", muted = true, top = 8))

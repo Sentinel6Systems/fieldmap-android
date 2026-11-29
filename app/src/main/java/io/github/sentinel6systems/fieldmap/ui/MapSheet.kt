@@ -76,7 +76,7 @@ class MapSheet(private val a: MainActivity, private val p: Panels) {
         val all = a.prefs.styles
         if (all.isEmpty()) {
             add(a.body("Connect to a server first. The map styles come from the server.", muted = true, top = 4))
-            add(a.button("Server") { show(Screen.SERVER) }.apply { layoutParams = lp(top = a.dp(12)) })
+            add(a.button("Server") { p.open(Screen.SERVER, Screen.MAP) }.apply { layoutParams = lp(top = a.dp(12)) })
             return
         }
         val current = a.currentStyle()

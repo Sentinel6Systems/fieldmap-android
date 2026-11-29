@@ -111,7 +111,7 @@ title has **Taller** and **Shorter** actions.
 | **Comms** | Three pages: **Messages**, **Team** (sharing your location, and the other devices) and **Mesh Radio**. It opens on Messages. |
 | **Range Card** | The map with your saved, numbered targets, each with its range and correction (see [Range card](#range-card)). |
 | **Ballistics** | The ballistic calculator (see [Ballistics](#ballistics)). |
-| **Menu** | **Server**, **Settings**, **Terrain** (under **Tools**: viewshed and radio coverage) and **Exit**. |
+| **Menu** | **Server**, **Settings**, **Terrain** (under **Tools**: viewshed and radio coverage) and **Exit**. **Menu** stays green while Terrain is open. |
 
 **Comms** and **Ballistics** need no map and open over the whole screen, under the top strip; drag the heading
 down if you want the map beside them.

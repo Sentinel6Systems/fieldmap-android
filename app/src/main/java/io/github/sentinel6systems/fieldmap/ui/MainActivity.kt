@@ -304,7 +304,7 @@ class MainActivity : AppCompatActivity() {
         b.position.setOnClickListener { positionPressed() }
         // The strip: each part opens the panel that explains or changes it.
         b.readout.setOnClickListener { panels.show(Screen.POSITION) }
-        b.statusBox.setOnClickListener { panels.show(if (areas.downloading != null) Screen.AREAS else Screen.SERVER) }
+        b.statusBox.setOnClickListener { panels.open(if (areas.downloading != null) Screen.AREAS else Screen.SERVER, null) }
         b.sharing.setOnClickListener { panels.show(Screen.SHARING) }
         b.recording.setOnClickListener { panels.show(Screen.RECORD) }
         b.unread.setOnClickListener { openUnread() }
@@ -1090,7 +1090,7 @@ class MainActivity : AppCompatActivity() {
         val barShown = panels.screen.section != Section.TASK && keyboard == 0
         b.bar.visibility = if (barShown) View.VISIBLE else View.GONE
         bar.orient(sideways)
-        bar.update(panels.screen.section)
+        bar.update(panels.barSection)
         barBottom = if (barShown && !sideways) size + insets.bottom else 0
         barLeft = if (barShown && sideways) size + insets.left else 0
         b.bar.updateLayoutParams<FrameLayout.LayoutParams> {
