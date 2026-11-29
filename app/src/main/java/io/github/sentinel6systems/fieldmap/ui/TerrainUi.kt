@@ -273,6 +273,8 @@ class TerrainUi(private val a: MainActivity) {
     /* ---------- on the map ---------- */
 
     private var style: Style? = null
+    /** The style, unless a newer one is loading (a new server, another map style): that one gets the layers when it is in. */
+    private val live get() = style?.takeIf { it.isFullyLoaded }
 
     /**
      * The colours lie on the ground of the map and under what is drawn on it: on its woods, land use and
@@ -330,7 +332,7 @@ class TerrainUi(private val a: MainActivity) {
     }
 
     private fun draw() {
-        val st = style ?: return
+        val st = live ?: return
         st.getSourceAs<ImageSource>(IMAGE)?.apply { setImage(bitmap()); setCoordinates(quad()) }
         st.getSourceAs<GeoJsonSource>(SOURCE)?.setGeoJson(features())
     }
@@ -449,7 +451,7 @@ class TerrainUi(private val a: MainActivity) {
                 override fun onProgressChanged(bar: SeekBar, value: Int, byHand: Boolean) {
                     opacity = value * 5 / 100.0
                     opacityText.text = "${value * 5} %"
-                    style?.getLayer("fm-terrain")?.setProperties(rasterOpacity(opacity.toFloat()))
+                    live?.getLayer("fm-terrain")?.setProperties(rasterOpacity(opacity.toFloat()))
                 }
                 override fun onStartTrackingTouch(bar: SeekBar) {}
                 override fun onStopTrackingTouch(bar: SeekBar) { save() }
