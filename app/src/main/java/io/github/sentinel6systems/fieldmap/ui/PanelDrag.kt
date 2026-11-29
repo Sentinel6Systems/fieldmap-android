@@ -10,10 +10,9 @@ import kotlin.math.abs
 /**
  * The panel's height, upright: its heading dragged up makes it taller (up to the strip), dragged
  * down shorter (more map in view, for picking a target). On release it settles at the nearest of
- * Low, Normal and Full; each part keeps its own while the app runs. Navigate and the Range Card
- * work on the map: dragged far down they fold to their heading alone (the title and Close), and
- * stay open; a tap on the heading, or opening something in them, unfolds them. The other parts
- * close when dragged far down. A panel with less to show than that is as tall as what it shows. Comms and
+ * Low, Normal and Full; each part keeps its own while the app runs. Dragged far down a panel
+ * folds to its heading alone (the title and Close) and stays open, with the map in view; a tap on
+ * the heading, or opening something in it, unfolds it. Close, or another bar item, closes it. A panel with less to show than that is as tall as what it shows. Comms and
  * Ballistics need no map: they start Full and fill the screen whatever they show. The Range
  * Card is on the map: it starts Low, which for it is just a target's name and corrections.
  */
@@ -27,9 +26,6 @@ class PanelDrag(private val a: MainActivity) {
     // The range card is on the map: its panel starts Low.
     private fun size() = sizes[part()] ?: if (mapless()) Size.FULL else if (part() == Section.RANGE_CARD) Size.LOW else Size.NORMAL
 
-    /** Navigate and the Range Card fold to their heading; they are closed with Close, or by another bar item. */
-    private fun folds() = part() == Section.NAVIGATE || part() == Section.RANGE_CARD
-
     /** The heading alone: the title and Close. */
     private fun bar() = a.b.panelHead.height.takeIf { it > 0 } ?: a.dp(56)
 
@@ -38,13 +34,16 @@ class PanelDrag(private val a: MainActivity) {
 
     /** Something opened in the panel, or it has something to ask: a folded panel shows it. */
     fun unfold() {
-        if (sizes[part()] == Size.BAR) { sizes[part()] = Size.LOW; a.place() }
+        if (sizes[part()] == Size.BAR) { sizes[part()] = unfolded(part()); a.place() }
     }
+
+    /** What a folded part unfolds to: Comms and Ballistics fill the screen again, the others are Low. */
+    private fun unfolded(part: Section) = if (part == Section.COMMS || part == Section.BALLISTICS) Size.FULL else Size.LOW
 
     /** The part of a screen about to open is unfolded: its panel is placed after this. */
     fun unfoldFor(next: Screen) {
         val part = if (next == Screen.CHAT) Section.COMMS else next.section
-        if (sizes[part] == Size.BAR) sizes[part] = Size.LOW
+        if (sizes[part] == Size.BAR) sizes[part] = unfolded(part)
     }
 
     /** Comms or Ballistics at Full: the panel covers the map, also where it has little to show. */
@@ -90,7 +89,7 @@ class PanelDrag(private val a: MainActivity) {
                     val dy = e.rawY - startY
                     if (!moved && abs(dy) < slop) return@setOnTouchListener true
                     moved = true
-                    hold((startHeight - dy).toInt().coerceIn(if (folds()) bar() else a.dp(96), a.panelRoom()))
+                    hold((startHeight - dy).toInt().coerceIn(bar(), a.panelRoom()))
                 }
                 // A tap on a folded panel's heading unfolds it.
                 MotionEvent.ACTION_UP -> if (moved) settle() else if (folded) unfold()
@@ -109,23 +108,24 @@ class PanelDrag(private val a: MainActivity) {
         a.b.panel.minimumHeight = h
     }
 
-    /** At the nearest height; far below the panel's own or Low: folded to the heading (Navigate, Range Card), or closed. */
+    /** At the nearest height; far below the panel's own or Low: folded to the heading . */
     private fun settle() {
         val h = held ?: return
         held = null
         val room = a.panelRoom()
         val low = low(room)
-        if (h < minOf(startHeight, low) * 0.6f && !(folds() && startHeight <= bar() + a.dp(8))) {
-            if (folds()) { sizes[part()] = Size.BAR; a.place() } else a.panels.show(Screen.NONE)
+        if (h < minOf(startHeight, low) * 0.6f && startHeight > bar() + a.dp(8)) {
+            sizes[part()] = Size.BAR
+            a.place()
             return
         }
         val normal = a.normalPanelHeight().coerceAtMost(room)
-        sizes[part()] = listOfNotNull(if (folds()) Size.BAR to bar() else null, Size.LOW to low, Size.NORMAL to normal, Size.FULL to room).minBy { abs(it.second - h) }.first
+        sizes[part()] = listOf(Size.BAR to bar(), Size.LOW to low, Size.NORMAL to normal, Size.FULL to room).minBy { abs(it.second - h) }.first
         a.place()
     }
 
     private fun step(by: Int): Boolean {
-        val next = Size.entries.getOrNull(size().ordinal + by)?.takeIf { it != Size.BAR || folds() } ?: return false
+        val next = Size.entries.getOrNull(size().ordinal + by)?: return false
         sizes[part()] = next
         a.place()
         return true
