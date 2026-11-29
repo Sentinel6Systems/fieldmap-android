@@ -187,7 +187,7 @@ class MainActivity : AppCompatActivity() {
     internal lateinit var panels: Panels
     internal lateinit var bar: Bar
         private set
-    private val panelDrag = PanelDrag(this)
+    internal val panelDrag = PanelDrag(this)
     /** The bar's Ballistics: the ballistic calculator's panels. */
     internal val ballistics by lazy { BallisticsUi(this) }
     /** The bar's Range Card: the saved targets on the map. */
@@ -1082,7 +1082,7 @@ class MainActivity : AppCompatActivity() {
         }
         b.panel.maxHeight = if (sideways) Int.MAX_VALUE else panelDrag.height() + keyboard
         // A part with pages side by side keeps one height, so that its tabs stay where the finger is; one that fills the screen too.
-        b.panel.minimumHeight = if (!sideways && keyboard == 0 && (b.panelTabs.visibility == View.VISIBLE || panelDrag.fills())) b.panel.maxHeight else 0
+        b.panel.minimumHeight = if (!sideways && keyboard == 0 && (b.panelTabs.visibility == View.VISIBLE || panelDrag.fills() || panelDrag.folded)) b.panel.maxHeight else 0
         b.panelHandle.visibility = if (sideways) View.GONE else View.VISIBLE
         b.panel.setPadding(0, if (sideways && !panelDrag.fills()) insets.top else 0, if (sideways) insets.right else 0, if (barBottom > 0) 0 else maxOf(insets.bottom, keyboard))
         layoutMap()

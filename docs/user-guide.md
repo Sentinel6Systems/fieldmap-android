@@ -98,7 +98,7 @@ drawing, a route, a person) is open.
 
 Drag a panel's heading (the short line at its top) up to make it taller, up to the strip, or down to make it
 shorter so more map shows, for example on the range card. It settles at **Low**, **Normal** or
-**Full**, and each part keeps its height until you exit. Drag it far down to close it. With TalkBack, the panel's
+**Full**, and each part keeps its height until you exit. Drag **Navigate** or the **Range Card** far down and it folds to its title and **Close** alone, with the whole map in view; tap the title to unfold it (opening a marker or a target unfolds it too). The other panels close when dragged far down. With TalkBack, the panel's
 title has **Taller** and **Shorter** actions.
 
 | Bar | What is there |

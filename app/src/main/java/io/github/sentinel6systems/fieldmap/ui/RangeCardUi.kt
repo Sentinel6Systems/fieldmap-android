@@ -215,6 +215,8 @@ class RangeCardUi(private val a: MainActivity) {
         firstLimit = null
         val was = active
         a.panels.show(Screen.RANGE_CARD)
+        // A folded panel shows what it asks.
+        a.panelDrag.unfold()
         if (was) { measure(); a.panels.rebuild(Screen.RANGE_CARD); view() }
     }
 
