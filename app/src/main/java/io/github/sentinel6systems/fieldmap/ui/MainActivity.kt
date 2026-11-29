@@ -120,6 +120,7 @@ import org.maplibre.android.style.layers.FillLayer
 import org.maplibre.android.style.layers.Layer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
+import org.maplibre.android.style.layers.PropertyFactory.visibility
 import org.maplibre.android.style.layers.PropertyFactory.circleColor
 import org.maplibre.android.style.layers.PropertyFactory.circleOpacity
 import org.maplibre.android.style.layers.PropertyFactory.circleRadius
@@ -235,7 +236,7 @@ class MainActivity : AppCompatActivity() {
     private var keyboard = 0
     internal val keyboardUp get() = keyboard > 0
     private var lastAreasDraw = 0L
-    private var mapPadding = DoubleArray(4)         // left, top, right, bottom
+    internal var mapPadding = DoubleArray(4)        // left, top, right, bottom
     private var remoteChecked = 0L
     /** The box's gateway said remote access is switched off (on its pages: Admin, Remote access). */
     internal var remoteSwitchedOff = false
@@ -377,7 +378,7 @@ class MainActivity : AppCompatActivity() {
         m.addOnCameraIdleListener {
             gridChanged()
             // After leaving heading-up by dragging, the map turns back to north.
-            if (follow == Follow.FREE && m.cameraPosition.bearing != 0.0) m.animateCamera(CameraUpdateFactory.bearingTo(0.0), 300)
+            if (follow == Follow.FREE && m.cameraPosition.bearing != 0.0 && !rangeCard.turned) m.animateCamera(CameraUpdateFactory.bearingTo(0.0), 300)
             saveCamera()
             panels.cameraIdle()
         }
@@ -537,12 +538,12 @@ class MainActivity : AppCompatActivity() {
             circleStrokeColor(Expression.get("color")), circleStrokeWidth(2f)).withFilter(part("dot")))
         add(CircleLayer("fm-routes-point", ROUTES).withProperties(circleRadius(11f), circleColor(Color.WHITE),
             circleStrokeColor(Expression.get("color")), circleStrokeWidth(3f)).withFilter(part("point")))
-        // The dots of the print tool: the colour, a white edge; a thin dark line keeps a white
-        // dot visible on a white map.
-        add(CircleLayer("fm-markers-ring", MARKERS).withProperties(circleRadius(12.5f), circleColor("#111111"), circleOpacity(0.55f)))
-        add(CircleLayer(MARKER_DOTS, MARKERS).withProperties(circleRadius(9f), circleColor(Expression.get("color")), circleStrokeColor(Color.WHITE), circleStrokeWidth(2.5f)))
+        // The dots of the print tool at half their size, to cover little of the map: the colour, a
+        // white edge; a thin dark line keeps a white dot visible on a white map.
+        add(CircleLayer("fm-markers-ring", MARKERS).withProperties(circleRadius(6.5f), circleColor("#111111"), circleOpacity(0.55f)))
+        add(CircleLayer(MARKER_DOTS, MARKERS).withProperties(circleRadius(4.5f), circleColor(Expression.get("color")), circleStrokeColor(Color.WHITE), circleStrokeWidth(1.5f)))
         add(
-            CircleLayer(MARKER_SELECTED, MARKERS).withProperties(circleRadius(17f), circleOpacity(0f), circleStrokeColor(color(R.color.sig)), circleStrokeWidth(3f))
+            CircleLayer(MARKER_SELECTED, MARKERS).withProperties(circleRadius(11f), circleOpacity(0f), circleStrokeColor(color(R.color.sig)), circleStrokeWidth(2.5f))
                 .withFilter(selectedFilter()),
         )
         if (font != null) st.addLayerBelow(
@@ -583,7 +584,7 @@ class MainActivity : AppCompatActivity() {
         }
         if (font != null) add(
             SymbolLayer("fm-markers-name", MARKERS).withProperties(
-                textField(Expression.get("label")), textFont(font), textSize(15f), textOffset(arrayOf(1.1f, 0f)),
+                textField(Expression.get("label")), textFont(font), textSize(13f), textOffset(arrayOf(0.8f, 0f)),
                 textAnchor(Property.TEXT_ANCHOR_LEFT), textAllowOverlap(true),
                 textColor("#111111"), textHaloColor(Color.WHITE), textHaloWidth(1.8f),
             ),
@@ -629,7 +630,27 @@ class MainActivity : AppCompatActivity() {
         startLocation(st)
         updateReadout()
         gridChanged()
+        rangeCard.styleReady()
     }
+
+    /**
+     * The things navigated by (markers, arrows, routes, tracks and shapes) on the map or not: the
+     * Range Card can hide them while it is open.
+     */
+    internal fun showNavigation(on: Boolean) {
+        val st = style ?: return
+        val to = if (on) Property.VISIBLE else Property.NONE
+        for (l in st.layers) if (NAVIGATION.any { l.id.startsWith(it) } && l.visibility.value != to) l.setProperties(visibility(to))
+    }
+
+    /** The marker under a tap, for the Range Card: its spot is measured, not one beside it. */
+    internal fun markerAt(around: RectF): Marker? =
+        map?.queryRenderedFeatures(around, MARKER_DOTS)?.firstNotNullOfOrNull { it.getStringProperty("id")?.let(markers::get) }
+
+    /** Where the phone's compass points, degrees from magnetic north; null while the position is off or the compass has no reading. */
+    internal fun compassHeading(): Double? = if (!locationOn) null else runCatching {
+        @Suppress("DEPRECATION") map?.locationComponent?.compassEngine?.lastHeading?.toDouble()
+    }.getOrNull()?.let { ((it % 360) + 360) % 360 }
 
     /** The symbol of another phone: a diamond in the given colour, white-edged like the markers. */
     private fun peerSymbol(fill: Int): Bitmap {
@@ -1707,6 +1728,8 @@ class MainActivity : AppCompatActivity() {
         take(Pick.TRACK, TRACK_LINES)
         take(Pick.SHAPE, SHAPE_LINES, SHAPE_NAMES)
         val items = Pick.unique(hits, ignore = setOf(RECORDING, DRAWN))
+        // A range card target shown on this map: its panel, in the Range Card.
+        if (items.isEmpty() && rangeCard.openAt(around)) return true
         if (items.size == 1) { openItem(items[0].first, items[0].second); return true }
         if (items.size > 1) { chooseItem(items); return true }
         m.queryRenderedFeatures(around, PEER_SYMBOLS).firstOrNull()?.getStringProperty("id")?.let { openPeer(it, fromList = false); return true }
@@ -2011,10 +2034,29 @@ class MainActivity : AppCompatActivity() {
         if (uri == null || write == null) return@registerForActivityResult
         try {
             contentResolver.openOutputStream(uri)?.use(write)
-            toast("Range card saved.")
+            toast("PDF saved.")
         } catch (e: Exception) {
             toast("Couldn't save the file.")
         }
+    }
+
+    /** A range card's file (Range Card › Card › Export File, Import File). */
+    internal var cardText: String? = null
+    internal val saveCard = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val text = cardText
+        cardText = null
+        if (uri == null || text == null) return@registerForActivityResult
+        try {
+            contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) }
+            toast("Range card exported.")
+        } catch (e: Exception) {
+            toast("Couldn't save the file.")
+        }
+    }
+    internal val loadCard = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val text = try { contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } } catch (e: Exception) { null }
+        rangeCard.imported(text)
     }
 
     private val loadFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -2301,6 +2343,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private companion object {
+        /** What the layers of the things navigated by are named with. */
+        val NAVIGATION = listOf("fm-markers", "fm-arrows", "fm-routes", "fm-tracks", "fm-shapes")
         const val AREAS = "fm-areas"
         const val MARKERS = "fm-markers"
         const val SHAPES = "fm-shapes"

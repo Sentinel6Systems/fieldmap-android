@@ -177,6 +177,16 @@ class Prefs(context: Context) {
         get() = p.getBoolean("map.grid", false)
         set(v) = p.edit { putBoolean("map.grid", v) }
 
+    /** Navigate's map shows the range card's targets (Navigate › Map › Layers). */
+    var cardOnMap: Boolean
+        get() = p.getBoolean("map.card", true)
+        set(v) = p.edit { putBoolean("map.card", v) }
+
+    /** The Range Card's map shows the markers, routes and shapes of Navigate. */
+    var markersOnCard: Boolean
+        get() = p.getBoolean("card.markers", true)
+        set(v) = p.edit { putBoolean("card.markers", v) }
+
     var routeLegLabels: Boolean
         get() = p.getBoolean("route.legLabels", true)
         set(v) = p.edit { putBoolean("route.legLabels", v) }

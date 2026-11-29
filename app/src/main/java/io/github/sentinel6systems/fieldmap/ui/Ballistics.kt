@@ -61,9 +61,7 @@ class BallisticsUi(private val a: MainActivity) {
     private var setup = false
     private var readout: LinearLayout? = null
     private var details: LinearLayout? = null
-    // The calculator's screen: the digits keyed since it opened ("": the kept range shows), and which rows are open.
-    private var keyed = ""
-    private var rangeText: TextView? = null
+    // The calculator's screen: which rows are open.
     private var windOpen = false
     private var angleOpen = false
     private var detailsOpen = false
@@ -99,7 +97,6 @@ class BallisticsUi(private val a: MainActivity) {
     fun build(screen: Screen, add: (View) -> Unit) {
         readout = null
         details = null
-        rangeText = null
         a.b.panelPinned.removeAllViews()
         a.b.panelPinned.visibility = View.GONE
         when (screen) {
@@ -373,40 +370,24 @@ class BallisticsUi(private val a: MainActivity) {
         val f = f
         a.b.panelPinned.visibility = View.VISIBLE
         readout = a.b.panelPinned
-        keyed = ""
         val c = store.conditions
         fun set(change: (Conditions) -> Conditions) { store.setConditions(change(store.conditions)); fillShoot() }
         /** A row's own change: the row shows it, so the panel is drawn again. */
         fun change(change: (Conditions) -> Conditions) { store.setConditions(change(store.conditions)); a.panels.rebuild(Screen.BAL_SHOOT) }
 
         add(a.row("${r.name} · ${l.name}", null) { chooseRifleLoad() })
-        // The range: large, with its unit; under it the pad.
-        add(LinearLayout(a).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = lp(top = a.dp(6))
-            addView(TextView(a).apply { setTextAppearance(R.style.Label); text = "Range" }, lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            addView(big("", size = 34f).also { rangeText = it }, lp(LinearLayout.LayoutParams.WRAP_CONTENT))
+        // The range: a number field with the phone's own keyboard; the correction follows each digit.
+        add(a.label("Range (${f.distanceUnit})"))
+        add(a.field("For example 450", if (c.range > 0) f.field(f.distanceOut(c.range), 0) else "", max = 5) { a.panels.hideKeyboard() }.apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                override fun afterTextChanged(s: android.text.Editable?) = set { it.copy(range = f.distanceIn((s.toString().toDoubleOrNull() ?: 0.0).coerceIn(0.0, 9999.0))) }
+            })
         })
-        fun range(v: Double) = set { it.copy(range = f.distanceIn(v.coerceIn(0.0, 9999.0))) }
-        fun key(k: String) {
-            val now = Math.round(f.distanceOut(store.conditions.range)).toInt()
-            when {
-                k == "C" -> { keyed = ""; range(0.0) }
-                k == "⌫" -> { keyed = (keyed.ifEmpty { now.toString() }).dropLast(1); range(keyed.toDoubleOrNull() ?: 0.0) }
-                k.startsWith("+") || k.startsWith("−") -> { keyed = ""; range(now + (if (k.startsWith("+")) 1 else -1) * k.drop(1).toDouble()) }
-                else -> { keyed = (keyed + k).trimStart('0').take(4); range(keyed.toDoubleOrNull() ?: 0.0) }
-            }
-        }
-        for (keys in listOf(listOf("1", "2", "3", "+25"), listOf("4", "5", "6", "−25"), listOf("7", "8", "9", "+5"), listOf("C", "0", "⌫", "−5"))) {
-            add(a.buttons(*keys.map { k ->
-                a.button(k) { key(k) }.apply {
-                    minHeight = a.dp(52)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, if (k.length == 1) 22f else 17f)
-                    contentDescription = when (k) { "C" -> "Clear"; "⌫" -> "Delete"; else -> k }
-                }
-            }.toTypedArray(), top = 6))
-        }
 
         // The wind: its speed, and where it comes from on the clock (12 from the target, 3 from the right).
         val clock = (Math.round(c.windClock).toInt() + 11) % 12 + 1
@@ -515,14 +496,13 @@ class BallisticsUi(private val a: MainActivity) {
     private fun fillShoot() {
         val c = store.conditions
         val f = f
-        rangeText?.text = f.distance(c.range)
         val box = readout ?: return
         val more = details ?: return
         box.removeAllViews()
         more.removeAllViews()
         val r = store.rifle ?: return
         val l = store.load ?: return
-        if (c.range <= 0) { box.addView(big("Key in the range", R.color.muted, 22f)); return }
+        if (c.range <= 0) { box.addView(big("Enter the range", R.color.muted, 22f)); return }
         val s = Calculator.solve(r, l, c, store.settings)
         if (s == null) {
             box.addView(big("Out of Range", R.color.warn, 26f))

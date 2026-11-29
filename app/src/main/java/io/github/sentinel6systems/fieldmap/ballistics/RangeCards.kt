@@ -15,6 +15,8 @@ data class CardTarget(
     val name: String = "",
     val lat: Double,
     val lon: Double,
+    /** The range a rangefinder gave, m: used for the correction instead of the map's; null: the map's. */
+    val measured: Double? = null,
 ) {
     val title get() = "$number · " + name.ifEmpty { "Target $number" }
 }
@@ -27,6 +29,9 @@ data class CardTarget(
  * @property windFrom where the wind comes from, degrees clockwise from north.
  * @property weatherAt when the weather was last updated for this card (ms since 1970); 0: never.
  * @property lastNumber the highest number given so far.
+ * @property left the sector's left limit, a true bearing from the observation position; null: no limits.
+ * @property right the sector's right limit.
+ * @property facing where the position looks, the middle of the sector: "up" on the card. Null: not set, north is up.
  */
 data class RangeCard(
     val id: String = UUID.randomUUID().toString(),
@@ -38,8 +43,27 @@ data class RangeCard(
     val windFrom: Double = 270.0,
     val weatherAt: Long = 0,
     val lastNumber: Int = 0,
+    val left: Double? = null,
+    val right: Double? = null,
+    val facing: Double? = null,
 ) {
     val locked get() = lockLat != null && lockLon != null
+
+    /** With limits: whether a bearing lies between them. Without: everything is in the sector. */
+    fun inSector(bearing: Double): Boolean {
+        val l = left ?: return true
+        val r = right ?: return true
+        return norm(bearing - l) <= norm(r - l)
+    }
+
+    /** Half of the sector's width in degrees; 90 without limits (the half circle of a paper card). */
+    val halfWidth: Double get() = if (left != null && right != null) norm(right - left) / 2 else 90.0
+
+    /** The card looking between two bearings: the limits and the middle between them. */
+    fun withLimits(a: Double, b: Double): RangeCard = sector(a, b).let { (l, r, f) -> copy(left = l, right = r, facing = f) }
+
+    /** The card looking one way, without limits. */
+    fun withFacing(bearing: Double?): RangeCard = copy(left = null, right = null, facing = bearing?.let(::norm))
 
     /**
      * The card's wind as a shot along `bearing` (degrees from north) meets it, on the clock face:
@@ -50,6 +74,21 @@ data class RangeCard(
     companion object {
         /** The eight directions the wind is chosen from. */
         val COMPASS = listOf("N" to 0.0, "NE" to 45.0, "E" to 90.0, "SE" to 135.0, "S" to 180.0, "SW" to 225.0, "W" to 270.0, "NW" to 315.0)
+
+        /** The rings of the card: every 200 (yards or metres) out to 1,400. */
+        const val RING_STEP = 200
+        const val RINGS = 7
+
+        fun norm(degrees: Double) = (degrees % 360 + 360) % 360
+
+        /**
+         * Two limits tapped in either order: left, right and the middle. A sector is never wider than
+         * half a circle, so the shorter way round between the two is the sector.
+         */
+        fun sector(a: Double, b: Double): Triple<Double, Double, Double> {
+            val d = norm(b - a)
+            return if (d <= 180) Triple(norm(a), norm(b), norm(a + d / 2)) else Triple(norm(b), norm(a), norm(b + (360 - d) / 2))
+        }
 
         /** "W" for 270: the nearest of the eight. */
         fun compass(degrees: Double): String = COMPASS[(((degrees % 360 + 360) % 360 / 45.0) + 0.5).toInt() % 8].first
@@ -80,6 +119,33 @@ class RangeCardStore(private val file: File?) {
         return t
     }
 
+    /** Another card becomes the one in use. */
+    fun select(id: String) { if (cards.any { it.id == id }) { active = id; save() } }
+
+    /** A new, empty card, in use at once. */
+    fun add(name: String): RangeCard = RangeCard(name = name.ifBlank { "Range Card" }).also(::put)
+
+    /** A card goes, with its targets; the first of the others is then in use. */
+    fun remove(id: String) {
+        cards = cards.filter { it.id != id }
+        if (active == id) active = cards.firstOrNull()?.id
+        save()
+    }
+
+    /** One card as a file: for another phone, or as a copy to keep. */
+    fun export(c: RangeCard): String = JSONObject().put("type", FILE_TYPE).put("version", 1).put("card", cardJson(c)).toString(1)
+
+    /**
+     * A card from a file, as a new card in use: it gets ids of its own, so the same file read twice gives
+     * two cards and never changes one that is here. Null when the text is not a range card file.
+     */
+    fun fromFile(text: String): RangeCard? = runCatching {
+        val o = JSONObject(text)
+        if (o.optString("type") != FILE_TYPE) return null
+        val c = cardFrom(o.getJSONObject("card"))
+        c.copy(id = UUID.randomUUID().toString(), targets = c.targets.map { it.copy(id = UUID.randomUUID().toString()) }).also(::put)
+    }.getOrNull()
+
     fun putTarget(t: CardTarget) { val c = card; put(c.copy(targets = c.targets.map { if (it.id == t.id) t else it })) }
     fun removeTarget(id: String) { val c = card; put(c.copy(targets = c.targets.filter { it.id != id })) }
 
@@ -96,19 +162,30 @@ class RangeCardStore(private val file: File?) {
     private fun cardJson(c: RangeCard) = JSONObject().put("id", c.id).put("name", c.name)
         .put("lockLat", c.lockLat ?: JSONObject.NULL).put("lockLon", c.lockLon ?: JSONObject.NULL)
         .put("windSpeed", c.windSpeed).put("windFrom", c.windFrom).put("weatherAt", c.weatherAt).put("lastNumber", c.lastNumber)
+        .put("left", c.left ?: JSONObject.NULL).put("right", c.right ?: JSONObject.NULL).put("facing", c.facing ?: JSONObject.NULL)
         .put("targets", JSONArray().apply {
-            c.targets.forEach { put(JSONObject().put("id", it.id).put("number", it.number).put("name", it.name).put("lat", it.lat).put("lon", it.lon)) }
+            c.targets.forEach {
+                put(JSONObject().put("id", it.id).put("number", it.number).put("name", it.name).put("lat", it.lat).put("lon", it.lon)
+                    .put("measured", it.measured ?: JSONObject.NULL))
+            }
         })
 
     private fun cardFrom(o: JSONObject): RangeCard {
         val targets = o.optJSONArray("targets")?.let { a ->
-            (0 until a.length()).mapNotNull { i -> runCatching { a.getJSONObject(i).let { CardTarget(it.getString("id"), it.getInt("number"), it.optString("name"), it.getDouble("lat"), it.getDouble("lon")) } }.getOrNull() }
+            (0 until a.length()).mapNotNull { i -> runCatching { a.getJSONObject(i).let { CardTarget(it.getString("id"), it.getInt("number"), it.optString("name"), it.getDouble("lat"), it.getDouble("lon"), num(it, "measured")) } }.getOrNull() }
         }.orEmpty()
         return RangeCard(
             o.getString("id"), o.optString("name", "Range Card"), targets,
             if (o.isNull("lockLat")) null else o.getDouble("lockLat"), if (o.isNull("lockLon")) null else o.getDouble("lockLon"),
             o.optDouble("windSpeed", 0.0), o.optDouble("windFrom", 270.0), o.optLong("weatherAt", 0),
             maxOf(o.optInt("lastNumber", 0), targets.maxOfOrNull { it.number } ?: 0),
+            num(o, "left"), num(o, "right"), num(o, "facing"),
         )
+    }
+
+    private fun num(o: JSONObject, key: String): Double? = if (o.isNull(key)) null else o.optDouble(key).takeIf { !it.isNaN() }
+
+    companion object {
+        const val FILE_TYPE = "fieldmap-rangecard"
     }
 }

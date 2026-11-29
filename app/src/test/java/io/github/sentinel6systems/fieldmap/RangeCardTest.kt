@@ -3,6 +3,9 @@ package io.github.sentinel6systems.fieldmap
 import io.github.sentinel6systems.fieldmap.ballistics.RangeCard
 import io.github.sentinel6systems.fieldmap.ballistics.RangeCardStore
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -59,5 +62,74 @@ class RangeCardTest {
         assertEquals("NE", RangeCard.compass(23.0))
         assertEquals("W", RangeCard.compass(-90.0))
         assertEquals("NW", RangeCard.compass(315.0))
+    }
+
+    @Test fun twoLimitsInEitherOrderGiveTheSameSector() {
+        // Across north: left 340, right 40, looking at 010.
+        assertEquals(Triple(340.0, 40.0, 10.0), RangeCard.sector(340.0, 40.0))
+        assertEquals(Triple(340.0, 40.0, 10.0), RangeCard.sector(40.0, 340.0))
+        assertEquals(Triple(90.0, 150.0, 120.0), RangeCard.sector(150.0, 90.0))
+        val card = RangeCard().withLimits(40.0, 340.0)
+        assertEquals(10.0, card.facing!!, 1e-9)
+        assertEquals(30.0, card.halfWidth, 1e-9)
+        assertTrue(card.inSector(0.0))
+        assertTrue(card.inSector(340.0))
+        assertTrue(card.inSector(40.0))
+        assertFalse(card.inSector(41.0))
+        assertFalse(card.inSector(180.0))
+    }
+
+    @Test fun withoutLimitsEverythingIsInTheSector() {
+        val card = RangeCard().withFacing(-90.0)
+        assertEquals(270.0, card.facing!!, 1e-9)
+        assertEquals(90.0, card.halfWidth, 1e-9)
+        assertTrue(card.inSector(90.0))
+    }
+
+    @Test fun theSectorAndAMeasuredRangeAreKept() {
+        val f = file()
+        val s = RangeCardStore(f)
+        val t = s.addTarget(40.0, -75.0)
+        s.putTarget(t.copy(measured = 412.5))
+        s.put(s.card.withLimits(350.0, 30.0))
+        val again = RangeCardStore(f)
+        assertEquals(s.card, again.card)
+        assertEquals(412.5, again.card.targets[0].measured!!, 1e-9)
+        assertEquals(10.0, again.card.facing!!, 1e-9)
+    }
+
+    @Test fun severalCardsAndTheOneInUse() {
+        val f = file()
+        val s = RangeCardStore(f)
+        val first = s.card
+        s.addTarget(40.0, -75.0)
+        val second = s.add("North Ridge")
+        assertEquals("North Ridge", s.card.name)
+        assertTrue(s.card.targets.isEmpty())
+        assertEquals(second.id, RangeCardStore(f).card.id)
+        s.select(first.id)
+        assertEquals(1, s.card.targets.size)
+        s.remove(first.id)
+        assertEquals(listOf("North Ridge"), RangeCardStore(f).cards.map { it.name })
+        assertEquals(second.id, s.card.id)
+    }
+
+    @Test fun aCardFileComesInAsANewCard() {
+        val s = RangeCardStore(file())
+        val t = s.addTarget(40.0, -75.0)
+        s.putTarget(t.copy(name = "Gate", measured = 300.0))
+        s.put(s.card.copy(name = "South", windSpeed = 2.0).withLimits(10.0, 60.0))
+        val text = s.export(s.card)
+        val other = RangeCardStore(file())
+        val got = other.fromFile(text)!!
+        assertEquals(s.card.copy(id = got.id, targets = got.targets), got)
+        assertEquals(listOf("Gate"), got.targets.map { it.name })
+        assertNotEquals(t.id, got.targets[0].id)
+        assertEquals(got.id, other.card.id)
+        // The same file again: a second card, the first one untouched.
+        other.fromFile(text)
+        assertEquals(2, other.cards.size)
+        assertNull(other.fromFile("{\"type\":\"something else\"}"))
+        assertNull(other.fromFile("not json"))
     }
 }

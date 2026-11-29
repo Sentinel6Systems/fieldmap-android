@@ -22,6 +22,7 @@ gloves. It shows where you are; it does not give turn-by-turn directions.
   the server.
 - **Range Card**: your targets, saved and numbered on the map; each shows its range and the scope correction from
   where you are, with the direction, the shot angle from the elevation data, and whether the line of sight is clear.
+  The map turns to your sector with range rings and limits, as on a paper card; several cards, as PDF or file.
 - **Ballistics**: the scope correction for a rifle shot in MOA, MIL and clicks; a drop table on screen and as PDF;
   your scope's reticle with the hold marked, and reticle packs you load.
 
@@ -29,7 +30,7 @@ No account, no advertising, no analytics. The app connects only to the server yo
 the server owner set one up). It also works with other [TileServer GL](https://github.com/maptiler/tileserver-gl)
 servers that have vector styles.
 
-Status: version 0.9.3. Needs Android 8.0 or newer. See [what was tested](docs/testing.md).
+Status: version 0.9.4. Needs Android 8.0 or newer. See [what was tested](docs/testing.md).
 
 ## Install
 

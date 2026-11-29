@@ -602,6 +602,8 @@ class Panels(private val a: MainActivity) {
             add(a.buttons(delete, top = 8))
         } else {
             add(a.buttons(delete, a.button("Move") { show(Screen.MOVE) }, top = 16))
+            // The same place as a numbered target of the range card, with the marker's name.
+            add(a.button("Add to Range Card") { hideKeyboard(); a.rangeCard.addAt(m.lat to m.lon, m.label) }.apply { layoutParams = lp(top = a.dp(8)) })
         }
     }
 

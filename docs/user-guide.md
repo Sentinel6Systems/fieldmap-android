@@ -103,7 +103,7 @@ title has **Taller** and **Shorter** actions.
 
 | Bar | What is there |
 |---|---|
-| **Navigate** | Two pages side by side. **Markers**: **Record Track** (while recording: **Pause**, **Stop** and the **Point Interval**), a filter, your markers, arrows, routes, tracks and shapes by group, then **New Group**, **Import** and **Export**. **Map**: **Map Style**, **Offline Areas** (**Download Area** and the list), and **Layers**: **MGRS Grid Lines**, **Mesh Nodes** (with a paired radio), **Direction Indicators** and **Leg Distances on Map**. It opens on the page you used last. |
+| **Navigate** | Two pages side by side. **Markers**: **Record Track** (while recording: **Pause**, **Stop** and the **Point Interval**), a filter, your markers, arrows, routes, tracks and shapes by group, then **New Group**, **Import** and **Export**. **Map**: **Map Style**, **Offline Areas** (**Download Area** and the list), and **Layers**: **MGRS Grid Lines**, **Range Card Targets**, **Mesh Nodes** (with a paired radio), **Direction Indicators** and **Leg Distances on Map**. It opens on the page you used last. |
 | **Comms** | Three pages: **Messages**, **Team** (sharing your location, and the other devices) and **Mesh Radio**. It opens on Messages. |
 | **Range Card** | The map with your saved, numbered targets, each with its range and correction (see [Range card](#range-card)). |
 | **Ballistics** | The ballistic calculator (see [Ballistics](#ballistics)). |
@@ -479,7 +479,28 @@ puts the map in range card mode until you press another bar item:
   clicks), then the range, the magnetic direction, the shot angle and whether the line of sight is clear.
   **Previous** and **Next** step through the targets. **Details** has the rest. Type a **Name** if you want one;
   **Delete Target** removes it (its number is not used again).
+- **Measured Range**: type what a rangefinder reads for a target. Its correction then uses that range, not the
+  map's. Empty the field to go back to the map's range.
+- **Move**: press it in a target's panel, then tap the target's new place.
 - **Touch and hold** the map for **Target** (kept at once) or **Observation Position**.
+
+**The card's view.** As on a paper card, the map is drawn from your position:
+
+- **Rings** every 200 yd (200 m in metric) out to 1,400, faint and dashed, each with its distance.
+- **Observation Position** (or **Lock Position**) then asks for the sector: **tap the left limit**, then **tap the
+  right limit**. The limits are the two lines of the V from your position; they are drawn out to the last ring.
+  The map turns so that the middle of the sector is up, with your position at the bottom, and zooms to the last
+  ring. **Skip Limits**: one tap on what you are watching is enough. **Use Compass**: point the phone that way.
+- A small north arrow shows at the top left while the map is turned. Leave the Range Card and north is up again;
+  come back and the card's view returns.
+- **Card View** brings the view back after you moved the map. **Set Sector** asks for the limits again; **Clear
+  Sector** removes them. A target outside the limits says **Outside**.
+
+**Targets and markers together.** The card's targets also show on Navigate's map, as numbered dots with their
+names; a tap on one opens it in the Range Card. Navigate's markers, routes and shapes show on the Range Card's map;
+a tap on a marker there measures the marker's own place, and **Keep as Target** takes its name. A marker's panel
+has **Add to Range Card**. Each side can hide the other: **Navigation Markers** in the Range Card's panel, and
+**Navigate** › **Map** › **Layers** › **Range Card Targets**.
 
 The card's panel holds what all targets share:
 
@@ -491,9 +512,17 @@ The card's panel holds what all targets share:
   numbers stay put while the GPS position wanders. **Observation Position** in the Add menu locks the card to a spot on
   the map, to prepare a card before you are there. **Use GPS Position** goes back.
 
+**Several cards, PDF and file.** The row with the card's name at the foot of the panel opens:
+
+- **New Card** and **Rename**; with more than one card, the list to switch between them. **Delete Card** removes
+  the one in use with its targets.
+- **Export PDF**: the card as on paper. The sector is drawn from your position (rings, limits, each target's number
+  where it lies), with the table under it: number, description, direction, range, elevation, wind and notes.
+- **Export File** and **Import File**: a card as a file, for another phone or as a copy. An imported card comes in
+  as a new card; it never changes one you have.
+
 Without a rifle and load the card shows ranges and directions only. Without terrain heights for the area (an
-offline area brings them), a target says **Level ground assumed**. The card and its targets are saved on the phone
-and show only in range card mode. The line of sight is checked from an eye 1 ft above the ground to a point 2 ft
+offline area brings them), a target says **Level ground assumed**. The cards and their targets are saved on the phone. The line of sight is checked from an eye 1 ft above the ground to a point 2 ft
 above it at the target. The default elevation data is a 30 m surface model that includes treetops and roofs: use
 map distances to plan, and a rangefinder to shoot.
 
@@ -543,8 +572,7 @@ Rifles and loads can be added and changed later under **Ballistics** › **Rifle
 Under it, top to bottom:
 
 - **The rifle and load**: tap to switch to another.
-- **Range**: key it in on the number pad (no keyboard comes up). The correction follows every key. **+25**, **−25**,
-  **+5** and **−5** walk a range in; **C** clears it; **⌫** takes the last digit off.
+- **Range**: tap the field and type it on the phone's keyboard. The correction follows every digit.
 - **Wind**: tap for **−** and **+** (the speed) and the clock (where it comes from: 12 from the target, 3 from the
   right, 9 from the left).
 - **Shot Angle**: tap for **Up**, **Down** and **Level**, a degree at a time.

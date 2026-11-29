@@ -8,6 +8,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.text.InputType
 import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import androidx.appcompat.app.AlertDialog
@@ -20,12 +21,15 @@ import io.github.sentinel6systems.fieldmap.ballistics.CorrectionUnits
 import io.github.sentinel6systems.fieldmap.ballistics.Dial
 import io.github.sentinel6systems.fieldmap.ballistics.Format
 import io.github.sentinel6systems.fieldmap.ballistics.Geodesy
+import io.github.sentinel6systems.fieldmap.ballistics.Magnetic
 import io.github.sentinel6systems.fieldmap.ballistics.RangeCard
 import io.github.sentinel6systems.fieldmap.ballistics.RangeCardStore
 import io.github.sentinel6systems.fieldmap.ballistics.Solution
 import io.github.sentinel6systems.fieldmap.ballistics.Warning
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
@@ -42,6 +46,8 @@ import org.maplibre.android.style.layers.PropertyFactory.iconAnchor
 import org.maplibre.android.style.layers.PropertyFactory.iconIgnorePlacement
 import org.maplibre.android.style.layers.PropertyFactory.iconImage
 import org.maplibre.android.style.layers.PropertyFactory.lineColor
+import org.maplibre.android.style.layers.PropertyFactory.lineDasharray
+import org.maplibre.android.style.layers.PropertyFactory.lineOpacity
 import org.maplibre.android.style.layers.PropertyFactory.lineWidth
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
@@ -51,9 +57,14 @@ import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 import java.io.File
 import java.text.DateFormat
+import java.time.LocalDate
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.ln
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
 
 /**
  * The bar's Range Card: a map of the sector with saved, numbered targets. While it is open the map
@@ -61,6 +72,12 @@ import kotlin.math.abs
  * one opens its panel, and a tap anywhere else measures that spot (Keep as Target saves it). The
  * numbers are from the observation position (the phone's GPS position, or a locked one) with the
  * calculator's rifle, load and weather, and the card's own wind for every target.
+ *
+ * As on a paper card, the map is drawn from the observation position: rings every 200 yards (or
+ * metres) around it, and once the sector is set (its left and right limits, or one direction) the
+ * map turns so that the sector's middle is up, with the position at the bottom.
+ *
+ * The targets also show on Navigate's map (Navigate › Map › Layers), and Navigate's markers on this one.
  */
 class RangeCardUi(private val a: MainActivity) {
     val store = RangeCardStore(File(a.filesDir, "rangecards.json"))
@@ -77,9 +94,21 @@ class RangeCardUi(private val a: MainActivity) {
     private var spot: Pair<Double, Double>? = null
     /** The target whose panel is open: its id, or SPOT. */
     private var selected: String? = null
+    /** The name the spot would be kept with: that of the marker it was tapped on. */
+    private var spotName = ""
     private var windOpen = false
     private var detailsOpen = false
+    private var cardsOpen = false
     private var wasActive = false
+
+    /** What the next tap on the map is for, when it is not a target or a spot. */
+    private enum class Ask { LEFT, RIGHT, FACING, MOVE }
+    private var ask: Ask? = null
+    /** The first limit tapped, a true bearing, while the second is asked for. */
+    private var firstLimit: Double? = null
+
+    /** The map is turned to the card's sector: north is not up, and the map does not turn back by itself. */
+    var turned = false; private set
 
     /** Range card mode: the card or one of its targets is open. */
     val active get() = a.panels.screen.section == Section.RANGE_CARD
@@ -92,14 +121,27 @@ class RangeCardUi(private val a: MainActivity) {
     /** The panel changed: into range card mode, out of it, or between the card and a target. */
     fun screenChanged() {
         if (!active) {
-            if (wasActive) { spot = null; selected = null; job?.cancel(); wasActive = false; draw() }
+            if (wasActive) {
+                spot = null; selected = null; ask = null; job?.cancel(); wasActive = false
+                a.showNavigation(true)
+                northUp()
+                draw()
+            }
             return
         }
-        // Back at the card: the spot that was not kept goes.
-        if (a.panels.screen == Screen.RANGE_CARD) { selected = null; spot = null; results.remove(SPOT) }
-        if (!wasActive) { wasActive = true; measure() }
+        // Back at the card: the spot that was not kept goes, and a move that was not made.
+        if (a.panels.screen == Screen.RANGE_CARD) { selected = null; spot = null; results.remove(SPOT); if (ask == Ask.MOVE) ask = null }
+        if (!wasActive) {
+            wasActive = true
+            a.showNavigation(a.prefs.markersOnCard)
+            measure()
+            view()
+        }
         draw()
     }
+
+    /** A new map style is in: what the card hides and turns is set again. */
+    fun styleReady() { if (active) { a.showNavigation(a.prefs.markersOnCard); compass() } }
 
     /** Once a second in range card mode: a phone that moved measures again (not a locked card). */
     fun tick() {
@@ -111,26 +153,163 @@ class RangeCardUi(private val a: MainActivity) {
 
     /** A tap on the map in range card mode: a target's panel, or the spot's range and correction. */
     fun tapped(at: LatLng, around: RectF) {
-        val id = a.map?.queryRenderedFeatures(around, DOTS)?.firstNotNullOfOrNull { it.getStringProperty("id") }
-        if (id != null && id != SPOT) return open(id)
-        spot = at.latitude to at.longitude
+        when (ask) {
+            Ask.MOVE -> {
+                val t = store.card.targets.firstOrNull { it.id == selected }
+                ask = null
+                if (t != null) { store.putTarget(t.copy(lat = at.latitude, lon = at.longitude)); results.remove(t.id); measure(t.id) }
+                a.panels.rebuild(Screen.RC_TARGET)
+                return draw()
+            }
+            Ask.LEFT, Ask.RIGHT, Ask.FACING -> {
+                val from = position() ?: return
+                val bearing = Geodesy.inverse(from.first, from.second, at.latitude, at.longitude).bearing
+                when (ask) {
+                    Ask.LEFT -> { firstLimit = bearing; ask = Ask.RIGHT; draw(); a.panels.rebuild(Screen.RANGE_CARD) }
+                    Ask.RIGHT -> sectorSet(store.card.withLimits(firstLimit ?: bearing, bearing))
+                    else -> sectorSet(store.card.withFacing(bearing))
+                }
+                return
+            }
+            null -> {}
+        }
+        hit(around)?.let { return open(it) }
+        // On one of Navigate's markers: that marker's own place, and its name if it is kept.
+        val marker = if (a.prefs.markersOnCard) a.markerAt(around) else null
+        spot = marker?.let { it.lat to it.lon } ?: (at.latitude to at.longitude)
+        spotName = marker?.label.orEmpty()
         results.remove(SPOT)
         open(SPOT)
         measure(SPOT)
     }
 
-    /** Add menu > Target: a target there, kept at once. */
-    fun addAt(p: Pair<Double, Double>) {
-        val t = store.addTarget(p.first, p.second)
+    /** The target under a tap; null on anything else. */
+    private fun hit(around: RectF): String? =
+        a.map?.queryRenderedFeatures(around, DOTS)?.firstNotNullOfOrNull { it.getStringProperty("id") }?.takeIf { it != SPOT }
+
+    /** A tap on Navigate's map: on one of the card's targets shown there, its panel opens in the Range Card. */
+    fun openAt(around: RectF): Boolean {
+        if (!a.prefs.cardOnMap) return false
+        open(hit(around) ?: return false)
+        return true
+    }
+
+    /** Add menu > Target, and a marker's Add to Range Card: a target there, kept at once. */
+    fun addAt(p: Pair<Double, Double>, name: String = "") {
+        var t = store.addTarget(p.first, p.second)
+        if (name.isNotBlank()) t = t.copy(name = name.trim().take(30)).also(store::putTarget)
         val was = active
         open(t.id)
         if (was) measure(t.id)
     }
 
-    /** Add menu > Observation Position: the card is measured from there, not from the GPS position, until Use GPS. */
+    /**
+     * Add menu > Observation Position, and Lock Position: the card is measured from there, not from
+     * the GPS position, until Use GPS Position. The sector is asked for next: the map turns to it.
+     */
     fun lockAt(p: Pair<Double, Double>) {
         store.put(store.card.copy(lockLat = p.first, lockLon = p.second))
-        if (active) { measure(); fill() } else a.panels.show(Screen.RANGE_CARD)
+        ask = Ask.LEFT
+        firstLimit = null
+        val was = active
+        a.panels.show(Screen.RANGE_CARD)
+        if (was) { measure(); a.panels.rebuild(Screen.RANGE_CARD); view() }
+    }
+
+    /** Set Sector: the limits are tapped again. */
+    private fun askSector() {
+        ask = Ask.LEFT
+        firstLimit = null
+        draw()
+        a.panels.rebuild(Screen.RANGE_CARD)
+    }
+
+    /** The sector is set (or cleared): the map turns to it. */
+    private fun sectorSet(card: RangeCard) {
+        store.put(card)
+        ask = null
+        firstLimit = null
+        draw()
+        a.panels.rebuild(Screen.RANGE_CARD)
+        if (card.facing != null || card.locked) view() else northUp()
+    }
+
+    /** Use Compass: the card looks where the phone points. */
+    private fun useCompass() {
+        val from = position()
+        val heading = a.compassHeading()
+        if (from == null || heading == null) return a.toast("No compass reading yet. Press Lock on the map, then try again.")
+        a.lifecycleScope.launch {
+            val declination = bal.shot.elevation.magnetic(a.prefs.server).declination(from.first, from.second, 0.0, Magnetic.year(LocalDate.now()))
+            sectorSet(store.card.withFacing(heading + declination))
+        }
+    }
+
+    /* ---------- the map's view ---------- */
+
+    /** The farthest ring, metres: 1,400 yards, or 1,400 m in metric. */
+    private fun far() = f.distanceIn((RangeCard.RINGS * RangeCard.RING_STEP).toDouble())
+
+    /**
+     * The card's view of the map: the sector's middle up, the observation position at the bottom
+     * centre of the part of the map in view, and the farthest ring and both limits in view. Without a
+     * sector: north up, the position in the middle. A card from the GPS position with no sector
+     * leaves the map as it is.
+     */
+    fun view() {
+        val card = store.card
+        if (!card.locked && card.facing == null) return
+        // After the panel has settled: the part of the map in view is known then.
+        a.b.root.postDelayed({ if (active) viewNow() }, 350)
+    }
+
+    private fun viewNow() {
+        val m = a.map ?: return
+        val card = store.card
+        val from = position() ?: return
+        val pad = a.mapPadding
+        val w = a.b.root.width - pad[0] - pad[2]
+        val h = a.b.root.height - pad[1] - pad[3]
+        if (w < a.dp(120) || h < a.dp(120)) return
+        val far = far()
+        val edge = a.dp(26).toDouble()
+        val facing = card.facing
+        val scale: Double          // metres to a pixel
+        val middle: Pair<Double, Double>
+        if (facing != null) {
+            // As wide as the limits (and a little more) at the farthest ring; a half circle without limits.
+            val half = far * sin(Math.toRadians(min(card.halfWidth + 6, 90.0)))
+            scale = max(far / (h - 2 * edge), 2 * half / (w - 2 * edge))
+            middle = Geodesy.direct(from.first, from.second, facing, (h / 2 - edge) * scale)
+        } else {
+            scale = 2 * far / (min(w, h) - 2 * edge)
+            middle = from
+        }
+        val zoom = (m.cameraPosition.zoom + ln(m.projection.getMetersPerPixelAtLatitude(from.first) / scale) / ln(2.0)).coerceIn(m.minZoomLevel, m.maxZoomLevel)
+        if (a.follow != Follow.FREE) a.setFollow(Follow.FREE)
+        turned = facing != null
+        compass()
+        m.animateCamera(CameraUpdateFactory.newCameraPosition(
+            CameraPosition.Builder().target(LatLng(middle.first, middle.second)).zoom(zoom).bearing(facing ?: 0.0).build()), 500)
+    }
+
+    /** Out of the card's view: north is up again. */
+    private fun northUp() {
+        turned = false
+        compass()
+        a.map?.let { if (it.cameraPosition.bearing != 0.0 && a.follow == Follow.FREE) it.animateCamera(CameraUpdateFactory.bearingTo(0.0), 300) }
+    }
+
+    /** A small north arrow at the top left of the map while it is turned. */
+    private fun compass() {
+        a.map?.uiSettings?.apply {
+            isCompassEnabled = turned
+            if (turned) {
+                compassGravity = Gravity.TOP or Gravity.START
+                setCompassMargins(a.mapPadding[0].toInt() + a.dp(10), a.b.top.bottom + a.dp(10), 0, 0)
+                setCompassFadeFacingNorth(false)
+            }
+        }
     }
 
     /** The rifle, the load or the weather changed: the same places, new corrections. */
@@ -171,13 +350,13 @@ class RangeCardUi(private val a: MainActivity) {
     }
 
     /** The calculator's answer for a measured target, with the card's wind as this shot meets it; null without a rifle and load, or out of range. */
-    private fun solution(r: ShotMap.Result): Solution? {
+    private fun solution(r: ShotMap.Result, measured: Double? = null): Solution? {
         val rifle = bal.store.rifle ?: return null
         val load = bal.store.load ?: return null
         val g = r.geometry
         val card = store.card
         return Calculator.solve(rifle, load, bal.store.conditions.copy(
-            range = g.lineOfSight,
+            range = measured ?: g.lineOfSight,
             lookAngle = if (r.shooterGround != null) g.angle else 0.0,
             windSpeed = card.windSpeed,
             windClock = card.windClock(g.bearing),
@@ -213,11 +392,18 @@ class RangeCardUi(private val a: MainActivity) {
         images.clear()
         st.addSource(GeoJsonSource(SOURCE, features()))
         fun part(p: String) = Expression.eq(Expression.get("part"), Expression.literal(p))
+        // The rings and the sector's limits, faint, under everything else of the card.
+        add(LineLayer("fm-card-ring-halo", SOURCE).withProperties(lineColor(Color.WHITE), lineWidth(3f), lineOpacity(0.35f)).withFilter(part("ring")))
+        add(LineLayer("fm-card-ring", SOURCE).withProperties(lineColor("#111111"), lineWidth(1.1f), lineOpacity(0.6f), lineDasharray(arrayOf(4f, 4f))).withFilter(part("ring")))
+        add(LineLayer("fm-card-limit-halo", SOURCE).withProperties(lineColor(Color.WHITE), lineWidth(4f), lineOpacity(0.5f)).withFilter(part("limit")))
+        add(LineLayer("fm-card-limit", SOURCE).withProperties(lineColor("#111111"), lineWidth(1.8f), lineOpacity(0.8f)).withFilter(part("limit")))
+        add(SymbolLayer("fm-card-ring-label", SOURCE).withProperties(iconImage(Expression.get("ring")), iconAllowOverlap(true), iconIgnorePlacement(true))
+            .withFilter(Expression.has("ring")))
         add(LineLayer("fm-card-halo", SOURCE).withProperties(lineColor(Color.WHITE), lineWidth(5f)).withFilter(part("line")))
         add(LineLayer("fm-card-line", SOURCE).withProperties(lineColor(Expression.get("color")), lineWidth(2.5f)).withFilter(part("line")))
-        add(CircleLayer("fm-card-position", SOURCE).withProperties(circleRadius(8f), circleColor("#1f5fbf"), circleStrokeColor(Color.WHITE), circleStrokeWidth(3f))
+        add(CircleLayer("fm-card-position", SOURCE).withProperties(circleRadius(6f), circleColor("#1f5fbf"), circleStrokeColor(Color.WHITE), circleStrokeWidth(2f))
             .withFilter(part("position")))
-        add(CircleLayer(DOTS, SOURCE).withProperties(circleRadius(DOT), circleColor(Expression.get("color")), circleStrokeColor(Color.WHITE), circleStrokeWidth(2.5f))
+        add(CircleLayer(DOTS, SOURCE).withProperties(circleRadius(DOT), circleColor(Expression.get("color")), circleStrokeColor(Color.WHITE), circleStrokeWidth(1.5f))
             .withFilter(Expression.any(part("target"), part("spot"))))
         // The number in the dot, and beside it the range with the elevation correction under it. As images
         // drawn here, not as the map's text: that needs the style's fonts, which a phone offline may not have.
@@ -236,15 +422,15 @@ class RangeCardUi(private val a: MainActivity) {
     /** A target's number, white, to sit in its dot. */
     private fun numberImage(n: String): Bitmap {
         val size = a.dp(2 * DOT.toInt())
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; typeface = Typeface.DEFAULT_BOLD; textAlign = Paint.Align.CENTER; textSize = a.dp(if (n.length > 2) 11 else 15).toFloat() }
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; typeface = Typeface.DEFAULT_BOLD; textAlign = Paint.Align.CENTER; textSize = a.dp(if (n.length > 2) 8 else 11).toFloat() }
         return Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { Canvas(it).drawText(n, size / 2f, size / 2f - (paint.ascent() + paint.descent()) / 2, paint) }
     }
 
     /** The label beside a dot: dark lines on a white plate, readable on any map; the first `DOT` and a gap of it are empty, for the dot. */
     private fun labelImage(lines: List<String>, color: Int): Bitmap {
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD); textSize = a.dp(14).toFloat() }
-        val left = a.dp(DOT.toInt() + 5).toFloat()
-        val pad = a.dp(5).toFloat()
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD); textSize = a.dp(12).toFloat() }
+        val left = a.dp(DOT.toInt() + 4).toFloat()
+        val pad = a.dp(3).toFloat()
         val line = paint.descent() - paint.ascent()
         val w = (left + 2 * pad + lines.maxOf { paint.measureText(it) }).toInt() + 1
         val h = (2 * pad + line * lines.size).toInt() + 1
@@ -258,41 +444,104 @@ class RangeCardUi(private val a: MainActivity) {
         }
     }
 
+    /** A ring's distance, small dark figures with a white edge, readable on any map. */
+    private fun ringImage(text: String): Bitmap {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD); textSize = a.dp(11).toFloat(); textAlign = Paint.Align.CENTER }
+        val edge = a.dp(2).toFloat()
+        val w = (paint.measureText(text) + 2 * edge).toInt() + 1
+        val h = (paint.descent() - paint.ascent() + 2 * edge).toInt() + 1
+        return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { b ->
+            val c = Canvas(b)
+            val y = edge - paint.ascent()
+            paint.style = Paint.Style.STROKE; paint.strokeWidth = edge; paint.color = Color.WHITE
+            c.drawText(text, w / 2f, y, paint)
+            paint.style = Paint.Style.FILL; paint.color = 0xFF111111.toInt()
+            c.drawText(text, w / 2f, y, paint)
+        }
+    }
+
+    // The rings' lines around the position they were worked out for: they change only when it moves.
+    private var ringsAt: Triple<Double, Double, Boolean>? = null
+    private var ringLines: List<LineString> = emptyList()
+
+    private fun rings(from: Pair<Double, Double>): List<LineString> {
+        val key = Triple(from.first, from.second, f.metric)
+        if (ringsAt != key) {
+            ringsAt = key
+            ringLines = (1..RangeCard.RINGS).map { k ->
+                val d = f.distanceIn((k * RangeCard.RING_STEP).toDouble())
+                LineString.fromLngLats((0..72).map { i -> Geodesy.direct(from.first, from.second, i * 5.0, d).let { Point.fromLngLat(it.second, it.first) } })
+            }
+        }
+        return ringLines
+    }
+
     fun draw() { style?.getSourceAs<GeoJsonSource>(SOURCE)?.setGeoJson(features()) }
 
-    /** The card on the map, in range card mode only: the navigation map stays clear of it. */
+    /**
+     * The card on the map. In range card mode: the rings, the limits, each target with its range and
+     * correction, the tapped spot and the line to the open target. On Navigate's map (when its Layers
+     * say so): the targets with their numbers and names only.
+     */
     private fun features(): FeatureCollection {
         val out = ArrayList<Feature>()
         val used = HashSet<String>()
-        if (!active) return FeatureCollection.fromFeatures(out).also { dropImages(used) }
         val card = store.card
+        if (!active) {
+            if (a.prefs.cardOnMap) for (t in card.targets) out += Feature.fromGeometry(Point.fromLngLat(t.lon, t.lat)).apply {
+                addStringProperty("part", "target")
+                addStringProperty("id", t.id)
+                addStringProperty("color", TARGET)
+                addStringProperty("number", image("fm-card-n-${t.number}") { numberImage(t.number.toString()) }.also(used::add))
+                if (t.name.isNotEmpty()) addStringProperty("tag", image("fm-card-l-name-" + t.name) { labelImage(listOf(t.name), 0xFF111111.toInt()) }.also(used::add))
+            }
+            dropImages(used)
+            return FeatureCollection.fromFeatures(out)
+        }
         val from = position()
         val turret = unit()
-        fun point(id: String, n: String, lat: Double, lon: Double, part: String) = Feature.fromGeometry(Point.fromLngLat(lon, lat)).apply {
+        fun at(p: Pair<Double, Double>) = Point.fromLngLat(p.second, p.first)
+        fun point(id: String, n: String, lat: Double, lon: Double, part: String, measured: Double? = null) = Feature.fromGeometry(Point.fromLngLat(lon, lat)).apply {
             val r = results[id]
             val blocked = r?.sight?.clear == false
-            val hold = r?.let(::solution)?.let { s -> turret?.let { short(s.elevation, it, "U", "D") } }
+            val hold = r?.let { solution(it, measured) }?.let { s -> turret?.let { short(s.elevation, it, "U", "D") } }
             addStringProperty("part", part)
             addStringProperty("id", id)
             addStringProperty("color", if (blocked) BLOCKED else if (part == "spot") SPOT_COLOR else TARGET)
             if (n.isNotEmpty()) addStringProperty("number", image("fm-card-n-$n") { numberImage(n) }.also(used::add))
             if (r != null) {
-                val lines = listOfNotNull(f.distance(r.geometry.lineOfSight), if (blocked) "No LOS" else hold)
+                val outside = !card.inSector(r.geometry.bearing)
+                val lines = listOfNotNull(f.distance(measured ?: r.geometry.lineOfSight), if (blocked) "No LOS" else hold, if (outside) "Outside" else null)
                 val tint = if (blocked) 0xFF8A5200.toInt() else 0xFF2A5F12.toInt()
                 addStringProperty("tag", image("fm-card-l-" + lines.joinToString("|") + blocked) { labelImage(lines, tint) }.also(used::add))
             }
         }
-        for (t in card.targets) out += point(t.id, t.number.toString(), t.lat, t.lon, "target")
+        if (from != null) {
+            val far = far()
+            for (line in rings(from)) out += Feature.fromGeometry(line).apply { addStringProperty("part", "ring") }
+            // The rings' distances: along the left limit, else up the middle of the card (north without a sector).
+            val along = card.left ?: firstLimit ?: card.facing ?: 0.0
+            for (k in 1..RangeCard.RINGS) {
+                val text = (k * RangeCard.RING_STEP).toString()
+                out += Feature.fromGeometry(at(Geodesy.direct(from.first, from.second, along, f.distanceIn((k * RangeCard.RING_STEP).toDouble())))).apply {
+                    addStringProperty("ring", image("fm-card-r-$text") { ringImage(text) }.also(used::add))
+                }
+            }
+            // The limits, from the position to the farthest ring; the first one shows while the second is asked for.
+            for (limit in listOfNotNull(card.left ?: firstLimit, card.right))
+                out += Feature.fromGeometry(LineString.fromLngLats(listOf(at(from), at(Geodesy.direct(from.first, from.second, limit, far))))).apply { addStringProperty("part", "limit") }
+        }
+        for (t in card.targets) out += point(t.id, t.number.toString(), t.lat, t.lon, "target", t.measured)
         spot?.let { out += point(SPOT, "", it.first, it.second, "spot") }
         if (from != null) {
             // The line to the target whose panel is open.
             val to = selected?.let { id -> if (id == SPOT) spot else card.targets.firstOrNull { it.id == id }?.let { it.lat to it.lon } }
-            if (to != null) out += Feature.fromGeometry(LineString.fromLngLats(listOf(Point.fromLngLat(from.second, from.first), Point.fromLngLat(to.second, to.first)))).apply {
+            if (to != null) out += Feature.fromGeometry(LineString.fromLngLats(listOf(at(from), at(to)))).apply {
                 addStringProperty("part", "line")
                 addStringProperty("color", if (results[selected]?.sight?.clear == false) BLOCKED else TARGET)
             }
             // A locked position is not where the phone's own mark is.
-            if (card.locked) out += Feature.fromGeometry(Point.fromLngLat(from.second, from.first)).apply { addStringProperty("part", "position") }
+            if (card.locked) out += Feature.fromGeometry(at(from)).apply { addStringProperty("part", "position") }
         }
         dropImages(used)
         return FeatureCollection.fromFeatures(out)
@@ -317,6 +566,25 @@ class RangeCardUi(private val a: MainActivity) {
             card.locked -> "Position locked" + (fix?.let { Geodesy.inverse(it.lat, it.lon, card.lockLat!!, card.lockLon!!).distance }?.takeIf { it > 15 }?.let { " · ${a.distanceText(it)} from you" } ?: "")
             fix != null -> "From your GPS position" + (fix.acc?.let { " ±" + a.heightText(it.coerceAtLeast(1.0)) } ?: "")
             else -> "No GPS fix"
+        }
+        // The sector is being set: what the next tap on the map is for, before all else.
+        when (ask) {
+            Ask.LEFT, Ask.RIGHT, Ask.FACING -> {
+                add(a.body(when (ask) {
+                    Ask.LEFT -> "Tap the left limit of your sector on the map."
+                    Ask.RIGHT -> "Now tap the right limit."
+                    else -> "Tap what you are watching: that way is up on the card."
+                }, top = 6).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f); typeface = Typeface.DEFAULT_BOLD })
+                if (from == null) add(a.body("No GPS fix yet: the limits are measured from your position.", muted = true, top = 4))
+                add(a.buttons(*listOfNotNull(
+                    if (ask == Ask.FACING) null else a.button("Skip Limits") { ask = Ask.FACING; firstLimit = null; draw(); a.panels.rebuild(Screen.RANGE_CARD) },
+                    a.button("Use Compass") { useCompass() },
+                    a.button("Cancel") { ask = null; firstLimit = null; draw(); a.panels.rebuild(Screen.RANGE_CARD) },
+                ).toTypedArray(), top = 8))
+                add(a.body(if (ask == Ask.FACING) "Use Compass: point the phone where you are watching."
+                    else "The limits are the two lines of the V from your position. Skip Limits: one tap on what you are watching is enough.", muted = true, top = 6))
+            }
+            else -> {}
         }
         if (rifle != null && load != null) add(a.row("${rifle.name} · ${load.name}", where) { bal.chooseRifleLoad() }.apply { layoutParams = lp(top = a.dp(2)) })
         else add(a.row("Set Up Rifle and Load", "$where · without one: range and direction only") { a.panels.openSection(Section.BALLISTICS) }.apply { layoutParams = lp(top = a.dp(2)) })
@@ -347,25 +615,148 @@ class RangeCardUi(private val a: MainActivity) {
         for (t in card.targets.sortedBy { it.number }) add(a.row(t.title, line(t)) { open(t.id) })
         if (card.targets.isNotEmpty()) add(a.body("Tap the map for any other spot's range and correction.", muted = true, top = 10))
         add(a.buttons(
-            if (card.locked) a.button("Use GPS Position") { store.put(card.copy(lockLat = null, lockLon = null)); measure(); fill() }
+            if (card.locked) a.button("Use GPS Position") { store.put(card.copy(lockLat = null, lockLon = null)); measure(); fill(); if (card.facing != null) view() else northUp() }
             else a.button("Lock Position") { fix?.let { lockAt(it.lat to it.lon) } }.apply { enable(fix != null) },
+            a.button("Set Sector") { askSector() }.apply { enable(from != null) },
             top = 14,
         ))
-        add(a.body(if (card.locked) "The card is measured from the locked position (the blue dot), wherever the phone is."
-            else "Lock Position once you are in place: the numbers then stay put while the GPS position wanders.", muted = true, top = 6))
+        if (card.facing != null) add(a.buttons(
+            a.button("Card View") { view() },
+            a.button("Clear Sector") { sectorSet(card.withFacing(null)) },
+            top = 8,
+        ))
+        add(a.body(listOfNotNull(
+            if (card.locked) "Measured from the locked position (the blue dot), wherever the phone is." else "Lock Position once you are in place: the numbers then stay put while the GPS position wanders.",
+            sectorText(card),
+        ).joinToString(" "), muted = true, top = 6))
+
+        add(a.check("Navigation Markers", "Navigate's markers, routes and shapes on this map. A tap on a marker measures its place.", a.prefs.markersOnCard) {
+            a.prefs.markersOnCard = it; a.showNavigation(it); a.panels.rebuild(Screen.RANGE_CARD)
+        })
+
+        // The cards: this one's name, the others, and this one as a PDF or a file.
+        add(a.row(card.name, "${card.targets.size} target${if (card.targets.size == 1) "" else "s"}" + (if (store.cards.size > 1) " · ${store.cards.size} cards" else "") + " · PDF, file, other cards",
+            icon = if (cardsOpen) null else R.drawable.ic_next) { cardsOpen = !cardsOpen; a.panels.rebuild(Screen.RANGE_CARD) })
+        if (cardsOpen) {
+            if (store.cards.size > 1) for (c in store.cards) add(a.row(c.name, "${c.targets.size} target${if (c.targets.size == 1) "" else "s"}", icon = if (c.id == card.id) R.drawable.ic_check else R.drawable.ic_next) { use(c.id) })
+            add(a.buttons(a.button("New Card") { name("New Range Card", "") { use(store.add(it).id) } }, a.button("Rename") { name("Rename Card", card.name) { n -> store.put(card.copy(name = n)); a.panels.rebuild(Screen.RANGE_CARD) } }, top = 8))
+            add(a.buttons(a.button("Export PDF") { exportPdf() }, a.button("Export File") { exportFile() }, top = 8))
+            add(a.buttons(a.button("Import File") { a.loadCard.launch(arrayOf("*/*")) }, a.button("Delete Card", Kind.DANGER) { confirmDeleteCard(card) }, top = 8))
+        }
+    }
+
+    /** "Sector 340° to 040° M, looking 010° M."; null without one. */
+    private fun sectorText(card: RangeCard): String? {
+        val facing = card.facing ?: return null
+        // Magnetic, as every direction of the card; true until the first target was measured (the declination comes with it).
+        val declination = results.values.firstOrNull()?.declination
+        fun deg(b: Double) = String.format(Locale.US, "%03.0f°", RangeCard.norm(b - (declination ?: 0.0)) % 360)
+        val north = if (declination != null) "M" else "T"
+        return if (card.left != null && card.right != null) "Sector ${deg(card.left)} to ${deg(card.right)} $north, looking ${deg(facing)} $north." else "Looking ${deg(facing)} $north, no limits."
+    }
+
+    /** Another card is the one in use: its targets are measured, and the map turns to its sector. */
+    private fun use(id: String) {
+        store.select(id)
+        ask = null; firstLimit = null; spot = null; selected = null
+        results.clear()
+        measure()
+        draw()
+        a.panels.rebuild(Screen.RANGE_CARD)
+        if (store.card.locked || store.card.facing != null) view() else northUp()
+    }
+
+    /** Asks for a card's name. */
+    private fun name(title: String, value: String, done: (String) -> Unit) {
+        val field = a.field("For example North Ridge", value, max = 30)
+        AlertDialog.Builder(a)
+            .setTitle(title)
+            .setView(FrameLayout(a).apply { setPadding(a.dp(20), a.dp(4), a.dp(20), 0); addView(field) })
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("OK") { _, _ -> done(field.text.toString().trim().ifEmpty { "Range Card" }) }
+            .show()
+    }
+
+    private fun confirmDeleteCard(card: RangeCard) {
+        AlertDialog.Builder(a)
+            .setTitle("Delete Card?")
+            .setMessage("${card.name} and its ${card.targets.size} target${if (card.targets.size == 1) "" else "s"} go from this phone. Export File first to keep a copy.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Delete") { _, _ -> store.remove(card.id); use(store.card.id) }
+            .show()
+    }
+
+    /* ---------- the card as a document ---------- */
+
+    private fun fileName(card: RangeCard, ending: String) = "Range Card ${card.name}".replace(Regex("[\\\\/:*?\"<>|]"), " ").trim() + ending
+
+    /** Export File: this card for another phone (Import File there), or as a copy to keep. */
+    private fun exportFile() {
+        val card = store.card
+        a.cardText = store.export(card)
+        a.saveCard.launch(fileName(card, ".json"))
+    }
+
+    /** Import File chose a file: it comes in as a new card, in use at once. */
+    fun imported(text: String?) {
+        val card = text?.let(store::fromFile) ?: return a.toast("Not a range card file.")
+        a.toast("${card.name} imported: ${card.targets.size} target${if (card.targets.size == 1) "" else "s"}.")
+        if (active) use(card.id) else a.panels.show(Screen.RANGE_CARD)
+    }
+
+    /** Export PDF: the card as on paper, the sector drawn from the position, and the targets' data in a table. */
+    private fun exportPdf() {
+        val card = store.card
+        val rifle = bal.store.rifle
+        val load = bal.store.load
+        val from = position()
+        val turret = unit()
+        val c = bal.store.conditions
+        val declination = results.values.firstOrNull()?.declination
+        val rows = card.targets.sortedBy { it.number }.map { t ->
+            val r = results[t.id]
+            val s = r?.let { solution(it, t.measured) }
+            RangeCardPdf.Row(
+                t.number, t.name,
+                r?.let { String.format(Locale.US, "%03.0f°", magnetic(it)) }.orEmpty(),
+                r?.let { f.distance(t.measured ?: it.geometry.lineOfSight) + if (t.measured != null) "*" else "" }.orEmpty(),
+                if (s != null && turret != null) short(s.elevation, turret, "U", "D") else "",
+                if (s != null && turret != null && card.windSpeed > 0) short(s.windage, turret, "R", "L") else "",
+                listOfNotNull(
+                    r?.takeIf { it.shooterGround != null }?.let { String.format(Locale.US, "%+.0f°", Math.toDegrees(it.geometry.angle)) }?.takeIf { it != "+0°" && it != "-0°" },
+                    if (r?.sight?.clear == false) "No LOS" else null,
+                    if (r != null && !card.inSector(r.geometry.bearing)) "Outside" else null,
+                ).joinToString(" "),
+                r?.geometry?.bearing, r?.geometry?.horizontal,
+            )
+        }
+        val header = listOfNotNull(
+            "Position: " + (from?.let { a.coords(it.first, it.second) } ?: "not known") + if (card.locked) " (locked)" else " (GPS)",
+            sectorText(card),
+            if (rifle != null && load != null) "${rifle.name} · ${load.name}" + (turret?.let { " · corrections in ${it.title}" } ?: "") else "No rifle and load: ranges and directions only.",
+            "Wind ${windText(card)} · ${f.temperature(c.temperature)} · ${f.pressure(c.stationPressure)}",
+        )
+        val sheet = RangeCardPdf.Sheet(
+            card.name, header, rows, card.facing, card.left, card.right, far(), RangeCard.RINGS,
+            (1..RangeCard.RINGS).map { (it * RangeCard.RING_STEP).toString() }, f.distanceUnit, f.metric,
+            "Directions are ${if (declination != null) "magnetic" else "true"}. * Range from a rangefinder.",
+        )
+        a.pdfWriter = { out -> RangeCardPdf.write(out, sheet) }
+        a.savePdf.launch(fileName(card, ".pdf"))
     }
 
     /** A target's line in the list: direction, range, and the corrections. */
     private fun line(t: CardTarget): String {
         val r = results[t.id] ?: return if (position() == null) "No position" else "Measuring…"
         val turret = unit()
-        val s = solution(r)
+        val s = solution(r, t.measured)
         return listOfNotNull(
             String.format(Locale.US, "%03.0f° M", magnetic(r)),
-            f.distance(r.geometry.lineOfSight),
+            f.distance(t.measured ?: r.geometry.lineOfSight),
             if (s != null && turret != null) short(s.elevation, turret, "U", "D") else null,
             if (s != null && turret != null && store.card.windSpeed > 0) short(s.windage, turret, "R", "L") else null,
             if (r.sight?.clear == false) "No LOS" else null,
+            if (!store.card.inSector(r.geometry.bearing)) "Outside sector" else null,
         ).joinToString(" · ")
     }
 
@@ -381,16 +772,21 @@ class RangeCardUi(private val a: MainActivity) {
         if (t == null && id != SPOT) return
         val rifle = bal.store.rifle
         val load = bal.store.load
-        add(a.body(t?.title ?: "Spot on the Map", top = 8).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f); typeface = Typeface.DEFAULT_BOLD })
+        add(a.body(t?.title ?: spotName.ifEmpty { "Spot on the Map" }, top = 8).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f); typeface = Typeface.DEFAULT_BOLD })
         // A spot is kept or dropped first of all: the buttons are in reach with the panel Low.
         if (t == null) add(a.buttons(a.button("Keep as Target", Kind.PRIMARY) { keep() }, a.button("Clear") { a.panels.show(Screen.RANGE_CARD) }, top = 8))
+        // Move: the next tap on the map is the target's new place.
+        if (t != null && ask == Ask.MOVE) {
+            add(a.body("Tap the map where this target is. You can move and zoom the map first.", top = 6).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f); typeface = Typeface.DEFAULT_BOLD })
+            add(a.button("Cancel") { ask = null; a.panels.rebuild(Screen.RC_TARGET) }.apply { layoutParams = lp(top = a.dp(8)) })
+        }
         val r = results[id]
         when {
             position() == null -> add(a.body("No GPS fix yet. Press Lock on the map, or touch and hold the map where you are and choose Observation Position.", top = 8))
             r == null -> add(a.body("Measuring…", muted = true, top = 8))
             else -> {
                 val g = r.geometry
-                val s = solution(r)
+                val s = solution(r, t?.measured)
                 if (rifle == null || load == null) {
                     add(a.body("Set up a rifle and load to see the correction.", muted = true, top = 8))
                     add(a.button("Set Up Rifle and Load") { a.panels.openSection(Section.BALLISTICS) }.apply { layoutParams = lp(top = a.dp(8)) })
@@ -406,11 +802,12 @@ class RangeCardUi(private val a: MainActivity) {
                 }
                 val heights = r.shooterGround != null
                 val lines = buildList {
-                    add("Range          ${f.distance(g.lineOfSight)} (map)")
+                    add(if (t?.measured != null) "Range          ${f.distance(t.measured)} (measured; map ${f.distance(g.lineOfSight)})" else "Range          ${f.distance(g.lineOfSight)} (map)")
                     add(String.format(Locale.US, "Direction      %03.0f° M", magnetic(r)))
                     add(if (heights) String.format(Locale.US, "Shot Angle     %+.1f° · %s %s you", Math.toDegrees(g.angle), f.height(abs(g.heightDifference)), if (g.heightDifference >= 0) "above" else "below")
                         else "Shot Angle     Level ground assumed")
                     add("Line of Sight  " + (r.sight?.let { if (it.clear) "Clear" else "Blocked ${f.distance(it.worstIndex * r.step)} from you" } ?: "Not checked"))
+                    if (!card.inSector(g.bearing)) add("Sector         Outside the limits")
                 }
                 add(a.mono(lines.joinToString("\n"), 15f, muted = false).apply { setPadding(0, a.dp(10), 0, 0) })
                 r.note?.let { add(a.body(it, muted = true, top = 6).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f) }) }
@@ -430,7 +827,21 @@ class RangeCardUi(private val a: MainActivity) {
                     }
                 })
             })
-            add(a.button("Delete Target", Kind.DANGER) { confirmDelete(t) }.apply { layoutParams = lp(top = a.dp(14)) })
+            // A rangefinder's reading, when there is one: the correction then uses it, not the map's range.
+            add(a.label("Measured Range (${f.distanceUnit})"))
+            add(a.field("From a rangefinder; empty: the map's", t.measured?.let { f.field(f.distanceOut(it), 0) }.orEmpty(), max = 5) { a.panels.hideKeyboard(); a.b.root.post { a.panels.rebuild(Screen.RC_TARGET) } }.apply {
+                inputType = InputType.TYPE_CLASS_NUMBER
+                addTextChangedListener(object : android.text.TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                    override fun afterTextChanged(s: android.text.Editable?) {
+                        val v = s.toString().toDoubleOrNull()?.takeIf { it > 0 }
+                        store.card.targets.firstOrNull { it.id == t.id }?.let { store.putTarget(it.copy(measured = v?.let(f::distanceIn))) }
+                        draw()
+                    }
+                })
+            })
+            add(a.buttons(a.button("Delete Target", Kind.DANGER) { confirmDelete(t) }, a.button("Move") { ask = Ask.MOVE; a.panels.rebuild(Screen.RC_TARGET) }, top = 14))
         }
     }
 
@@ -460,7 +871,9 @@ class RangeCardUi(private val a: MainActivity) {
     /** Keep as Target: the tapped spot gets the next number and stays on the card. */
     private fun keep() {
         val p = spot ?: return
-        val t = store.addTarget(p.first, p.second)
+        var t = store.addTarget(p.first, p.second)
+        if (spotName.isNotBlank()) t = t.copy(name = spotName.trim().take(30)).also(store::putTarget)
+        spotName = ""
         results.remove(SPOT)?.let { results[t.id] = it }
         spot = null
         selected = t.id
@@ -495,8 +908,8 @@ class RangeCardUi(private val a: MainActivity) {
         private const val SPOT = "spot"
         /** A phone that moved this far measures the card again, metres: more than a GPS position wanders at rest. */
         private const val MOVED = 10.0
-        /** A target's dot on the map: its radius, dp. */
-        private const val DOT = 13f
+        /** A target's dot on the map: its radius, dp. Small, to cover little of the map; the number still reads. */
+        private const val DOT = 8f
         private const val TARGET = "#c62f2f"
         private const val SPOT_COLOR = "#5b5f66"
         private const val BLOCKED = "#b36b00"
