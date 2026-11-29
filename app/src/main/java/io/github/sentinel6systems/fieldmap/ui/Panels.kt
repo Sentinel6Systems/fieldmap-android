@@ -85,6 +85,7 @@ enum class Screen(val title: String, val parent: Screen?) {
     PEER("Shared Location", null),
     SERVER("Server", MENU),
     SETTINGS("Settings", MENU),
+    BALLISTICS("Ballistics", MENU),
 }
 
 /**
@@ -263,6 +264,7 @@ class Panels(private val a: MainActivity) {
             Screen.PEER -> peer()
             Screen.SERVER -> server()
             Screen.SETTINGS -> settings()
+            Screen.BALLISTICS -> a.ballisticsMenu(::add)
             Screen.RECORD -> record()
             Screen.NONE -> {}
         }
@@ -287,6 +289,7 @@ class Panels(private val a: MainActivity) {
         add(a.row("Messages", Messaging.store.unread().let { if (it == 0) "No new messages" else "$it new" }) { show(Screen.MESSAGES) })
         add(a.row("Mesh Radio", if (a.prefs.radioAddress == null) "Not Paired" else meshStatus() +
             MeshRadio.nearby().size.let { if (MeshRadio.status == MeshRadio.Status.READY && it > 0) " · $it node${if (it == 1) "" else "s"} nearby" else "" }) { show(Screen.MESH) })
+        if (a.prefs.ballistics) add(a.row("Ballistics", a.ballisticsSummary()) { show(Screen.BALLISTICS) })
         add(a.row("Server", a.prefs.server?.let { ServerAddress.short(it) + " · " + boxState() } ?: "Not Configured") { show(Screen.SERVER) })
         add(a.row("Settings", "Coordinate format: ${a.prefs.coordFormat.title}") { show(Screen.SETTINGS) })
         // The one way to end a shared position for good, besides swiping the app away.
@@ -342,6 +345,10 @@ class Panels(private val a: MainActivity) {
         option("Leg Distances on Map", "Each leg's distance as a label on the line.", p.routeLegLabels) { p.routeLegLabels = it }
         option("Total Distance and Time", "In the route's panel.", p.routeTotals) { p.routeTotals = it }
         option("Leg Details", "Each leg's distance and bearing, in the route's panel.", p.routeLegs) { p.routeLegs = it }
+
+        add(a.label("Ballistics"))
+        add(a.check("Ballistics", "A ballistic calculator for rifle shooters: the scope correction for a shot, and the distance and shot angle between two points on the map. Adds Menu > Ballistics.",
+            p.ballistics) { p.ballistics = it; build() })
     }
 
     /* ---------- saved areas ---------- */

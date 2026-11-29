@@ -177,6 +177,11 @@ class Prefs(context: Context) {
         get() = p.getBoolean("map.grid", false)
         set(v) = p.edit { putBoolean("map.grid", v) }
 
+    /** The ballistic calculator (Menu > Ballistics): off until the person switches it on in Settings. */
+    var ballistics: Boolean
+        get() = p.getBoolean("ballistics.on", false)
+        set(v) = p.edit { putBoolean("ballistics.on", v) }
+
     var routeLegLabels: Boolean
         get() = p.getBoolean("route.legLabels", true)
         set(v) = p.edit { putBoolean("route.legLabels", v) }
