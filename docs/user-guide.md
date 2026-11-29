@@ -632,8 +632,9 @@ the same elevation data, with the same settings and colors:
 - **Radio Coverage**: where a VHF or UHF radio can probably reach from a point.
 
 1. Under **Analysis**, choose **Viewshed** or **Radio Coverage**.
-2. Tap the map to place the **Observer** (the **Transmitter**). **My Location** uses your GPS position;
-   **Observation Position** uses the range card's. Tap again to move it.
+2. Place the **Observer** (the **Transmitter**), one of three ways: **Tap to Place** (tap the map; this is always
+   on), **My Location** (your GPS position) or **OP** (the range card's Observation Position). Tap the map again
+   to move it.
 3. Set the heights and the range. Each height has presets and **Other** for any value.
    - Viewshed: **Observer Height (AGL)** (**Prone**, **Kneeling**, **Standing**) and **Target Height (AGL)**
      (**Ground** means "can I see the ground there"; **Person** or **Building**: something that tall standing there).

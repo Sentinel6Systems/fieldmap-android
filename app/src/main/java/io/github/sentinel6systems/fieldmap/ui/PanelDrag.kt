@@ -58,6 +58,11 @@ class PanelDrag(private val a: MainActivity) {
         if (sizes[part] == Size.BAR) keep(part, unfolded(part))
     }
 
+    /** A taller panel goes down to Low: the map is needed for the next tap. */
+    fun lower() {
+        if (size() > Size.LOW) { keep(part(), Size.LOW); a.place() }
+    }
+
     /** Comms or Ballistics at Full: the panel covers the map, also where it has little to show. */
     fun fills() = held == null && mapless() && size() == Size.FULL
 

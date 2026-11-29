@@ -318,14 +318,22 @@ class TerrainUi(private val a: MainActivity) {
         // The point: tapped on the map, or one the app knows.
         val from = point
         add(a.label(if (radio) "Transmitter" else "Observer"))
-        add(a.body(if (from == null) "Tap the map to place it." else a.coords(from.first, from.second) + " · tap anywhere on the map to try another place", top = 2)
-            .apply { if (from == null) { setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 18f); typeface = android.graphics.Typeface.DEFAULT_BOLD } })
+        // The three ways to place it, side by side: a tap on the map (always on), where the phone is, the range card's position.
         val fix = a.fix()
         val card = a.rangeCard.store.card
-        add(a.buttons(*listOfNotNull(
-            a.button("My Location") { fix?.let { place(it.lat to it.lon) } }.apply { enable(fix != null) },
-            if (card.locked) a.button("Observation Position") { place(card.lockLat!! to card.lockLon!!) } else null,
-        ).toTypedArray(), top = 8))
+        add(a.buttons(
+            a.button("Tap to Place") {
+                a.panelDrag.lower()
+                a.toast(if (radio) "Tap the map where the transmitter is." else "Tap the map where the observer is.")
+            }.apply { isSelected = true; small() },
+            a.button("My Location") { fix?.let { place(it.lat to it.lon) } }.apply { enable(fix != null); small() },
+            a.button("OP") { if (card.locked) place(card.lockLat!! to card.lockLon!!) }.apply {
+                enable(card.locked); small(); contentDescription = "The Range Card's Observation Position"
+            },
+            top = 4,
+        ))
+        add(a.body(if (from == null) "Not placed yet. Tap the map, or use your location or the range card's Observation Position (OP)."
+            else a.coords(from.first, from.second) + " · tap anywhere on the map to try another place", muted = true, top = 6))
 
         /** A height above the ground: the server's presets, and Other for any value. */
         fun heightRow(title: String, now: Double, presets: List<Pair<String, Double>>, set: (Double) -> Unit) {
