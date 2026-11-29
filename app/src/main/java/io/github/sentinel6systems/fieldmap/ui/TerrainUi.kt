@@ -217,15 +217,23 @@ class TerrainUi(private val a: MainActivity) {
     private var style: Style? = null
 
     /**
-     * The colours lie on the ground of the map and under what is drawn on it: on its woods and land use,
-     * under its contours, water, roads, trails, buildings and names, which stay as readable as without.
+     * The colours lie on the ground of the map and under what is drawn on it: on its woods, land use and
+     * water, under its contours, shores, roads, trails, buildings and names, which stay as readable as without.
+     * The map draws its water over its contours: the water's areas are moved down under the colours.
      * A map without such layers (an aerial photo) has them on top of itself, under everything of the app.
      */
     fun addLayers(st: Style, add: (Layer) -> Unit) {
         style = st
         st.addSource(ImageSource(IMAGE, quad(), bitmap()))
         val ground = st.layers.lastOrNull { it is FillLayer && it.sourceLayer.lowercase() in GROUND_LAYERS }
-        (ground?.let { g -> { layer: Layer -> st.addLayerAbove(layer, g.id) } } ?: add)(RasterLayer("fm-terrain", IMAGE).withProperties(rasterFadeDuration(0f), rasterOpacity(opacity.toFloat()), rasterResampling(Property.RASTER_RESAMPLING_NEAREST)))
+        val raster = RasterLayer("fm-terrain", IMAGE).withProperties(rasterFadeDuration(0f), rasterOpacity(opacity.toFloat()), rasterResampling(Property.RASTER_RESAMPLING_NEAREST))
+        if (ground == null) add(raster)
+        else {
+            val water = st.layers.filter { it is FillLayer && it.sourceLayer.lowercase() == "water" }
+            st.addLayerAbove(raster, ground.id)
+            // One after the other just under the colours: in the order they were in.
+            for (w in water) if (st.removeLayer(w)) st.addLayerBelow(w, raster.id)
+        }
         st.addSource(GeoJsonSource(SOURCE, features()))
         val line = Expression.eq(Expression.geometryType(), Expression.literal("LineString"))
         add(LineLayer("fm-terrain-ring-halo", SOURCE).withProperties(lineColor(Color.WHITE), lineWidth(3.5f)).withFilter(line))
