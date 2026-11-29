@@ -536,6 +536,8 @@ class BallisticsUi(private val a: MainActivity) {
         setTextColor(a.color(R.color.ink))
         maxLines = 1
         layoutParams = lp(top = a.dp(2))
+        // On a narrow panel the clicks stay on the line: the type gets smaller.
+        fitWidth(18f)
     }
 
     internal fun other(u: AngleUnit): AngleUnit? = when (store.settings.correction) {

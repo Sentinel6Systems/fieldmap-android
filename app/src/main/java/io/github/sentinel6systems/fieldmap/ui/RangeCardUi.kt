@@ -809,7 +809,7 @@ class RangeCardUi(private val a: MainActivity) {
                     add(bal.correction(Format.up(s.elevation.radians), amount(s.elevation), bal.clicks(s.elevation, rifle.turret, rifle.clickElevation)))
                     add(bal.correction(Format.right(s.windage.radians), amount(s.windage), bal.clicks(s.windage, rifle.turret, rifle.clickWindage)))
                     add(a.mono("Wind " + (if (card.windSpeed <= 0) "none" else windText(card) + String.format(Locale.US, " (%s o'clock)", clock(card.windClock(g.bearing)))) +
-                        " · ${rifle.name} · ${load.name}", 13f))
+                        " · ${rifle.name} · ${load.name}", 13f).fitWidth())
                 }
                 val heights = r.shooterGround != null
                 val lines = buildList {
@@ -820,7 +820,7 @@ class RangeCardUi(private val a: MainActivity) {
                     add("Line of Sight  " + (r.sight?.let { if (it.clear) "Clear" else "Blocked ${f.distance(it.worstIndex * r.step)} from you" } ?: "Not checked"))
                     if (!card.inSector(g.bearing)) add("Sector         Outside the limits")
                 }
-                add(a.mono(lines.joinToString("\n"), 15f, muted = false).apply { setPadding(0, a.dp(10), 0, 0) })
+                add(a.mono(lines.joinToString("\n"), 15f, muted = false).apply { setPadding(0, a.dp(10), 0, 0) }.fitWidth())
                 r.note?.let { add(a.body(it, muted = true, top = 6).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f) }) }
                 add(a.row(if (detailsOpen) "Hide Details" else "Details", null, icon = if (detailsOpen) null else R.drawable.ic_next) { detailsOpen = !detailsOpen; a.panels.rebuild(Screen.RC_TARGET) })
                 if (detailsOpen) details(add, r, s)

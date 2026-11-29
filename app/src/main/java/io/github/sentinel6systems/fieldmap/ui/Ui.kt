@@ -55,6 +55,29 @@ fun Context.mono(text: CharSequence, sizeSp: Float = 14f, muted: Boolean = true)
     setTextColor(color(if (muted) R.color.muted else R.color.ink))
 }
 
+/**
+ * Keeps every line of a text whole on a narrow panel (the phone on its side): the type gets smaller,
+ * down to `minSp`, until the longest line fits the width. Nothing is cut off and nothing wraps.
+ */
+fun <T : TextView> T.fitWidth(minSp: Float = 11f): T = apply {
+    val full = textSize
+    val floor = minSp * resources.displayMetrics.scaledDensity
+    addOnLayoutChangeListener { _, left, _, right, _, _, _, _, _ ->
+        val room = right - left - paddingLeft - paddingRight
+        if (room <= 0) return@addOnLayoutChangeListener
+        val lines = text.split("\n")
+        var start = 0
+        var widest = 0f
+        val measure = android.text.TextPaint(paint).apply { textSize = full }
+        for (line in lines) {
+            widest = maxOf(widest, android.text.Layout.getDesiredWidth(text, start, start + line.length, measure))
+            start += line.length + 1
+        }
+        val want = if (widest <= room) full else (full * room / widest * 0.99f).coerceAtLeast(floor)
+        if (kotlin.math.abs(want - textSize) > 0.5f) post { setTextSize(TypedValue.COMPLEX_UNIT_PX, want) }
+    }
+}
+
 enum class Kind { NORMAL, PRIMARY, DANGER }
 
 fun Context.button(text: String, kind: Kind = Kind.NORMAL, onClick: () -> Unit): TextView = TextView(this).apply {

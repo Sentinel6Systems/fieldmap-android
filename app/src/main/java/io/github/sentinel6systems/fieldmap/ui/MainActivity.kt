@@ -1073,7 +1073,7 @@ class MainActivity : AppCompatActivity() {
         // Upright, the panel covers the lower part, above the bar; on its side, the right part.
         b.panel.updateLayoutParams<FrameLayout.LayoutParams> {
             // On its side, Comms and Ballistics take all the width beside the rail.
-            width = if (!sideways) ViewGroup.LayoutParams.MATCH_PARENT else if (panelDrag.fills()) (b.root.width - barLeft).coerceAtLeast(dp(380)) else dp(380)
+            width = if (!sideways) ViewGroup.LayoutParams.MATCH_PARENT else if (panelDrag.fills()) (b.root.width - barLeft).coerceAtLeast(dp(380)) else sidePanel()
             height = if (sideways) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT
             gravity = if (sideways) Gravity.END else Gravity.BOTTOM
             bottomMargin = barBottom
@@ -1087,6 +1087,9 @@ class MainActivity : AppCompatActivity() {
         b.panel.setPadding(0, if (sideways && !panelDrag.fills()) insets.top else 0, if (sideways) insets.right else 0, if (barBottom > 0) 0 else maxOf(insets.bottom, keyboard))
         layoutMap()
     }
+
+    /** On its side, the panel's width: wide enough for a line of corrections, and never more than half of the screen beside the rail. */
+    private fun sidePanel() = dp(440).coerceAtMost((b.root.width - barLeft) / 2).coerceAtLeast(dp(320))
 
     /** Upright, the panel's usual height: some map always stays in view above it. */
     internal fun normalPanelHeight() = ((b.root.height - insets.top - barBottom) * 0.62f).toInt().coerceAtLeast(dp(260))
