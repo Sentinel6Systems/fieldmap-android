@@ -167,6 +167,6 @@ class ReticleStore(private val root: File) {
     companion object {
         const val GENERIC = "_generic"
         const val MINE = "_mine"
-        private const val GENERIC_VERSION = "1"
+        private const val GENERIC_VERSION = "2"
     }
 }

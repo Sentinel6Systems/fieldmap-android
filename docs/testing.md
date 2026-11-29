@@ -172,6 +172,30 @@ Show on Map, Delete, and a hidden Ungrouped shown again. On a phone with a real 
 Add menu, a circle drawn by one tap, its panel, Show on Map, Delete, and a hidden Ungrouped shown again with the
 arrows in it. Not yet tried: sharing a drawn shape with a real server (sharing was switched off on it).
 
+## Ballistics (0.3.0)
+
+Unit tests (about 60 for the calculator): the trajectory against py-ballisticcalc 3.1.1 (see
+[Ballistics](ballistics.md#how-it-was-checked); within 0.01 MOA to 1,000 yd), the atmosphere against the ICAO
+tables, Vincenty against its published worked example, the magnetic declination against the geomagnetism package,
+tile decoding, the line of sight, the store of rifles and loads, the range card, and reticle packs (made in the
+tests from generic geometry: entry checks, refused packs, paths outside the pack, a 21 MB pack, holds at three
+magnifications on a second-focal-plane reticle).
+
+On an Android 12 phone, with the test build beside the release app, against a fieldmap-server with eastern US data:
+
+- the setup in three steps, a factory load, the zero check and point-blank range, the Shoot panel with typed
+  inputs, the range card on screen and as PDF (Letter)
+- shooter and target in a hilly test area: ground heights, distance, bearing and declination, a ridge shown as
+  blocking, Target from Bearing (045° magnetic became 035° true), Use This Shot
+- an Offline Area with its elevation tile, then a shot inside it with no network: heights and line of sight from
+  the saved tile only
+- the generic reticles, a test pack loaded from a .zip (one entry skipped with its reason), an SFP hold at 10x
+  (beyond the marks: the edge arrow) and 5x, a reticle with unknown units (drawn, no hold), My Reticle
+
+Not tested yet: the GPS position as the shooter in the field, the map distances against survey points and a
+rangefinder, a large area's elevation download, loading a pack from a folder, dark mode, the metric units on the
+phone, and the second solver check (JBM).
+
 ## Not tested yet
 
 A server whose Wi-Fi has no internet, a download of several gigabytes, a long drive or hike, and

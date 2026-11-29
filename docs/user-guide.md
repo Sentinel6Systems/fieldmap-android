@@ -20,8 +20,9 @@ the fieldmap-server machine, and the **local network** is the Wi-Fi or home netw
 12. [Messages](#messages)
 13. [Mesh radio](#mesh-radio)
 14. [NetBird VPN](#netbird-vpn)
-15. [Permissions and privacy](#permissions-and-privacy)
-16. [Troubleshooting](#troubleshooting)
+15. [Ballistics](#ballistics)
+16. [Permissions and privacy](#permissions-and-privacy)
+17. [Troubleshooting](#troubleshooting)
 
 ## Install the app
 
@@ -416,6 +417,84 @@ paired with.
 The server owner can see the device (as "Fieldmap" with its make and model) in their NetBird dashboard. The setup
 key is stored encrypted on the device and never shown. **Unpair Device** deletes it.
 
+## Ballistics
+
+A ballistic calculator for rifle shooters: the scope correction for a shot, and the distance, height and shot angle
+between two points on the map. It is off until you switch it on in **Menu** › **Settings** › **Ballistics**. How it
+works and how it was checked: [Ballistics](ballistics.md).
+
+Units are imperial (yards, inches, fps, °F, inHg) unless you choose **Metric** under **Settings** › **Ballistics**;
+bullet weight is always in grains. Corrections show in MOA and MIL, and in clicks of your turret.
+
+### Set up
+
+**Menu** › **Ballistics** › **Set Up** takes three steps:
+
+1. **Rifle**: name, **Sight Height** (center of the bore to center of the scope), **Zero Distance**, **Twist Rate**
+   and direction, **Turret Units** and **Click Value**.
+2. **Load**: **Factory Load** (published data of common loads), or your own: **Bullet Weight**, **Ballistic
+   Coefficient (BC)** with its **Drag Model** (G1 or G7, as the maker gives it), **Muzzle Velocity**. A factory
+   load's velocity is from the maker's test barrel: chronograph your rifle and change it. **Bullet Length** is
+   needed for spin drift. **Minimum Energy** and **Minimum Velocity** are optional warnings; **Kill Zone** sets the
+   maximum point-blank range.
+3. **Zero**: the path at 25 to 300 yd, the **Maximum Point-Blank Range** for your kill zone, and the zero that gives
+   the longest one. Shoot a group at the zero distance; if it hits where you aim, press **Confirm Zero**.
+
+Rifles and loads can be added and changed later under **Rifles** and **Loads**.
+
+### Shoot
+
+The **Shot** button on the map (or **Menu** › **Ballistics** › **Shoot**) opens the Shoot panel. The correction
+stays at the top while you change the inputs below it:
+
+- **UP 13.5 MOA · 54 Clicks**, **RIGHT 0.8 MOA · 3 Clicks**: dial these, in the turret's units, with the other unit
+  under them.
+- Drop, wind drift, velocity, energy and time of flight; the **Wind Bracket** (5, 10 and 15 mph full value, set in
+  Settings); the **Lead** for a moving target when you enter its speed.
+- Warnings: below your minimum energy or velocity, near the speed of sound, bullet not stable, line of sight blocked.
+
+Inputs: **Distance** (line of sight, as a rangefinder reads it), **Shot Angle** (up +, down −), **Wind Speed** and
+**Wind Direction** (where it comes from, on the clock: 12 from the target, 3 from the right), **Temperature**,
+**Pressure** and **Humidity**. **Pressure Type**: **Station** is the pressure where you are (the phone's barometer
+reads it: **Use Phone Barometer**); a weather report's pressure is **Sea Level** and needs the **Altitude**
+(**Use GPS Altitude**).
+
+### Shooter and target on the map
+
+- In the Shoot panel, tap the map to set the **Target**. Or touch and hold the map and choose **Target** (or
+  **Shooter**) in the Add menu. The shooter is your GPS position unless you set it; **Use GPS for Shooter** goes back.
+- **Target from Bearing**: a compass bearing (**Magnetic**) or a **True** one, and the rangefinder's distance.
+- The panel shows **Line of Sight**, **Horizontal** distance, **Height** difference, **Shot Angle**, **Bearing**
+  (true and magnetic) and the ground heights, and whether the **Line of Sight** is **Clear** or **Blocked**, with
+  the terrain profile. A blocking point is marked on the map.
+- **Shooter Stance** (Prone, Sitting, Standing, Tree Stand) and **Target Height (AGL)** set the heights above the
+  ground.
+- **Use This Shot** puts the distance, angle and direction into the Shoot panel ("From Map").
+
+Heights come from the server's elevation data, which the app keeps for your Offline Areas, so this works with no
+network there. The default data is a 30 m surface model that includes treetops and roofs: use map distances to plan,
+and a rangefinder to shoot. **The map does not show what is behind or near the target. Know your target and what is
+beyond it.**
+
+### Range card
+
+**Menu** › **Ballistics** › **Range Card**: a table from **Start** to **End** every **Step**, in the Shoot panel's
+weather, with the wind's correction for the **Wind** you set. **Export PDF** saves a full page (Letter, or A4 in
+metric) or a **3×5 Card** to tape to the stock.
+
+### Reticle
+
+**Menu** › **Ballistics** › **Reticle**: pick your scope's reticle. The Shoot and Reticle panels then draw it with
+the point to hold on the target, and say what the hold reads on the marks. A hold beyond the reticle's marks shows an
+arrow at the edge: dial instead. For a second-focal-plane (SFP) scope, set the **Magnification** you are using: the
+hold changes with it.
+
+- **Generic** reticles come with the app (MIL Hash, MOA Hash, Mil-Dot, Thick-Thin Crosshair, Fine Crosshair, Simple BDC).
+- **My Reticle** draws your scope's reticle from the spacing in its manual.
+- **Reticle Packs**: **Load .zip File** or **Load Folder** adds a pack of reticles (the format is in
+  [Ballistics](ballistics.md#reticle-pack-format-version-1)). Entries that cannot be used are listed with the
+  reason. A reticle whose units are unknown is drawn without a hold point.
+
 ## Permissions and privacy
 
 | Permission | Why |
@@ -426,6 +505,9 @@ key is stored encrypted on the device and never shown. **Unpair Device** deletes
 | Background location | To keep sharing when the app is not on screen, only while sharing. |
 | Keep awake | For the few seconds it takes to send one location from the background. |
 | Network | To reach your server. Plain `http` is allowed because a server on a local network has no certificate. |
+
+Ballistics keeps your rifles, loads, reticle packs and the shot's positions on the device only. The phone's
+barometer is read only when you press **Use Phone Barometer**.
 
 There is no account, no advertising and no analytics. The app only connects to the server you set, and to the
 server's NetBird network if the owner set one up.

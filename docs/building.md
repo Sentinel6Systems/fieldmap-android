@@ -186,6 +186,8 @@ NetBird network also, the owner deletes it on the NetBird dashboard.
 | `.../mesh/` | The Meshtastic radio: the Bluetooth link (`RadioLink`), finding, pairing and connecting (`MeshRadio`), what the radio needs for the server's mesh (`RadioSetup`), and Location Sharing over the mesh (`MeshShare`, with the messages in `MeshCodec`) |
 | `app/src/main/proto/fieldmap/` | Fieldmap's own messages over the mesh (positions, shared markers, arrows and routes with their Route Options), sent on Meshtastic's private-app port on the server's channel |
 | `.../geo/` | UTM and MGRS, and the MGRS grid on the map (`Grid`); arrows (`Arrows`); shared shapes' outlines and sizes (`Shapes`) and routes (`Routes`: legs, length, time, simplifying a long line, Route Options and what the router is asked; `Router`: lines along roads and trails by the BRouter engine, with its car, hiking and trekking profiles); the GPS source |
+| `.../ballistics/` | The ballistic calculator, with no Android code: the trajectory (`Solver`), drag tables, atmosphere, units, the readout and range card (`Calculator`, `RangeCard`), rifles and loads (`Profiles`), factory loads (`Presets`), geodesy, terrain and line of sight (`Geodesy`, `Terrain`), the magnetic model (`Magnetic`), reticle packs and holds (`Reticles`, `ReticleStore`) |
+| `.../ui/Ballistics.kt`, `ShotMap.kt`, `Elevation.kt`, `ReticleView.kt`, `RangeCardPdf.kt` | The calculator's panels, the shot on the map, elevation tiles and their offline copies, the reticle view, the PDF range card |
 | `app/src/main/res/values*/colors.xml` | The colors of fieldmap-server's `ui/fieldmap.css`, light and dark |
 | `app/src/test/` | Unit tests |
 
@@ -194,7 +196,9 @@ NetBird network also, the owner deletes it on the NetBird dashboard.
 Both projects are by the same authors and under the same license. The app takes from the server project: the
 colors and control shapes of `ui/fieldmap.css`, the mark in the header (`ui/nav.js`), the marker palette
 (`print/src/palette.js`), the UTM/MGRS formulas (`print/src/utm.js`, rewritten in Kotlin and checked against
-it), and the drawings file format (`print/src/drawings.js`).
+it), and the drawings file format (`print/src/drawings.js`). Ballistics takes the terrain code of the print tool
+(`print/src/terrain/core.js`: decoding the elevation tiles, the profile and the line of sight, rewritten in Kotlin)
+and the magnetic model's synthesis of `tools/wmm-update.py` with its WMM-2025 coefficient file.
 
 The way the position button steps through follow modes, and saving a framed area after seeing its size, are
 common in offline map apps (OsmAnd, Organic Maps and others were looked at for how they behave). No code or

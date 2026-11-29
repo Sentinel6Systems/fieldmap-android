@@ -20,6 +20,9 @@ gloves. It shows where you are; it does not give turn-by-turn directions.
   messages, also with the app in the background. Off until you start it.
 - **Mesh Radio**: pair a Meshtastic radio to keep sharing and messaging with nearby devices when nobody can reach
   the server.
+- **Ballistics** (off until switched on): the scope correction for a rifle shot in MOA, MIL and clicks; the distance,
+  height and shot angle between two points on the map from the server's elevation data, and whether the line of
+  sight is clear; range cards as PDF; your scope's reticle with the hold marked, and reticle packs you load.
 
 No account, no advertising, no analytics. The app connects only to the server you set (and its NetBird network, if
 the server owner set one up). It also works with other [TileServer GL](https://github.com/maptiler/tileserver-gl)
@@ -48,6 +51,7 @@ see [building](docs/building.md).
 - [User guide](docs/user-guide.md): connect, offline areas, offline use, markers, pairing, location sharing, NetBird,
   permissions, troubleshooting.
 - [Building](docs/building.md): build from source, the NetBird library, release signing, code layout.
+- [Ballistics](docs/ballistics.md): the model, its sources and checks, and the reticle pack format.
 - [What was tested](docs/testing.md).
 - The server: [fieldmap-server](https://github.com/Sentinel6Systems/fieldmap-server) and its user guide.
 
@@ -70,6 +74,11 @@ see [building](docs/building.md).
   [wireguard-go](https://git.zx2c4.com/wireguard-go) (MIT), [gVisor](https://gvisor.dev) (Apache License 2.0),
   [Pion](https://github.com/pion) (MIT) and [gRPC-Go](https://github.com/grpc/grpc-go) (Apache License 2.0).
   [nblink/LICENSES.md](nblink/LICENSES.md) lists all of them with their licenses.
+- Ballistics: the standard G1 and G7 drag tables as tabulated in
+  [py-ballisticcalc](https://github.com/o-murphy/py-ballisticcalc) (LGPL-3.0); the World Magnetic Model of NOAA NCEI
+  and the British Geological Survey (public domain); factory load data from the makers' published pages (product
+  names are their owners' trademarks); reticles drawn with [AndroidSVG](https://github.com/BigBadaboom/androidsvg)
+  (Apache License 2.0). See [Ballistics](docs/ballistics.md#sources-and-credits).
 - Meshtastic radios: the message definitions of [Meshtastic](https://github.com/meshtastic/protobufs) (GPL-3.0),
   downloaded by the build at a pinned release and made into Kotlin classes by [Wire](https://github.com/square/wire)
   (Apache License 2.0). The repository holds no Meshtastic files.
