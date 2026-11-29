@@ -384,11 +384,11 @@ class MainActivity : AppCompatActivity() {
             panels.cameraIdle()
             rangeCard.cameraIdle()
         }
-        // A finger moving the map lets go of the range card's locked view, as it lets go of the followed position.
+        // The range card's locked view: a finger moves the map to look around, and it goes back when the finger lifts.
         m.addOnMoveListener(object : MapLibreMap.OnMoveListener {
-            override fun onMoveBegin(detector: org.maplibre.android.gestures.MoveGestureDetector) = rangeCard.mapMoved()
+            override fun onMoveBegin(detector: org.maplibre.android.gestures.MoveGestureDetector) {}
             override fun onMove(detector: org.maplibre.android.gestures.MoveGestureDetector) {}
-            override fun onMoveEnd(detector: org.maplibre.android.gestures.MoveGestureDetector) {}
+            override fun onMoveEnd(detector: org.maplibre.android.gestures.MoveGestureDetector) = rangeCard.mapReleased()
         })
         m.addOnMapClickListener { tapped(it) }
         layoutMap()

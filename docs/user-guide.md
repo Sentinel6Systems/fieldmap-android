@@ -501,9 +501,10 @@ puts the map in range card mode until you press another bar item:
 - A small north arrow shows at the top left while the map is turned. Leave the Range Card and north is up again.
 - **Lock** (the button on the map, under the zoom buttons) holds this view: your position stays at the bottom
   center whatever the panel does and however you turn the phone. It is on after you set the position or the sector.
-  Move the map with a finger and it lets go: the map then stays exactly where you put it, also after you used
-  another part of the app and came back. Press **Lock** to return to the card's view, at the zoom
-  the map has. While it is locked, the zoom buttons and two fingers still zoom: your position stays in its place.
+  While it is on, drag the map with one finger to look around: it goes back when you lift the finger. Two fingers
+  (and the zoom buttons) zoom in and out with your position staying in its place. Press **Lock** again to let go:
+  the map then stays exactly where you put it, also after you used another part of the app and came back. Press
+  **Lock** once more to return to the card's view, at the zoom the map has.
 - **Set Sector** asks for the limits again; **Clear Sector** removes them. A target outside the limits says
   **Outside**.
 

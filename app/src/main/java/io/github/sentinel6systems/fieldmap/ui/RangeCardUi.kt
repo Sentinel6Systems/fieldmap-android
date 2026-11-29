@@ -112,9 +112,10 @@ class RangeCardUi(private val a: MainActivity) {
 
     /**
      * The map is locked to the card's view (the Lock button on the map, in range card mode): the
-     * position stays at the bottom centre, whatever the panel and the phone's turning do. Moving the
-     * map with a finger lets go; then the map stays where it was put, also after another part of the
-     * app was open in between.
+     * position stays at the bottom centre, whatever the panel and the phone's turning do. A finger
+     * moves the map to look around, and it goes back when the finger lifts; two fingers zoom about the
+     * position. Lock pressed again lets go: then the map stays where it is put, also after another
+     * part of the app was open in between.
      */
     private var viewLocked = true
     /** Where the map was when the Range Card was left unlocked: it opens there again. */
@@ -127,13 +128,20 @@ class RangeCardUi(private val a: MainActivity) {
         viewLocked = !viewLocked
         button()
         // Locked at the zoom the map has: only the position and the turn go back to their place.
-        if (viewLocked) { viewZoom = a.map?.cameraPosition?.zoom ?: viewZoom; viewNow() }
+        if (viewLocked) { viewZoom = a.map?.cameraPosition?.zoom ?: viewZoom; viewNow() } else focus(null)
     }
 
-    /** A finger moved the map: the locked view lets go. */
-    fun mapMoved() {
-        if (holdsButton && viewLocked) { viewLocked = false; button() }
+    /** The finger that moved the map lifted: the locked view goes back to its place, at the zoom two fingers may have set. */
+    fun mapReleased() {
+        if (!holdsButton || !viewLocked) return
+        val zoom = a.map?.cameraPosition?.zoom
+        val was = movedTo
+        if (zoom != null && was != null && abs(zoom - was) > 0.02) viewZoom = zoom
+        viewNow()
     }
+
+    /** Where two fingers (and a double tap) zoom about: the position's place on the screen while locked, else where the fingers are. */
+    private fun focus(at: android.graphics.PointF?) { a.map?.uiSettings?.focalPoint = at }
 
     /** The position button as the card's Lock, shown beside an open panel; without a position or sector it is Navigate's again. */
     fun button() {
@@ -362,6 +370,8 @@ class RangeCardUi(private val a: MainActivity) {
         if (a.follow != Follow.FREE) a.setFollow(Follow.FREE)
         turned = facing != null
         compass()
+        // Locked, two fingers zoom about the position: it stays where it is on the screen.
+        focus(if (!viewLocked) null else android.graphics.PointF((pad[0] + w / 2).toFloat(), (pad[1] + if (facing != null) h - edge else h / 2.0).toFloat()))
         movedTo = zoom
         arrived = false
         m.animateCamera(CameraUpdateFactory.newCameraPosition(
@@ -388,6 +398,7 @@ class RangeCardUi(private val a: MainActivity) {
     /** Out of the card's view: north is up again. */
     private fun northUp() {
         turned = false
+        focus(null)
         compass()
         a.map?.let { if (it.cameraPosition.bearing != 0.0 && a.follow == Follow.FREE) it.animateCamera(CameraUpdateFactory.bearingTo(0.0), 300) }
     }
