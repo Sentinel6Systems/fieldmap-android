@@ -188,6 +188,8 @@ class Panels(private val a: MainActivity) {
      */
     fun openSection(section: Section) {
         if (screen.section == section) return show(Screen.NONE)
+        // Markers from the bar starts with the whole list; Back from an item keeps what Filter found.
+        if (section == Section.MARKERS) markersSheet.clearFilter()
         show(when (section) {
             Section.MENU -> Screen.MENU
             Section.MAP -> Screen.MAP
@@ -1028,7 +1030,18 @@ class Panels(private val a: MainActivity) {
             if (enter) send()
             enter
         }
-        add(a.button("Send", Kind.PRIMARY) { send() }.apply { layoutParams = lp(top = a.dp(8)) })
+        add(a.buttons(a.button("Insert My Location") { insertLocation(text) }, a.button("Send", Kind.PRIMARY) { send() }, top = 8))
+    }
+
+    /** Your location in the coordinate format in use, where the cursor is in the message. Only from a GPS fix: the map's centre is not where you are. */
+    private fun insertLocation(text: EditText) {
+        val fix = a.fix() ?: return a.toast("No GPS fix yet: your location is not known.")
+        val at = text.selectionEnd.coerceIn(0, text.length())
+        val before = text.text.subSequence(0, at)
+        val piece = (if (before.isNotEmpty() && !before.last().isWhitespace()) " " else "") + a.coords(fix.lat, fix.lon)
+        if (text.length() + piece.length > Message.MAX) return a.toast("No room for your location: a message has at most ${Message.MAX} characters.")
+        text.text.insert(at, piece)
+        text.setSelection(at + piece.length)
     }
 
     /** The messages of the open conversation, the latest 50; built again only when they changed. */

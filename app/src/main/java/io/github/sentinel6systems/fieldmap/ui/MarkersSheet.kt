@@ -33,7 +33,12 @@ class MarkersSheet(private val a: MainActivity, private val p: Panels) {
 
     /* ---------- markers ---------- */
 
-    /** Markers: Add Marker Here, New Route, Track Recording, then every item under its group, New Group, Import and Export. */
+    // What Filter holds; kept while the panel is built again (a group folded, an item back from its panel).
+    private var filter = ""
+
+    fun clearFilter() { filter = "" }
+
+    /** Markers: Add Marker Here, New Route, Track Recording, Filter, then every item under its group, New Group, Import and Export. */
     fun markers() {
         val list = a.markers.markers
         val shapes = a.shapes.shapes
@@ -42,27 +47,47 @@ class MarkersSheet(private val a: MainActivity, private val p: Panels) {
         recordingCard()
         if (list.isEmpty() && shapes.isEmpty()) add(a.body("No markers. To add one, touch and hold the map, then choose Marker, Arrow, Circle, Rectangle, " +
             "Polygon or Route. The place you hold is its first point. Add Marker Here puts one at your location.", muted = true, top = 12))
+        else add(a.field("Filter by Name or Kind", filter) { p.hideKeyboard() }.apply {
+            layoutParams = lp(top = a.dp(14))
+            setSelectAllOnFocus(false)
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(t: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(t: CharSequence?, start: Int, before: Int, count: Int) {}
+                override fun afterTextChanged(t: android.text.Editable?) { filter = t.toString(); applyFilter() }
+            })
+        })
+        found.clear()
         // Under their groups, as on the map in the browser: Ungrouped first when it has items, then the groups in the order they were first seen.
         for (name in listOf("") + a.groups().map { it.name }) {
             val items = list.filter { it.group == name }
             val inShapes = shapes.filter { it.group == name }
             if (name.isEmpty() && items.isEmpty() && inShapes.isEmpty()) continue
             val g = a.groupState(name)
-            add(groupHeading(g, items.size + inShapes.size))
-            if (g.closed) continue
-            if (items.isEmpty() && inShapes.isEmpty()) add(a.body("Empty. To move an item here, open it and tap Group.", muted = true, top = 4))
+            val group = Found(groupHeading(g, items.size + inShapes.size).also(::add), g.closed)
+            found += group
+            // A folded group's items are there too, out of sight, for Filter to find.
+            if (items.isEmpty() && inShapes.isEmpty()) group.empty = a.body("Empty. To move an item here, open it and tap Group.", muted = true, top = 4).also(::add)
             for (m in items.asReversed()) {
+                val kind = when {
+                    m.track != null -> "Track"
+                    m.route != null -> "Route"
+                    m.isArrow -> "Arrow"
+                    else -> "Marker"
+                }
                 val where = when {
                     m.track != null -> TrackStats(m.track.segments).let { "Track · " + a.distanceText(it.meters) + " · " + Routes.timeText((it.seconds / 60).toInt()) }
                     m.route != null -> "Route · " + a.distanceText(a.routeLines.legs(m.route).sumOf { Routes.length(it.line) }) + " · ${m.route.points.size} points"
                     m.isArrow -> "Arrow · " + a.arrowDetail(m)
                     else -> a.coords(m.lat, m.lon, brief = true)
                 }
-                add(a.row(m.label.ifEmpty { "Unnamed" }, where + if (m.shared) " · Shared" else "", dot = Color.parseColor(m.color)) { a.openMarker(m.id, fromList = true) })
+                group.items += a.row(m.label.ifEmpty { "Unnamed" }, where + if (m.shared) " · Shared" else "", dot = Color.parseColor(m.color)) { a.openMarker(m.id, fromList = true) }
+                    .also(::add) to "${m.label} $kind"
             }
-            for (s in inShapes) add(a.row(s.label.ifEmpty { "Unnamed" }, Shapes.name(s) + " · " + Shapes.summary(s, a.imperial) + if (s.shared) " · Shared" else "",
-                dot = Color.parseColor(s.color)) { a.openShape(s.id, fromList = true) })
+            for (s in inShapes) group.items += a.row(s.label.ifEmpty { "Unnamed" }, Shapes.name(s) + " · " + Shapes.summary(s, a.imperial) + if (s.shared) " · Shared" else "",
+                dot = Color.parseColor(s.color)) { a.openShape(s.id, fromList = true) }.also(::add) to "${s.label} ${Shapes.name(s)}"
         }
+        none = a.body("No item matches.", muted = true, top = 12).also(::add)
+        applyFilter()
         add(a.label("Groups and Files"))
         add(a.body("Export writes a GeoJSON file for other map apps; on the server's map, open it with Import in the Markers tab.", muted = true))
         add(a.buttons(
@@ -70,6 +95,36 @@ class MarkersSheet(private val a: MainActivity, private val p: Panels) {
             a.button("Import") { a.loadMarkersFile() },
             a.button("Export") { a.saveMarkersFile() }.apply { enable(list.isNotEmpty()) },
         ))
+    }
+
+    /** A group of the list as built: its heading, its items with the words Filter looks in, and the line of an empty group. */
+    private class Found(val heading: View, val closed: Boolean) {
+        val items = ArrayList<Pair<View, String>>()
+        var empty: View? = null
+    }
+    private val found = ArrayList<Found>()
+    private var none: View? = null
+
+    /**
+     * Shows what Filter finds: the items whose name or kind has the words typed, open under their
+     * groups (folded ones too), and no group without one. With nothing typed, the list as it is.
+     */
+    private fun applyFilter() {
+        val words = filter.trim().lowercase().split(" ").filter { it.isNotEmpty() }
+        var any = false
+        for (g in found) {
+            var shown = 0
+            for ((v, text) in g.items) {
+                val hit = words.isNotEmpty() && text.lowercase().let { t -> words.all { it in t } }
+                val on = if (words.isEmpty()) !g.closed else hit
+                v.visibility = if (on) View.VISIBLE else View.GONE
+                if (hit) shown++
+            }
+            g.heading.visibility = if (words.isEmpty() || shown > 0) View.VISIBLE else View.GONE
+            g.empty?.visibility = if (words.isEmpty() && !g.closed) View.VISIBLE else View.GONE
+            if (shown > 0) any = true
+        }
+        none?.visibility = if (words.isNotEmpty() && !any) View.VISIBLE else View.GONE
     }
 
     /* ---------- groups ---------- */

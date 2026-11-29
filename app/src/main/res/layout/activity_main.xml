@@ -271,41 +271,56 @@
         android:orientation="vertical"
         android:visibility="gone">
 
-        <LinearLayout
+        <!-- The heading: Back, the title, Close. Dragged up or down it makes the panel taller or shorter (PanelDrag). -->
+        <FrameLayout
+            android:id="@+id/panelHead"
             android:layout_width="match_parent"
-            android:layout_height="56dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:layout_height="56dp">
 
-            <ImageView
-                android:id="@+id/panelBack"
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:background="?android:attr/selectableItemBackground"
-                android:contentDescription="@string/back"
-                android:padding="16dp"
-                android:src="@drawable/ic_back"
-                app:tint="@color/ink" />
+            <View
+                android:id="@+id/panelHandle"
+                android:layout_width="36dp"
+                android:layout_height="4dp"
+                android:layout_gravity="top|center_horizontal"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_handle" />
 
-            <TextView
-                android:id="@+id/panelTitle"
-                style="@style/Label"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:textColor="@color/ink"
-                android:textSize="14sp" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-            <ImageView
-                android:id="@+id/panelClose"
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:background="?android:attr/selectableItemBackground"
-                android:contentDescription="@string/close"
-                android:padding="16dp"
-                android:src="@drawable/ic_close"
-                app:tint="@color/ink" />
-        </LinearLayout>
+                <ImageView
+                    android:id="@+id/panelBack"
+                    android:layout_width="56dp"
+                    android:layout_height="56dp"
+                    android:background="?android:attr/selectableItemBackground"
+                    android:contentDescription="@string/back"
+                    android:padding="16dp"
+                    android:src="@drawable/ic_back"
+                    app:tint="@color/ink" />
+
+                <TextView
+                    android:id="@+id/panelTitle"
+                    style="@style/Label"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:textColor="@color/ink"
+                    android:textSize="14sp" />
+
+                <ImageView
+                    android:id="@+id/panelClose"
+                    android:layout_width="56dp"
+                    android:layout_height="56dp"
+                    android:background="?android:attr/selectableItemBackground"
+                    android:contentDescription="@string/close"
+                    android:padding="16dp"
+                    android:src="@drawable/ic_close"
+                    app:tint="@color/ink" />
+            </LinearLayout>
+        </FrameLayout>
 
         <!-- The pages of a part side by side (Team: Sharing, Messages, Mesh Radio); gone elsewhere. -->
         <LinearLayout

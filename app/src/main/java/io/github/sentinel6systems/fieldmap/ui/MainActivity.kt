@@ -186,6 +186,7 @@ class MainActivity : AppCompatActivity() {
     internal lateinit var panels: Panels
     internal lateinit var bar: Bar
         private set
+    private val panelDrag = PanelDrag(this)
     /** The bar's Ballistics: the ballistic calculator's panels. */
     internal val ballistics by lazy { BallisticsUi(this) }
     internal lateinit var routes: RouteEditor
@@ -230,6 +231,7 @@ class MainActivity : AppCompatActivity() {
     private var ticks = 0
     private var insets = androidx.core.graphics.Insets.NONE
     private var keyboard = 0
+    internal val keyboardUp get() = keyboard > 0
     private var lastAreasDraw = 0L
     private var mapPadding = DoubleArray(4)         // left, top, right, bottom
     private var remoteChecked = 0L
@@ -293,6 +295,7 @@ class MainActivity : AppCompatActivity() {
         b.mesh.setOnClickListener { panels.show(Screen.MESH) }
         b.panelClose.setOnClickListener { panels.show(Screen.NONE) }
         b.panelBack.setOnClickListener { panels.back() }
+        panelDrag.attach(b.panelHead, b.panelTitle)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when {
@@ -1002,7 +1005,7 @@ class MainActivity : AppCompatActivity() {
     /** Feet and miles where they are used on the road, else metres and kilometres. */
     internal val imperial = Locale.getDefault().country in setOf("US", "GB", "LR", "MM")
 
-    private val sideways get() = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    internal val sideways get() = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     // What the bar covers: its height at the foot (upright) or its width at the left (on its side); 0 while it is away.
     private var barBottom = 0
@@ -1044,12 +1047,19 @@ class MainActivity : AppCompatActivity() {
             gravity = if (sideways) Gravity.END else Gravity.BOTTOM
             bottomMargin = barBottom
         }
-        b.panel.maxHeight = if (sideways) Int.MAX_VALUE else ((b.root.height - insets.top - barBottom) * 0.62f).toInt().coerceAtLeast(dp(260)) + keyboard
+        b.panel.maxHeight = if (sideways) Int.MAX_VALUE else panelDrag.height() + keyboard
         // A part with pages side by side (Team) keeps one height, so that its tabs stay where the finger is.
         b.panel.minimumHeight = if (!sideways && keyboard == 0 && b.panelTabs.visibility == View.VISIBLE) b.panel.maxHeight else 0
+        b.panelHandle.visibility = if (sideways) View.GONE else View.VISIBLE
         b.panel.setPadding(0, if (sideways) insets.top else 0, if (sideways) insets.right else 0, if (barBottom > 0) 0 else maxOf(insets.bottom, keyboard))
         layoutMap()
     }
+
+    /** Upright, the panel's usual height: some map always stays in view above it. */
+    internal fun normalPanelHeight() = ((b.root.height - insets.top - barBottom) * 0.62f).toInt().coerceAtLeast(dp(260))
+
+    /** Upright, all the room there is for the panel: between the strip and the bar. */
+    internal fun panelRoom() = b.root.height - b.top.height - barBottom
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
@@ -1096,6 +1106,8 @@ class MainActivity : AppCompatActivity() {
         // keyboard held it: no map would be left in view, and the map would jump. Wait for the
         // panel's own layout, which comes here again.
         if (top + bottom > h - dp(40)) return
+        // While the panel is dragged, the map stays put; it moves once, where the panel settles.
+        if (panelDrag.held != null) return
         val padding = doubleArrayOf(left.toDouble(), top.toDouble(), right.toDouble(), bottom.toDouble())
         if (!padding.contentEquals(mapPadding)) {
             mapPadding = padding

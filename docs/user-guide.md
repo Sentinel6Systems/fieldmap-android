@@ -91,11 +91,16 @@ The bar along the foot of the map (down the left side when the phone lies on its
 opens that part's panel; a second tap closes it. The bar steps aside while a panel opened from the map (a marker, a
 drawing, a route, a person) is open.
 
+Drag a panel's heading (the short line at its top) up to make it taller, up to the strip, or down to make it
+shorter so more map shows, for example while you pick a target in Shoot. It settles at **Low**, **Normal** or
+**Full**, and each part keeps its height until you exit. Drag it far down to close it. With TalkBack, the panel's
+title has **Taller** and **Shorter** actions.
+
 | Bar | What is there |
 |---|---|
 | **Menu** | **Server**, **Settings**, and **Exit**. |
 | **Map** | **Map Style**, **Offline Areas** (**Download Area** and the list), and **Layers**: **MGRS Grid Lines**, **Mesh Nodes** (with a paired radio), **Direction Indicators** and **Leg Distances on Map**. |
-| **Markers** | **Add Marker Here**, **New Route**, **Record Track** (while recording: **Pause**, **Stop** and the **Point Interval**), your markers, arrows, routes, tracks and shapes by group, then **New Group**, **Import** and **Export**. |
+| **Markers** | **Add Marker Here**, **New Route**, **Record Track** (while recording: **Pause**, **Stop** and the **Point Interval**), a filter, your markers, arrows, routes, tracks and shapes by group, then **New Group**, **Import** and **Export**. |
 | **Team** | Three pages: **Sharing** (your location and the other devices), **Messages** and **Mesh Radio**. It opens on Messages while some are new. |
 | **Ballistics** | Only while Ballistics is switched on (see [Ballistics](#ballistics)). |
 
@@ -207,6 +212,8 @@ Groups keep items together for a task, for example **Water Points** or **Danger 
 as on the server's map. **Markers** lists the items under their groups: **Ungrouped** first (when it
 has items), then each group.
 
+- Type in **Filter by Name or Kind** to show only the items whose name or kind (Marker, Arrow, Route, Track,
+  Circle…) has those words, folded groups included. Opening **Markers** from the bar clears it.
 - **New Group** adds an empty group. New items go to **Ungrouped**. To move an item, open it and tap **Group**
   (choose **New Group…** to make one and move the item into it).
 - Tap a group's name to fold or open it. The box in front of it shows or hides the group's items on the map. The
@@ -384,7 +391,8 @@ can't be reached. Messages through the server need **Location Sharing and Messag
 1. Go to **Team** › **Messages**, or press **Send Message** on someone's **Shared Location** panel.
 2. Choose a conversation: **All Devices** goes to all devices of this server; **Direct Messages** lists the
    people you can write to directly; **Public Channel** is the public mesh channel (only with a paired radio).
-3. Type up to 140 characters under **New Message** and press **Send**, or the keyboard's Enter.
+3. Type up to 140 characters under **New Message** and press **Send**, or the keyboard's Enter. **Insert My
+   Location** puts your GPS location, in the coordinate format in use, where the cursor is.
 
 A line under the field says how the message will go (through the server, over the mesh, or waiting for either).
 Each message shows **Waiting**, **Sent (Server)**, **Sent (Mesh)**, **Delivered**, or for a group **Delivered to
@@ -497,7 +505,7 @@ reads it: **Use Phone Barometer**); a weather report's pressure is **Sea Level**
 
 ### Shooter and target on the map
 
-- In the Shoot panel, tap the map to set the **Target**. Or touch and hold the map and choose **Target** (or
+- In the Shoot panel, tap the map to set the **Target** (drag the panel down for more map). Or touch and hold the map and choose **Target** (or
   **Shooter**) in the Add menu. The shooter is your GPS position unless you set it; **Use GPS for Shooter** goes back.
 - **Target from Bearing**: a compass bearing (**Magnetic**) or a **True** one, and the rangefinder's distance.
 - The panel shows **Line of Sight**, **Horizontal** distance, **Height** difference, **Shot Angle**, **Bearing**
