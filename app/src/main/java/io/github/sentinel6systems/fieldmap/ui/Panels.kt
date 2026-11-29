@@ -404,7 +404,7 @@ class Panels(private val a: MainActivity) {
             fix.acc?.let { "GPS ±" + a.heightText(it.coerceAtLeast(1.0)) },
             fix.alt?.let { "Altitude " + a.heightText(it) },
             fix.speed?.takeIf { it > 1.0 }?.let { v ->
-                (if (a.imperial) "${(v * 2.23694).toInt()} mph" else "${(v * 3.6).toInt()} km/h") + (fix.course?.let { " " + Routes.bearingText(it) } ?: "")
+                (if (a.imperial) "${(v * 2.23694).toInt()} mph" else "${(v * 3.6).toInt()} km/h") + (fix.course?.let { " " + a.bearingText(it, fix.lat, fix.lon) } ?: "")
             },
         ).joinToString(" · ")
         for ((f, line) in positionLines) line.text = Coords.text(at.first, at.second, f)
@@ -564,10 +564,10 @@ class Panels(private val a: MainActivity) {
             }
             if (a.prefs.routeLegs) {
                 add(a.label("Legs"))
-                // Each leg's length as it is drawn (along the road when it follows one), and the true bearing from point to point.
+                // Each leg's length as it is drawn (along the road when it follows one), and the bearing from point to point, magnetic and grid.
                 for ((i, leg) in a.routeLines.legs(m.route).withIndex()) {
                     val bearing = Routes.legs(listOf(points[i], points[i + 1])).first().bearing
-                    add(a.mono("${i + 1} → ${i + 2}   " + a.distanceText(Routes.length(leg.line)) + " · " + Routes.bearingText(bearing), 15f, muted = false)
+                    add(a.mono("${i + 1} → ${i + 2}   " + a.distanceText(Routes.length(leg.line)) + " · " + a.bearingText(bearing, points[i].first, points[i].second), 15f, muted = false)
                         .apply { setPadding(0, a.dp(3), 0, a.dp(3)) })
                 }
             }

@@ -8,6 +8,8 @@ import org.maplibre.android.style.layers.PropertyFactory.lineCap
 import kotlin.math.roundToInt
 import io.github.sentinel6systems.fieldmap.geo.Arrows
 import io.github.sentinel6systems.fieldmap.geo.Routes
+import io.github.sentinel6systems.fieldmap.ballistics.Magnetic
+import java.time.LocalDate
 import io.github.sentinel6systems.fieldmap.data.PlannedRoute
 import io.github.sentinel6systems.fieldmap.data.RouteType
 import io.github.sentinel6systems.fieldmap.data.Recording
@@ -334,6 +336,7 @@ class MainActivity : AppCompatActivity() {
         areas.onChange = ::areasChanged
         areas.onSaved = { toast("Area downloaded: ${it.name} (${bytesText(it.bytes)})"); syncRouting(); ballistics.syncAreas() }
         areas.load()
+        loadMagnetic()
 
         followChanged()
         updateStatus()
@@ -769,11 +772,23 @@ class MainActivity : AppCompatActivity() {
     /** An arrow's ends show while it is the one chosen. */
     private fun arrowEndsFilter() = Expression.all(Expression.eq(Expression.get("part"), Expression.literal("end")), selectedFilter())
 
-    /** An arrow's length and bearing, as on the print tool: "350 m · 042°T". */
+    /** An arrow's length and bearing, magnetic and grid from its start: "350 m · 045°M · 040°G". */
     private fun arrowText(m: Marker): String {
         val (distance, bearing) = Arrows.inverse(m.lat, m.lon, m.endLat ?: m.lat, m.endLon ?: m.lon)
-        return distanceText(distance) + String.format(Locale.US, " · %03d°T", bearing.roundToInt() % 360)
+        return distanceText(distance) + " · " + bearingText(bearing, m.lat, m.lon)
     }
+
+    /** The magnetic model for Navigate's bearings (the server's when it is newer, else the app's WMM); null until it is loaded. */
+    private var magneticModel: Magnetic? = null
+
+    /** Loads it, again for a new server; the bearings on the map follow. */
+    private fun loadMagnetic() {
+        scope.launch { magneticModel = ballistics.shot.elevation.magnetic(prefs.server); markersChanged() }
+    }
+
+    /** A true bearing from a place as Navigate shows it: magnetic and grid, "045°M · 040°G". */
+    internal fun bearingText(bearing: Double, lat: Double, lon: Double): String =
+        Routes.bearingText(bearing, lat, lon, magneticModel?.declination(lat, lon, 0.0, Magnetic.year(LocalDate.now())))
 
     /** Feet and miles, or meters and kilometers. */
     internal fun distanceText(meters: Double): String = if (imperial) {
@@ -1438,6 +1453,7 @@ class MainActivity : AppCompatActivity() {
         val first = prefs.server != found.base
         if (first) sharing.serverChanged()
         prefs.server = found.base
+        if (first) loadMagnetic()
         prefs.styles = found.styles
         Http.route = Route.LAN
         applyRemote()
@@ -2029,15 +2045,15 @@ class MainActivity : AppCompatActivity() {
         routeSquaresChanged()
     }
 
-    /** Distance and true bearing from the phone to a place, in words; null without a position. `brief`: for one line of a list. */
+    /** Distance and bearing (magnetic and grid) from the phone to a place, in words; null without a position. `brief`: for one line of a list. */
     internal fun fromHere(lat: Double, lon: Double, brief: Boolean = false): String? {
         val here = lastLocation() ?: return null
         val out = FloatArray(2)
         Location.distanceBetween(here.latitude, here.longitude, lat, lon, out)
         if (out[0] < 5) return "At your location"
-        val bearing = ((out[1] + 360) % 360).toInt()
+        val bearing = bearingText((out[1] + 360) % 360.0, here.latitude, here.longitude)
         val far = distanceText(out[0].toDouble())
-        return String.format(Locale.US, if (brief) "%s, bearing %03d°" else "%s from you, bearing %03d° true", far, bearing)
+        return String.format(Locale.US, if (brief) "%s, bearing %s" else "%s from you, bearing %s", far, bearing)
     }
 
     /** The group Export Group writes (null: everything); "" is Ungrouped. */

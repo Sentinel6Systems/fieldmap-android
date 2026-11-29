@@ -1,5 +1,6 @@
 package io.github.sentinel6systems.fieldmap
 
+import io.github.sentinel6systems.fieldmap.geo.Routes
 import io.github.sentinel6systems.fieldmap.geo.Utm
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -23,6 +24,32 @@ class UtmTest {
         }
         assertEquals(0.0, Utm.convergence(40.0, -75.0), 1e-9)
         assertEquals(1.2859, Utm.convergence(40.0, -73.0), 0.001)
+    }
+
+    /** A grid bearing is the true one less the convergence, kept in 0-360, and there is none where MGRS has no UTM grid. */
+    @Test fun gridBearingsTurnWithTheGrid() {
+        assertEquals(88.714, Utm.gridBearing(90.0, 40.0, -73.0)!!, 0.001)
+        assertEquals(90.0, Utm.gridBearing(90.0, 40.0, -75.0)!!, 1e-9)
+        // Across north both ways: east of the central meridian a bearing just east of north goes below 360,
+        // west of it one just west of north goes past 0.
+        assertEquals(359.714, Utm.gridBearing(1.0, 40.0, -73.0)!!, 0.001)
+        assertEquals(0.865, Utm.gridBearing(359.0, 40.0, -77.9)!!, 0.002)
+        // Southern hemisphere: the grid turns the other way.
+        assert(Utm.gridBearing(90.0, -33.5, 154.0)!! > 90.0)
+        assertNull(Utm.gridBearing(45.0, 85.0, 0.0))
+        assertNull(Utm.gridBearing(45.0, -81.0, 0.0))
+    }
+
+    /** Navigate's bearings: magnetic, then grid from the same place, each rounded on its own; true only when neither is known. */
+    @Test fun bearingTextShowsMagneticAndGrid() {
+        // 13° W declination: magnetic is the true bearing plus 13.
+        assertEquals("103°M · 089°G", Routes.bearingText(90.0, 40.0, -73.0, -13.0))
+        assertEquals("355°M · 000°G", Routes.bearingText(1.0, 40.0, -73.0, 6.0))
+        assertEquals("000°M · 001°G", Routes.bearingText(359.0, 40.0, -77.9, -0.8))
+        // Before the magnetic model is loaded, grid alone; above the UTM grid, magnetic alone.
+        assertEquals("089°G", Routes.bearingText(90.0, 40.0, -73.0, null))
+        assertEquals("035°M", Routes.bearingText(45.0, 85.0, 0.0, 10.0))
+        assertEquals("045°T", Routes.bearingText(45.0, 85.0, 0.0, null))
     }
 
     private class Case(val lat: Double, val lon: Double, val mgrs: String, val mgrs4: String, val easting: Double, val northing: Double)

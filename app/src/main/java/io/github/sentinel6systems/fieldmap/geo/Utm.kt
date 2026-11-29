@@ -77,6 +77,15 @@ object Utm {
         return Math.toDegrees(kotlin.math.atan(tan((lon - central) * D2R) * sin(lat * D2R)))
     }
 
+    /**
+     * The grid bearing (0-360) of a true one from a position: what a protractor reads on the map's
+     * MGRS grid. Null outside the UTM latitudes, where MGRS has no such grid.
+     */
+    fun gridBearing(bearing: Double, lat: Double, lon: Double): Double? {
+        if (lat < -80 || lat >= 84 || abs(lon) > 180) return null
+        return ((bearing - convergence(lat, lon)) % 360 + 360) % 360
+    }
+
     /** Latitude band letter (C..X, no I or O). */
     fun bandFor(lat: Double): Char {
         val i = floor((lat + 80) / 8).toInt()

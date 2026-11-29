@@ -204,6 +204,12 @@ Tap your position in the top strip for **Add Marker Here**: a marker at your loc
   corner again or press **Finish Shape**; a polygon needs at least 3 corners.
 - **Route:** **New Route** with its first point where you held (see [Routes](#routes)).
 
+**Bearings** on the map are given twice: magnetic (**M**, for a compass) and grid (**G**, for a protractor on the
+MGRS grid), for example **045°M · 040°G**. This is so for the distance and bearing from you, arrows, route legs and
+your direction of travel. Each is measured from where the line starts (your position, the arrow's start, the leg's
+first point). Magnetic comes from the World Magnetic Model in the app, or the server's newer one; until it is
+loaded, only grid shows. Near the poles, outside the MGRS grid, only magnetic shows.
+
 **Cancel**, Back or closing the panel drops an arrow or shape that is not finished. New items go to
 **Ungrouped**. If that group is hidden on the map, the app shows it again and says so.
 

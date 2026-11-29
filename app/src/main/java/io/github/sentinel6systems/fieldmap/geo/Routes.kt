@@ -260,4 +260,14 @@ object Routes {
 
     /** A bearing as the app shows it: "042°T". */
     fun bearingText(bearing: Double): String = String.format(java.util.Locale.US, "%03d°T", bearing.roundToInt() % 360)
+
+    /**
+     * A true bearing from a place as Navigate shows it, magnetic and on the MGRS grid: "045°M · 040°G".
+     * Magnetic needs the declination there (east positive); grid only where MGRS has a UTM grid. True when neither.
+     */
+    fun bearingText(bearing: Double, lat: Double, lon: Double, declination: Double?): String {
+        fun deg(d: Double, north: Char) = String.format(java.util.Locale.US, "%03d°%c", ((d % 360 + 360) % 360).roundToInt() % 360, north)
+        val parts = listOfNotNull(declination?.let { deg(bearing - it, 'M') }, Utm.gridBearing(bearing, lat, lon)?.let { deg(it, 'G') })
+        return if (parts.isEmpty()) bearingText(bearing) else parts.joinToString(" · ")
+    }
 }
