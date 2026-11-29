@@ -476,7 +476,9 @@ puts the map in range card mode until you press another bar item:
 - **Tap any spot** on the map: its range and correction show at once. **Keep as Target** saves it with the next
   number; **Clear** drops it. No typing is needed.
 - **Tap a target** (on the map or in the list): the correction in large type (up or down, left or right, and the
-  clicks), then the range, the magnetic direction, the shot angle and whether the line of sight is clear.
+  clicks), then the range, the direction, the shot angle and whether the line of sight is clear. Directions are
+  given twice: magnetic (**M**, for a compass) and grid (**G**, for a protractor on the MGRS grid), for example
+  **156° M · 151° G**; so are the sector's limits, the list and the PDF.
   **Previous** and **Next** step through the targets. **Details** has the rest. Type a **Name** if you want one;
   **Delete Target** removes it (its number is not used again).
 - **Measured Range**: type what a rangefinder reads for a target. Its correction then uses that range, not the

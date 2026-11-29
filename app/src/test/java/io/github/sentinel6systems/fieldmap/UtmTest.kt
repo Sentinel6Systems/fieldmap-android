@@ -11,6 +11,20 @@ import org.junit.Test
  * hemispheres, the Norway and Svalbard zones, a zone's edge and its middle.
  */
 class UtmTest {
+    /** The convergence must be the turn of the grid itself: a short line due north, measured on the grid. */
+    @Test fun theConvergenceIsTheGridsOwnTurn() {
+        for ((lat, lon) in listOf(40.0 to -75.0, 40.0 to -73.0, 40.0 to -77.9, 62.0 to 27.4, -33.5 to 151.25, 5.0 to 8.9, 60.0 to 5.0)) {
+            val zone = Utm.zoneFor(lat, lon)
+            val a = Utm.toUtm(lat, lon, zone)
+            val b = Utm.toUtm(lat + 0.001, lon, zone)
+            // True north on the grid: its bearing there is minus the convergence.
+            val grid = Math.toDegrees(kotlin.math.atan2(b.easting - a.easting, b.northing - a.northing))
+            assertEquals("at $lat, $lon", -grid, Utm.convergence(lat, lon), 0.002)
+        }
+        assertEquals(0.0, Utm.convergence(40.0, -75.0), 1e-9)
+        assertEquals(1.2859, Utm.convergence(40.0, -73.0), 0.001)
+    }
+
     private class Case(val lat: Double, val lon: Double, val mgrs: String, val mgrs4: String, val easting: Double, val northing: Double)
 
     private val cases = listOf(

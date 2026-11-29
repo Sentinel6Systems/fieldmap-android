@@ -67,6 +67,16 @@ object Utm {
         return zone
     }
 
+    /**
+     * Grid convergence at a position, degrees: how far the UTM (and MGRS) grid's north is turned
+     * clockwise from true north there. A grid bearing is the true bearing less this. Zero on the
+     * zone's central meridian; in the northern hemisphere positive east of it.
+     */
+    fun convergence(lat: Double, lon: Double): Double {
+        val central = (zoneFor(lat, lon) - 1) * 6 - 180 + 3
+        return Math.toDegrees(kotlin.math.atan(tan((lon - central) * D2R) * sin(lat * D2R)))
+    }
+
     /** Latitude band letter (C..X, no I or O). */
     fun bandFor(lat: Double): Char {
         val i = floor((lat + 80) / 8).toInt()

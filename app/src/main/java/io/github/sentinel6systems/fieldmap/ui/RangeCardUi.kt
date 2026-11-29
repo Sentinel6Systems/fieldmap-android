@@ -26,6 +26,7 @@ import io.github.sentinel6systems.fieldmap.ballistics.RangeCard
 import io.github.sentinel6systems.fieldmap.ballistics.RangeCardStore
 import io.github.sentinel6systems.fieldmap.ballistics.Solution
 import io.github.sentinel6systems.fieldmap.ballistics.Warning
+import io.github.sentinel6systems.fieldmap.geo.Utm
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.maplibre.android.camera.CameraPosition
@@ -437,6 +438,13 @@ class RangeCardUi(private val a: MainActivity) {
 
     private fun magnetic(r: ShotMap.Result) = ((r.geometry.bearing - r.declination) % 360 + 360) % 360
 
+    /** The grid bearing of a true one from a place: what a protractor reads on the map's MGRS grid. */
+    private fun grid(bearing: Double, lat: Double, lon: Double) = RangeCard.norm(bearing - Utm.convergence(lat, lon))
+    private fun grid(r: ShotMap.Result) = grid(r.geometry.bearing, r.shooterLat, r.shooterLon)
+
+    /** "156° M · 151° G": a measured direction, magnetic and grid. */
+    private fun directions(r: ShotMap.Result) = String.format(Locale.US, "%03.0f° M · %03.0f° G", magnetic(r) % 360, grid(r) % 360)
+
     /* ---------- on the map ---------- */
 
     // The style the layers are in, and the images made for it: a target's number, and the label beside it.
@@ -715,14 +723,20 @@ class RangeCardUi(private val a: MainActivity) {
         }
     }
 
-    /** "Sector 340° to 040° M, looking 010° M."; null without one. */
+    /** "Sector 340° to 040° M (335° to 035° G), looking 010° M (005° G)."; null without one. */
     private fun sectorText(card: RangeCard): String? {
         val facing = card.facing ?: return null
         // Magnetic, as every direction of the card; true until the first target was measured (the declination comes with it).
         val declination = results.values.firstOrNull()?.declination
         fun deg(b: Double) = String.format(Locale.US, "%03.0f°", RangeCard.norm(b - (declination ?: 0.0)) % 360)
         val north = if (declination != null) "M" else "T"
-        return if (card.left != null && card.right != null) "Sector ${deg(card.left)} to ${deg(card.right)} $north, looking ${deg(facing)} $north." else "Looking ${deg(facing)} $north, no limits."
+        // And on the map's grid, from the position.
+        val from = position()
+        fun gridDeg(b: Double) = from?.let { String.format(Locale.US, "%03.0f°", grid(b, it.first, it.second) % 360) }
+        return if (card.left != null && card.right != null)
+            "Sector ${deg(card.left)} to ${deg(card.right)} $north" + (gridDeg(card.left)?.let { " ($it to ${gridDeg(card.right)} G)" } ?: "") +
+                ", looking ${deg(facing)} $north" + (gridDeg(facing)?.let { " ($it G)" } ?: "") + "."
+        else "Looking ${deg(facing)} $north" + (gridDeg(facing)?.let { " ($it G)" } ?: "") + ", no limits."
     }
 
     /** Another card is the one in use: its targets are measured, and the map turns to its sector. */
@@ -790,7 +804,7 @@ class RangeCardUi(private val a: MainActivity) {
             val s = r?.let { solution(it, t.measured) }
             RangeCardPdf.Row(
                 t.number, t.name,
-                r?.let { String.format(Locale.US, "%03.0f°", magnetic(it)) }.orEmpty(),
+                r?.let { String.format(Locale.US, "%03.0f M  %03.0f G", magnetic(it) % 360, grid(it) % 360) }.orEmpty(),
                 r?.let { f.distance(t.measured ?: it.geometry.lineOfSight) + if (t.measured != null) "*" else "" }.orEmpty(),
                 if (s != null && turret != null) short(s.elevation, turret, "U", "D") else "",
                 if (s != null && turret != null && card.windSpeed > 0) short(s.windage, turret, "R", "L") else "",
@@ -811,7 +825,7 @@ class RangeCardUi(private val a: MainActivity) {
         val sheet = RangeCardPdf.Sheet(
             card.name, header, rows, card.facing, card.left, card.right, far(), RangeCard.RINGS,
             (1..RangeCard.RINGS).map { (it * RangeCard.RING_STEP).toString() }, f.distanceUnit, f.metric,
-            "Directions are ${if (declination != null) "magnetic" else "true"}. * Range from a rangefinder.",
+            "Directions: M magnetic, G grid. * Range from a rangefinder.",
         )
         a.pdfWriter = { out -> RangeCardPdf.write(out, sheet) }
         a.savePdf.launch(fileName(card, ".pdf"))
@@ -823,7 +837,7 @@ class RangeCardUi(private val a: MainActivity) {
         val turret = unit()
         val s = solution(r, t.measured)
         return listOfNotNull(
-            String.format(Locale.US, "%03.0f° M", magnetic(r)),
+            directions(r),
             f.distance(t.measured ?: r.geometry.lineOfSight),
             if (s != null && turret != null) short(s.elevation, turret, "U", "D") else null,
             if (s != null && turret != null && store.card.windSpeed > 0) short(s.windage, turret, "R", "L") else null,
@@ -879,7 +893,7 @@ class RangeCardUi(private val a: MainActivity) {
                 val heights = r.shooterGround != null
                 val lines = buildList {
                     add(if (t?.measured != null) "Range          ${f.distance(t.measured)} (measured; map ${f.distance(g.lineOfSight)})" else "Range          ${f.distance(g.lineOfSight)} (map)")
-                    add(String.format(Locale.US, "Direction      %03.0f° M", magnetic(r)))
+                    add("Direction      " + directions(r))
                     add(if (heights) String.format(Locale.US, "Shot Angle     %+.1f° · %s %s you", Math.toDegrees(g.angle), f.height(abs(g.heightDifference)), if (g.heightDifference >= 0) "above" else "below")
                         else "Shot Angle     Level ground assumed")
                     add("Line of Sight  " + (r.sight?.let { if (it.clear) "Clear" else "Blocked ${f.distance(it.worstIndex * r.step)} from you" } ?: "Not checked"))
@@ -936,6 +950,7 @@ class RangeCardUi(private val a: MainActivity) {
         val g = r.geometry
         val lines = buildList {
             add(String.format(Locale.US, "True bearing %03.0f° · declination %.1f° %s", g.bearing, abs(r.declination), if (r.declination >= 0) "E" else "W"))
+            Utm.convergence(r.shooterLat, r.shooterLon).let { add(String.format(Locale.US, "Grid convergence %.1f° %s", abs(it), if (it >= 0) "E" else "W")) }
             add("Horizontal ${f.distance(g.horizontal)}")
             if (r.shooterGround != null) add("Ground ${f.height(r.shooterGround)} → ${f.height(r.targetGround!!)}")
             s?.point?.let { p ->

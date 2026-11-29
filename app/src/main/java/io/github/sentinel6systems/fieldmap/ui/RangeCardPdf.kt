@@ -110,8 +110,8 @@ object RangeCardPdf {
 
         // The table.
         fun cells(no: String, name: String, dir: String, range: String, elev: String, wind: String, note: String) =
-            String.format(Locale.US, "%-3s %-24s %-6s %-10s %-8s %-8s %s", no, name.take(24), dir, range, elev, wind, note)
-        val lines = listOf(cells("No", "Description", "Dir", "Range", "Elev", "Wind", "Notes")) +
+            String.format(Locale.US, "%-3s %-22s %-13s %-10s %-8s %-8s %s", no, name.take(22), dir, range, elev, wind, note)
+        val lines = listOf(cells("No", "Description", "Direction", "Range", "Elev", "Wind", "Notes")) +
             s.rows.map { cells(it.number.toString(), it.name, it.direction, it.range, it.elevation, it.wind, it.note) }
         // The widest line fits the width.
         val widest = lines.maxOf { mono.measureText(it) }
