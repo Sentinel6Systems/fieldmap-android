@@ -97,7 +97,7 @@ opens that part's panel; a second tap closes it. The bar steps aside while a pan
 drawing, a route, a person) is open.
 
 Drag a panel's heading (the short line at its top) up to make it taller, up to the strip, or down to make it
-shorter so more map shows, for example while you pick a target in Shoot. It settles at **Low**, **Normal** or
+shorter so more map shows, for example on the range card. It settles at **Low**, **Normal** or
 **Full**, and each part keeps its height until you exit. Drag it far down to close it. With TalkBack, the panel's
 title has **Taller** and **Shorter** actions.
 
@@ -493,23 +493,23 @@ The card's panel holds what all targets share:
 
 Without a rifle and load the card shows ranges and directions only. Without terrain heights for the area (an
 offline area brings them), a target says **Level ground assumed**. The card and its targets are saved on the phone
-and show only in range card mode. The map does not show what is behind or near a target: know your target and
-what is beyond it.
+and show only in range card mode. The line of sight is checked from an eye 1 ft above the ground to a point 2 ft
+above it at the target. The default elevation data is a 30 m surface model that includes treetops and roofs: use
+map distances to plan, and a rangefinder to shoot.
 
 ## Ballistics
 
-A ballistic calculator for rifle shooters: the scope correction for a shot, and the distance, height and shot angle
-between two points on the map. It is **Ballistics** in the bar. How it works and how it was checked: [Ballistics](ballistics.md).
+A ballistic calculator for rifle shooters: key in a range and read the scope correction. It is **Ballistics** in
+the bar. For targets on the map, use the [Range card](#range-card), which uses the same rifle, load and weather.
+How it works and how it was checked: [Ballistics](ballistics.md).
 
-Once a rifle and load are set up, **Ballistics** has four pages side by side: **Shoot**, **Drop Table**, **Reticle**
-and **Setup**. **Setup** holds **Rifles**, **Loads**, **Zero** and the **Ballistics Settings**.
-
-Units are imperial (yards, inches, fps, °F, inHg) unless you choose **Metric** under **Ballistics** › **Setup**;
-bullet weight is always in grains. Corrections show in MOA and MIL, and in clicks of your turret.
+Units are imperial (yards, inches, fps, °F, inHg) unless you choose **Metric** under **Ballistics** › **Rifle and
+Load**; bullet weight is always in grains. Corrections show in the **Correction Units** you choose there (MOA,
+MIL, or both), and in clicks of your turret.
 
 ### Set up
 
-**Ballistics** › **Set Up** takes three steps; the line at the top shows where you are (**1 Rifle › 2 Load › 3 Zero**):
+The first time, **Ballistics** shows **Set Up**. It takes three steps; the line at the top shows where you are (**1 Rifle › 2 Load › 3 Zero**):
 
 1. **Rifle**: name, **Sight Height** (center of the bore to center of the scope), **Zero Distance**, **Twist Rate**
    and direction, **Turret Units** and **Click Value**.
@@ -518,7 +518,7 @@ bullet weight is always in grains. Corrections show in MOA and MIL, and in click
    drift. **Minimum Energy** and **Minimum Velocity** are optional warnings; **Kill Zone** sets the maximum
    point-blank range.
 
-The **Load Library** (**Setup** › **Loads**) holds **My Loads** and the **Factory Loads**:
+The **Load Library** (**Rifle and Load** › **Loads**) holds **My Loads** and the **Factory Loads**:
 
 - **Factory Loads**: published data of common hunting and match loads, and of US military loads: 5.56x45 NATO
   (M193, M855, Mk 262 Mod 1) and 7.62x51 NATO (M80, M118LR, M852, Mk 316 Mod 0). Each names its sources under
@@ -531,56 +531,47 @@ The **Load Library** (**Setup** › **Loads**) holds **My Loads** and the **Fact
 3. **Zero**: the path at 25 to 300 yd, the **Maximum Point-Blank Range** for your kill zone, and the zero that gives
    the longest one. Shoot a group at the zero distance; if it hits where you aim, press **Confirm Zero**.
 
-Rifles and loads can be added and changed later under **Setup** › **Rifles** and **Loads**.
+Rifles and loads can be added and changed later under **Ballistics** › **Rifle and Load**.
 
-### Shoot
+### The calculator
 
-**Ballistics** in the bar opens **Shoot** (once a rifle and load are set up). The correction stays at the top while
-you change what is below it, in this order: the rifle and load (tap to switch to another), the shot, the map, the
-weather (one line; tap **Change Weather** to open it), and the details:
+**Ballistics** in the bar opens one screen. The correction stays at the top:
 
-- **UP 13.5 MOA · 54 Clicks**, **RIGHT 0.8 MOA · 3 Clicks**: dial these, in the turret's units, with the other unit
-  under them.
-- Drop, wind drift, velocity, energy and time of flight; the **Wind Bracket** (5, 10 and 15 mph full value, set in
-  Setup); the **Lead** for a moving target when you enter its speed.
-- Warnings: below your minimum energy or velocity, near the speed of sound, bullet not stable, line of sight blocked.
+- **UP 13.5 MOA · 54 Clicks**, **RIGHT 0.8 MOA · 3 Clicks**: dial these. With **MOA and MIL** chosen, the other unit
+  is under them.
 
-Inputs: **Distance** (line of sight, as a rangefinder reads it), **Shot Angle** (up +, down −), **Wind Speed** and
-**Wind Direction** (where it comes from, on the clock: 12 from the target, 3 from the right), **Temperature**,
-**Pressure** and **Humidity**. **Pressure Type**: **Station** is the pressure where you are (the phone's barometer
-reads it: **Use Phone Barometer**); a weather report's pressure is **Sea Level** and needs the **Altitude**
-(**Use GPS Altitude**).
+Under it, top to bottom:
 
-### Shooter and target on the map
+- **The rifle and load**: tap to switch to another.
+- **Range**: key it in on the number pad (no keyboard comes up). The correction follows every key. **+25**, **−25**,
+  **+5** and **−5** walk a range in; **C** clears it; **⌫** takes the last digit off.
+- **Wind**: tap for **−** and **+** (the speed) and the clock (where it comes from: 12 from the target, 3 from the
+  right, 9 from the left).
+- **Shot Angle**: tap for **Up**, **Down** and **Level**, a degree at a time.
+- **Weather**: tap to update the temperature; the pressure is read from the phone's barometer.
+- **Details**: drop, wind drift, velocity, energy and time of flight; the **Wind Bracket** (5, 10 and 15 mph full
+  value); the **Lead** for a moving target; warnings (below your minimum energy or velocity, near the speed of sound,
+  bullet not stable); and your reticle with the hold.
+- **Drop Table** and **Rifle and Load**.
 
-- In the Shoot panel, drag the panel down and tap the map to set the **Target**. The shooter is your GPS position.
-  For targets you keep, use the [Range card](#range-card).
-- **Target from Bearing**: a compass bearing (**Magnetic**) or a **True** one, and the rangefinder's distance.
-- The panel shows **Line of Sight**, **Horizontal** distance, **Height** difference, **Shot Angle**, **Bearing**
-  (true and magnetic) and the ground heights, and whether the **Line of Sight** is **Clear** or **Blocked**, with
-  the terrain profile. A blocking point is marked on the map.
-- **Shooter Stance** (Prone, Sitting, Standing, Tree Stand) and **Target Height (AGL)** set the heights above the
-  ground.
-- A target (or shooter) set on the map puts the distance, angle and direction into the shot at once: the correction
-  says **From Map**. After you type a distance or angle yourself, only a new target or shooter replaces it. A
-  target farther than about 5,500 yd is not used.
+### Rifle and Load
 
-Heights come from the server's elevation data, which the app keeps for your Offline Areas, so this works with no
-network there. The default data is a 30 m surface model that includes treetops and roofs: use map distances to plan,
-and a rangefinder to shoot. **The map does not show what is behind or near the target. Know your target and what is
-beyond it.**
+**Rifles**, **Loads**, **Zero** and **Reticle**, then **Units** and **Correction Units**. **Advanced** (closed until
+you open it) holds what is seldom changed: **Spin Drift**, **Coriolis**, the **Wind Bracket**, **Target Speed**,
+**Humidity**, and the **Pressure Type** with the **Pressure** (**Station** is the pressure where you are; a weather
+report's is **Sea Level** and needs the **Altitude**).
 
 ### Drop table
 
-**Ballistics** › **Drop Table**: four columns from **Start** to **End** every **Step**: the range, the dope (the
+**Ballistics** › **Drop Table** (at the foot of the calculator): four columns from **Start** to **End** every **Step**: the range, the dope (the
 elevation correction), the wind correction for the **Wind** you set, and the velocity. The corrections are in the
-**Correction Units** chosen in **Setup**: MOA, MIL, or both side by side. It uses the Shoot panel's weather. **Export PDF** saves a full page (Letter, or A4 in
+**Correction Units** chosen in **Rifle and Load**: MOA, MIL, or both side by side. It uses the calculator's weather and shot angle. **Export PDF** saves a full page (Letter, or A4 in
 metric) or a **3×5 Card** to tape to the stock.
 
 ### Reticle
 
-**Ballistics** › **Reticle**: pick your scope's reticle. The Shoot and Reticle panels then draw it with
-the point to hold on the target, and say what the hold reads on the marks. A hold beyond the reticle's marks shows an
+**Ballistics** › **Rifle and Load** › **Reticle**: pick your scope's reticle. The calculator's **Details** and the
+Reticle panel then draw it with the point to hold on the target, and say what the hold reads on the marks. A hold beyond the reticle's marks shows an
 arrow at the edge: dial instead. For a second-focal-plane (SFP) scope, set the **Magnification** you are using: the
 hold changes with it.
 

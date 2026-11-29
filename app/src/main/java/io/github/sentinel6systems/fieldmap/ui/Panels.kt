@@ -97,17 +97,17 @@ enum class Screen(val title: String, val parent: Screen?, val section: Section) 
     SETTINGS("Settings", MENU, Section.MENU),
     RANGE_CARD("Range Card", null, Section.RANGE_CARD),
     RC_TARGET("Target", RANGE_CARD, Section.RANGE_CARD),
-    // Ballistics: Shoot, Drop Table, Reticle and Setup side by side (Panels.BALLISTICS) once a load is set up.
-    BALLISTICS("Ballistics", null, Section.BALLISTICS),
+    // Ballistics: the calculator (BAL_SHOOT); from it, Drop Table and Rifle and Load (BALLISTICS).
     BAL_SHOOT("Ballistics", null, Section.BALLISTICS),
+    BALLISTICS("Rifle and Load", BAL_SHOOT, Section.BALLISTICS),
     BAL_RIFLES("Rifles", BALLISTICS, Section.BALLISTICS),
     BAL_RIFLE("Rifle", BAL_RIFLES, Section.BALLISTICS),
     BAL_LOADS("Loads", BALLISTICS, Section.BALLISTICS),
     BAL_LOAD("Load", BAL_LOADS, Section.BALLISTICS),
     BAL_PRESETS("Load Library", BAL_LOADS, Section.BALLISTICS),
     BAL_ZERO("Zero", BALLISTICS, Section.BALLISTICS),
-    BAL_CARD("Ballistics", null, Section.BALLISTICS),
-    BAL_RETICLE("Ballistics", null, Section.BALLISTICS),
+    BAL_CARD("Drop Table", BAL_SHOOT, Section.BALLISTICS),
+    BAL_RETICLE("Reticle", BALLISTICS, Section.BALLISTICS),
     BAL_MY_RETICLE("My Reticle", BAL_RETICLE, Section.BALLISTICS),
     BAL_PACKS("Reticle Packs", BAL_RETICLE, Section.BALLISTICS),
 }
@@ -120,7 +120,6 @@ class Panels(private val a: MainActivity) {
     private companion object {
         val NAVIGATE = listOf(Screen.MARKERS to "Markers", Screen.MAP to "Map")
         val COMMS = listOf(Screen.MESSAGES to "Messages", Screen.SHARING to "Team", Screen.MESH to "Mesh Radio")
-        val BALLISTICS = listOf(Screen.BAL_SHOOT to "Shoot", Screen.BAL_CARD to "Drop Table", Screen.BAL_RETICLE to "Reticle", Screen.BALLISTICS to "Setup")
     }
 
     var screen = Screen.NONE
@@ -188,7 +187,7 @@ class Panels(private val a: MainActivity) {
 
     /**
      * A press on the bar: that part's panel, or nothing when it is the part already open. Navigate
-     * opens on the page it showed last, Comms on Messages, Ballistics on Shoot once a load is set up.
+     * opens on the page it showed last, Comms on Messages, Ballistics on the calculator.
      */
     fun openSection(section: Section) {
         if (screen.section == section) return show(Screen.NONE)
@@ -199,14 +198,14 @@ class Panels(private val a: MainActivity) {
             Section.NAVIGATE -> navigatePage
             Section.COMMS -> Screen.MESSAGES
             Section.RANGE_CARD -> Screen.RANGE_CARD
-            Section.BALLISTICS -> if (a.ballistics.store.load != null) Screen.BAL_SHOOT else Screen.BALLISTICS
+            Section.BALLISTICS -> Screen.BAL_SHOOT
             else -> Screen.NONE
         })
     }
 
     /**
      * The pages of a part side by side, over the panel: for Navigate, Markers and Map; for Comms,
-     * Messages, Team and Mesh Radio; for Ballistics once a load is set up, Shoot, Drop Table, Reticle and Setup.
+     * Messages, Team and Mesh Radio.
      */
     private fun tabs(next: Screen) {
         val row = a.b.panelTabs
@@ -215,7 +214,6 @@ class Panels(private val a: MainActivity) {
             next.parent != null -> emptyList()
             next.section == Section.NAVIGATE -> NAVIGATE
             next.section == Section.COMMS -> COMMS
-            next.section == Section.BALLISTICS && a.ballistics.store.load != null -> BALLISTICS
             else -> emptyList()
         }
         row.visibility = if (pages.isEmpty()) View.GONE else View.VISIBLE
@@ -227,7 +225,7 @@ class Panels(private val a: MainActivity) {
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                 setPadding(a.dp(4), 0, a.dp(4), 0)
                 maxLines = 1
-                // Four tabs on a narrow phone: "Drop Table" gets smaller rather than cut.
+                // On a narrow phone a long title gets smaller rather than cut.
                 androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 10, 14, 1, TypedValue.COMPLEX_UNIT_SP)
             }, lp(0, a.dp(48), 1f, start = if (i == 0) 0 else a.dp(6)))
         }

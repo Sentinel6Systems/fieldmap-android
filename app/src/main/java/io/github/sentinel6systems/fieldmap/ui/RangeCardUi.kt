@@ -339,7 +339,7 @@ class RangeCardUi(private val a: MainActivity) {
         }
         val c = bal.store.conditions
         add(a.row("Weather", "${f.temperature(c.temperature)} · ${f.pressure(c.stationPressure)} · " +
-            if (card.weatherAt == 0L) "not updated for this card" else "updated " + DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(card.weatherAt))) { weatherDialog() })
+            if (card.weatherAt == 0L) "not updated for this card" else "updated " + DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(card.weatherAt))) { bal.weatherDialog() })
 
         add(a.label("Targets"))
         if (from == null) add(a.body("No GPS fix yet. Press Lock on the map, or touch and hold the map where you are and choose Observation Position.", top = 4))
@@ -370,27 +370,6 @@ class RangeCardUi(private val a: MainActivity) {
     }
 
     private fun android.widget.TextView.bigSign() { setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f) }
-
-    /** Update Weather: the temperature (the phone has no air thermometer), and the pressure from the phone's barometer. */
-    private fun weatherDialog() {
-        val c = bal.store.conditions
-        val barometer = bal.barometer()
-        val field = a.field("Temperature", f.field(f.temperatureOut(c.temperature), 0)).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED or InputType.TYPE_NUMBER_FLAG_DECIMAL
-        }
-        AlertDialog.Builder(a)
-            .setTitle("Update Weather")
-            .setMessage("Air temperature in ${f.temperatureUnit}. " + if (barometer != null) "The pressure is read from the phone's barometer."
-                else "This phone has no barometer: set the pressure under Ballistics › Shoot › Weather.")
-            .setView(FrameLayout(a).apply { setPadding(a.dp(20), a.dp(4), a.dp(20), 0); addView(field) })
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Update") { _, _ ->
-                Format.parse(field.text.toString())?.let { bal.store.setConditions(bal.store.conditions.copy(temperature = f.temperatureIn(it))) }
-                weatherUpdated()
-                barometer?.invoke()
-            }
-            .show()
-    }
 
     /* ---------- a target ---------- */
 
@@ -453,7 +432,6 @@ class RangeCardUi(private val a: MainActivity) {
             })
             add(a.button("Delete Target", Kind.DANGER) { confirmDelete(t) }.apply { layoutParams = lp(top = a.dp(14)) })
         }
-        add(bal.warning("The map does not show what is behind or near the target. Know your target and what is beyond it.").apply { setPadding(0, a.dp(12), 0, 0) })
     }
 
     private fun details(add: (View) -> Unit, r: ShotMap.Result, s: Solution?) {

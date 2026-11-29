@@ -32,10 +32,10 @@ fun lp(width: Int = MATCH, height: Int = WRAP, weight: Float = 0f, top: Int = 0,
     LinearLayout.LayoutParams(width, height, weight).apply { topMargin = top; marginStart = start }
 
 /** A small section label with a rule beside it. */
-fun Context.label(text: String, top: Int = 18): View = LinearLayout(this).apply {
+fun Context.label(text: String, top: Int = 14): View = LinearLayout(this).apply {
     orientation = LinearLayout.HORIZONTAL
     gravity = Gravity.CENTER_VERTICAL
-    layoutParams = lp(top = dp(top)).apply { bottomMargin = dp(8) }
+    layoutParams = lp(top = dp(top)).apply { bottomMargin = dp(6) }
     addView(TextView(context).apply { setTextAppearance(R.style.Label); this.text = text }, lp(WRAP))
     addView(View(context).apply { setBackgroundColor(color(R.color.line)) }, lp(0, dp(1), 1f, start = dp(12)))
 }
@@ -78,11 +78,12 @@ fun View.enable(on: Boolean) {
     alpha = if (on) 1f else 0.45f
 }
 
-/** Buttons side by side, sharing the width. */
-fun Context.buttons(vararg views: View, top: Int = 12): LinearLayout = LinearLayout(this).apply {
+/** Buttons side by side, sharing the width, all as tall as the tallest (one whose words wrap onto two lines). */
+fun Context.buttons(vararg views: View, top: Int = 10): LinearLayout = LinearLayout(this).apply {
     orientation = LinearLayout.HORIZONTAL
+    isBaselineAligned = false
     layoutParams = lp(top = dp(top))
-    views.forEachIndexed { i, v -> addView(v, lp(0, WRAP, 1f, start = if (i == 0) 0 else dp(10))) }
+    views.forEachIndexed { i, v -> addView(v, lp(0, MATCH, 1f, start = if (i == 0) 0 else dp(8))) }
 }
 
 fun Context.field(hint: String, value: String, address: Boolean = false, max: Int = 0, done: () -> Unit = {}): EditText = EditText(this).apply {
@@ -112,8 +113,8 @@ fun Context.row(title: String, detail: CharSequence? = null, dot: Int? = null, i
     LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        minimumHeight = dp(64)
-        setPadding(dp(4), dp(8), dp(4), dp(9))
+        minimumHeight = dp(56)
+        setPadding(dp(4), dp(6), dp(4), dp(7))
         setBackgroundResource(R.drawable.bg_row)
         layoutParams = lp()
         val row = this

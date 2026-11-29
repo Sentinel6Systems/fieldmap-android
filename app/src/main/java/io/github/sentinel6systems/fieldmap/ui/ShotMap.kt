@@ -58,8 +58,9 @@ class ShotMap(private val a: MainActivity) {
     /** Set by hand (Add menu > Shooter); null follows the GPS. */
     var shooter: Pair<Double, Double>? = null
     var target: Pair<Double, Double>? = null
-    var shooterAbove = 5 * Units.FOOT          // eye above the ground: standing until chosen
-    var targetAbove = 2 * Units.FOOT
+    // Heights above the ground for the line of sight: the eye of someone lying behind a rifle, and an aim point low on a target.
+    val shooterAbove = 1 * Units.FOOT
+    val targetAbove = 2 * Units.FOOT
     var result: Result? = null
         private set
     var busy = false

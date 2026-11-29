@@ -1676,8 +1676,6 @@ class MainActivity : AppCompatActivity() {
         val p = m.projection.toScreenLocation(at)
         // In range card mode, a tap opens a target or measures the spot.
         if (rangeCard.active) { dp(26).toFloat().let { rangeCard.tapped(at, RectF(p.x - it, p.y - it, p.x + it, p.y + it)) }; return true }
-        // In the ballistic calculator's Shoot panel, a tap is the target.
-        if (panels.screen == Screen.BAL_SHOOT) { ballistics.setTarget((spotAt(p) ?: at).let { it.latitude to it.longitude }); return true }
         // While a route is drawn, a tap is a new point with Add Points on, and otherwise nothing.
         if (panels.screen == Screen.ROUTE) { routes.tap(spotAt(p) ?: at); return true }
         // While an arrow or a shape is drawn, a tap is its next point; on a polygon's first corner, it closes it.

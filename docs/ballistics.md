@@ -1,6 +1,6 @@
 # Ballistics: how it works
 
-Fieldmap's ballistic calculator (**Ballistics** in the bar, its options under **Setup**) gives the scope
+Fieldmap's ballistic calculator (**Ballistics** in the bar, its options under **Rifle and Load**) gives the scope
 correction for a rifle shot, and works out the shot's distance, angle and line of sight from the server's maps and
 elevation data. This page describes the model, its sources, how it was checked, and the reticle pack format. How
 to use it is in the [user guide](user-guide.md#ballistics).
@@ -29,7 +29,7 @@ confirm the zero, and check the solution with live fire before relying on it.
   wind included).
 - **Spin drift**: B. Litz's published approximation, 1.25 · (SG + 1.2) · t^1.83 inches, with the gyroscopic
   stability SG from D. Miller's twist rule ("A New Rule for Estimating Rifling Twist", *Precision Shooting*, 2005).
-  It needs the bullet's length and the twist; without them it is left out and the Shoot panel says so.
+  It needs the bullet's length and the twist; without them it is left out and the calculator's Details say so.
 - **Coriolis** (optional): the Earth's rotation from the latitude and the shot's direction, inside the integration
   (sideways drift and the up/down Eötvös effect).
 - **Maximum point-blank range**: the farthest distance the path stays within half the kill zone of the line of
@@ -62,8 +62,6 @@ point-blank range, and the time step.
 - **Line of sight**: the terrain between shooter and target with the Earth's curve as a bulge (radius 7/6 of the
   Earth's, sight with standard refraction, as the server's terrain tools use), the straight line between the two,
   and the worst clearance. This is the line of sight, not the bullet's path, which flies above it.
-- **Target from Bearing**: a compass bearing (or a true one) and a rangefinder's line-of-sight distance; the
-  horizontal distance is found from the terrain in two rounds.
 - **Magnetic bearing**: the World Magnetic Model (NOAA NCEI and BGS, public domain). The app carries WMM-2025 and
   uses the server's newer model when it has one (`/map/wmm/wmm.json`), as the server's print tool does. Checked
   against the [geomagnetism](https://github.com/naturalatlas/geomagnetism) package to 0.02°.
