@@ -380,7 +380,7 @@ the app shows "Location sharing and messages are disabled on the server."
 3. Press **Start Sharing**.
 
 A **Sharing** tag shows at the top: amber when your location reaches the server, gray when it doesn't (no
-connection or no GPS fix). Tap it to open **Location Sharing**. Sharing continues in the background and with the screen off, with a **Location Sharing
+connection or no GPS fix). Tap it to open **Comms** › **Team**. Sharing continues in the background and with the screen off, with a **Location Sharing
 Active** notification that has a **Stop Sharing** button. While sharing, Back leaves the app without closing it.
 
 To stop, press **Stop Sharing**, or close the app with **Menu** › **Exit**. Leaving the app or swiping it away
@@ -389,7 +389,7 @@ app, it starts sharing again the next time you open it.
 
 **Other Devices** show as light blue diamonds with names. A diamond turns gray and fades when that device stops
 sending. Tap one to see its **Shared Location**: name, last update, position, distance and bearing. **Comms** ›
-**Team** lists them. You see the others even when you're not sharing yourself.
+**Team** lists them (only the devices of your server; mesh radios are under **Comms** › **Mesh Radio**). You see the others even when you're not sharing yourself.
 
 **Share a marker, arrow, route or shape:** tap it and tick **Share with All Devices**. Every device (and browser on the
 server's map) then has it and can change or delete it; the last change wins. Untick to keep it on your device only.
@@ -441,7 +441,8 @@ public channel.
 
 Over the mesh, your location goes out about once a minute while you move and every ten minutes while you don't.
 
-**Comms** › **Comms** › **Mesh Nodes** lists other Meshtastic radios heard in the last two hours. **Navigate** › **Map** › **Mesh
+**Comms** › **Mesh Radio** › **Mesh Nodes** lists other Meshtastic radios heard in the last two hours. **Comms** ›
+**Team** lists only the devices of your server, not these radios. **Navigate** › **Map** › **Layers** › **Mesh
 Nodes** draws those that report a location as green triangles. Tap one for its details; **Trace Route** shows the hops to it and back, with signal
 strength.
 

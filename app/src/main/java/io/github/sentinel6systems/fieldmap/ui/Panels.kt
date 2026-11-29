@@ -145,8 +145,6 @@ class Panels(private val a: MainActivity) {
     private var shareMine: TextView? = null
     private var sharePeers: LinearLayout? = null
     private var sharePeerRows = ""
-    private var shareNodes: LinearLayout? = null
-    private var shareNodeRows = ""
     private var chatWith: String? = null
     private var chatList: LinearLayout? = null
     private var chatShown = ""
@@ -177,7 +175,7 @@ class Panels(private val a: MainActivity) {
         open(Screen.CHAT, Screen.PEER.takeIf { fromPeer })
     }
 
-    fun showNode(fromList: Boolean) = open(Screen.NODE, Screen.SHARING.takeIf { fromList })
+    fun showNode(fromList: Boolean) = open(Screen.NODE, Screen.MESH.takeIf { fromList })
 
     fun showPeer(fromList: Boolean) = open(Screen.PEER, Screen.SHARING.takeIf { fromList })
 
@@ -296,7 +294,7 @@ class Panels(private val a: MainActivity) {
             Screen.MENU, Screen.MAP, Screen.AREAS, Screen.MARKERS -> build()
             Screen.SAVE -> mapSheet.estimate()
             Screen.SHARING -> sharingFill()
-            Screen.MESH -> if (meshLook() != meshShown) build()
+            Screen.MESH -> if (meshLook() != meshShown) build() else meshNodesFill()
             Screen.NODE -> if (nodeLook() != nodeShown) build()
             Screen.MESSAGES -> build()
             Screen.CHAT -> chatFill()
@@ -816,12 +814,6 @@ class Panels(private val a: MainActivity) {
         add(a.label("Other Devices"))
         sharePeers = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; layoutParams = lp() }.also(::add)
         sharePeerRows = "?"
-        // With a paired radio, the other Meshtastic radios heard nearby (they were under Mesh Radio).
-        shareNodes = if (a.prefs.radioAddress == null) null else {
-            add(a.label("Mesh Nodes"))
-            LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; layoutParams = lp() }.also(::add)
-        }
-        shareNodeRows = "?"
         sharingFill()
     }
 
@@ -844,17 +836,6 @@ class Panels(private val a: MainActivity) {
             for (p in others) list.addView(a.row(p.name, peerDetail(p), icon = R.drawable.ic_next) { a.openPeer(p.uid, fromList = true) })
         } else {
             others.forEachIndexed { i, p -> (list.getChildAt(i)?.tag as? TextView)?.text = peerDetail(p) }
-        }
-        val box = shareNodes ?: return
-        val nodes = MeshRadio.nearby()
-        val nodeRows = nodes.joinToString { "${it.num}${it.name}" }
-        if (nodeRows != shareNodeRows) {
-            shareNodeRows = nodeRows
-            box.removeAllViews()
-            if (nodes.isEmpty()) box.addView(a.body(if (MeshRadio.status == MeshRadio.Status.READY) "No other radios heard in the last 2 hours." else "Connect to the radio to see the radios nearby.", muted = true))
-            for (n in nodes) box.addView(a.row(n.name, nodeDetail(n)) { a.openNode(n.num, fromList = true) })
-        } else {
-            nodes.forEachIndexed { i, n -> (box.getChildAt(i)?.tag as? TextView)?.text = nodeDetail(n) }
         }
     }
 
@@ -894,16 +875,35 @@ class Panels(private val a: MainActivity) {
         // The wait before the next trace route counts down.
         if (screen == Screen.NODE && nodeLook() != nodeShown) build()
         if (screen == Screen.SHARING) sharingFill()
+        if (screen == Screen.MESH) meshNodesFill()
     }
 
     /* ---------- mesh radio ---------- */
 
     // What the Mesh Radio screen was built from: it is built again only when that changed.
     private var meshShown = ""
+    // The Mesh Nodes list: filled in place, so that a row being pressed is not taken away.
+    private var meshNodes: LinearLayout? = null
+    private var meshNodeRows = ""
 
     private fun meshLook(): String = with(MeshRadio) {
         listOf(status, problem, searching, found.keys.joinToString(), state.battery, state.firmware, a.prefs.radioAddress, a.prefs.radioPin,
-            a.prefs.meshChannel?.rev, a.prefs.meshReadOnly, a.prefs.meshNodesOnMap, nearby().joinToString { nodeDetail(it) }).joinToString("|")
+            a.prefs.meshChannel?.rev, a.prefs.meshReadOnly, a.prefs.meshNodesOnMap).joinToString("|")
+    }
+
+    /** The other Meshtastic radios heard nearby: rows made again only when one came, went or changed name. */
+    private fun meshNodesFill() {
+        val box = meshNodes ?: return
+        val nodes = MeshRadio.nearby()
+        val rows = nodes.joinToString { "${it.num}${it.name}" }
+        if (rows != meshNodeRows) {
+            meshNodeRows = rows
+            box.removeAllViews()
+            if (nodes.isEmpty()) box.addView(a.body(if (MeshRadio.status == MeshRadio.Status.READY) "No other radios heard in the last 2 hours." else "Connect to the radio to see the radios nearby.", muted = true))
+            for (n in nodes) box.addView(a.row(n.name, nodeDetail(n)) { a.openNode(n.num, fromList = true) })
+        } else {
+            nodes.forEachIndexed { i, n -> (box.getChildAt(i)?.tag as? TextView)?.text = nodeDetail(n) }
+        }
     }
 
     private fun meshStatus(): String = when (MeshRadio.status) {
@@ -921,6 +921,7 @@ class Panels(private val a: MainActivity) {
 
     private fun mesh() {
         meshShown = meshLook()
+        meshNodes = null
         val radio = MeshRadio
         if (a.prefs.radioAddress == null) {
             add(a.body("Pair a Meshtastic radio to share locations and markers with the other devices of this server where there is no network. " +
@@ -943,6 +944,11 @@ class Panels(private val a: MainActivity) {
             add(a.body("Choose the region where you use the radio. It sets the frequencies the radio may use.", muted = true))
             for (r in RadioSetup.regions) add(a.row(r.name, null) { radio.setRegion(r) })
         }
+        // The other Meshtastic radios heard nearby; Team lists only the devices of this server.
+        add(a.label("Mesh Nodes"))
+        meshNodes = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; layoutParams = lp() }.also(::add)
+        meshNodeRows = "?"
+        meshNodesFill()
         add(a.label("Details"))
         if (s.model.isNotEmpty()) add(a.row("Model", s.model, icon = null))
         if (s.firmware.isNotEmpty()) add(a.row("Firmware", s.firmware, icon = null))
@@ -955,7 +961,7 @@ class Panels(private val a: MainActivity) {
             else "Other Meshtastic users see this radio under your display name.", readOnly) { radio.setReadOnly(it) })
         add(a.body("The public channel shows the other Meshtastic radios nearby. They can pass your packets on, but cannot read them. " +
             "Locations and markers always go on the server's private channel only.", muted = true, top = 4))
-        add(a.body("The radios heard nearby are listed under Sharing; Mesh Nodes on the map is under Navigate › Map › Layers.", muted = true, top = 10))
+        add(a.body("To show the mesh nodes on the map, use Navigate › Map › Layers › Mesh Nodes.", muted = true, top = 10))
         if (a.prefs.radioPin != 0) {
             add(a.row("Bluetooth PIN", "%06d".format(a.prefs.radioPin), icon = null))
             add(a.body("Fieldmap replaced the radio's factory PIN. Use this PIN to pair the radio again.", muted = true))
