@@ -177,6 +177,11 @@ class Prefs(context: Context) {
         get() = p.getBoolean("map.grid", false)
         set(v) = p.edit { putBoolean("map.grid", v) }
 
+    /** The panel's height in each part of the app, as it was left ("NAVIGATE=LOW,RANGE_CARD=BAR"). */
+    var panelSizes: String
+        get() = p.getString("panel.sizes", "").orEmpty()
+        set(v) = p.edit { putString("panel.sizes", v) }
+
     /** Navigate's map shows the range card's targets (Navigate › Map › Layers). */
     var cardOnMap: Boolean
         get() = p.getBoolean("map.card", true)

@@ -101,7 +101,7 @@ drawing, a route, a person) is open.
 
 Drag a panel's heading (the short line at its top) up to make it taller, up to the strip, or down to make it
 shorter so more map shows, for example on the range card. It settles at **Low**, **Normal** or
-**Full**, and each part keeps its height until you exit. Drag a panel far down and it folds to its title and **Close** alone, with the whole map in view; tap the title to unfold it (opening a marker or a target unfolds it too). It stays until you press **Close** or another bar item. With TalkBack, the panel's
+**Full**, and each part keeps its height until you exit. Drag a panel far down and it folds to its title and **Close** alone, with the whole map in view; tap the title to unfold it (opening a marker or a target unfolds it too). It stays until you press **Close** or another bar item. Each part of the app keeps the height you left its panel at, folded too: it is the same when you come back to it, also after the app was closed. With TalkBack, the panel's
 title has **Taller** and **Shorter** actions.
 
 | Bar | What is there |

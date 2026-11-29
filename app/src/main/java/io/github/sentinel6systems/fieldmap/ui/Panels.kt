@@ -250,8 +250,9 @@ class Panels(private val a: MainActivity) {
             Messaging.open = null
             if (next != Screen.PEER) a.selectPeer(null)
         }
-        // Something else opens in a folded panel (a marker, a target): it unfolds to show it.
-        if (next != screen && next != Screen.NONE) a.panelDrag.unfoldFor(next)
+        // Something opens in a folded panel (a marker, a target, a page under a part's first one): it unfolds to
+        // show it. A part chosen in the bar comes back as it was left, folded too.
+        if (next != screen && (next.parent != null || next.section == Section.TASK)) a.panelDrag.unfoldFor(next)
         screen = next
         a.rangeCard.screenChanged()
         val open = next != Screen.NONE
