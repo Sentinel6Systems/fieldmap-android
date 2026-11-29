@@ -409,8 +409,10 @@ can't be reached. Messages through the server need **Location Sharing and Messag
 **Admin** › **Devices** page (step 2); you don't have to share your own location.
 
 1. Go to **Comms** › **Messages**, or press **Send Message** on someone's **Shared Location** panel.
-2. Choose a conversation: **All Devices** goes to all devices of this server; **Direct Messages** lists the
-   people you can write to directly; **Public Channel** is the public mesh channel (only with a paired radio).
+2. Choose a conversation: **Team Channel** goes to all devices of this server, through the server or over the
+   server's private mesh channel; **Direct Messages** lists the people you can write to directly; **Public
+   Meshtastic Channel** goes to any Meshtastic radio nearby, over the mesh only, never through the server (only
+   with a paired radio).
 3. Type up to 140 characters under **New Message** and press **Send**, or the keyboard's Enter. **Insert My
    Location** puts your GPS location, in the coordinate format in use, where the cursor is.
 
@@ -437,7 +439,7 @@ routes and messages with nearby devices when nobody can reach the server.
 The app sets the radio up as a **Client** and gives it the server's private channel. It gets that channel the first
 time it connects to the server with location sharing enabled; until then the status says **Waiting for Server
 Channel**. Locations and markers only travel on that private channel. **Read Only** keeps the radio quiet on the
-public channel.
+**Public Meshtastic Channel**.
 
 Over the mesh, your location goes out about once a minute while you move and every ten minutes while you don't.
 
@@ -446,7 +448,9 @@ Over the mesh, your location goes out about once a minute while you move and eve
 Nodes** draws those that report a location as green triangles. Tap one for its details; **Trace Route** shows the hops to it and back, with signal
 strength.
 
-**Details** shows the radio's **Model**, **Firmware**, **Battery**, **Region** and **Channel**. **Forget Radio**
+**Details** shows the radio's **Model**, **Firmware**, **Battery**, **Region** and **Channel**. The battery level
+updates each time the radio reports it to the device by itself; the app asks the radio for nothing, so this costs no
+extra battery on the device or the radio. **Forget Radio**
 unpairs it.
 
 ## NetBird VPN

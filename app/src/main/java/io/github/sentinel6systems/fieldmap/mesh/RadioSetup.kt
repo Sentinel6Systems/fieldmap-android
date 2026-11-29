@@ -6,6 +6,7 @@ import org.meshtastic.proto.AdminMessage
 import org.meshtastic.proto.Channel
 import org.meshtastic.proto.ChannelSettings
 import org.meshtastic.proto.Config
+import org.meshtastic.proto.Data
 import org.meshtastic.proto.FromRadio
 import org.meshtastic.proto.LockdownStatus
 import org.meshtastic.proto.MeshPacket
@@ -13,6 +14,7 @@ import org.meshtastic.proto.ModuleConfig
 import org.meshtastic.proto.ModuleSettings
 import org.meshtastic.proto.PortNum
 import org.meshtastic.proto.Position
+import org.meshtastic.proto.Telemetry
 import org.meshtastic.proto.User
 import kotlin.math.floor
 
@@ -94,9 +96,12 @@ data class RadioState(
 
     /** A packet heard from another radio, at `now` (seconds since 1970): it is there, and how near. */
     fun heard(p: MeshPacket, now: Long): RadioState {
-        if (p.from == 0 || p.from == nodeNum) return this
-        val before = nodes[p.from]
         val d = p.decoded
+        // The radio's own health report, which it sends the phone over Bluetooth now and then by itself:
+        // its battery stays up to date with nothing asked and nothing sent.
+        if (p.from != 0 && p.from == nodeNum) return batteryIn(d)?.let { copy(battery = it) } ?: this
+        if (p.from == 0) return this
+        val before = nodes[p.from]
         val hops = if (p.hop_start > 0) (p.hop_start - p.hop_limit).coerceAtLeast(0) else before?.hops
         var node = (before ?: MeshNode(p.from, nodeName(p.from), now, hops, p.rx_snr, p.channel))
             .copy(heard = now, hops = hops, snr = if (hops == 0) p.rx_snr else before?.snr ?: p.rx_snr, channel = p.channel)
@@ -106,10 +111,18 @@ data class RadioState(
         if (d != null && d.portnum == PortNum.POSITION_APP) {
             node = node.at(try { Position.ADAPTER.decode(d.payload) } catch (e: Exception) { null })
         }
+        batteryIn(d)?.let { node = node.copy(battery = it) }
         return copy(nodes = nodes + (p.from to node))
     }
 
     companion object {
+        /** The battery percent in a health report (Telemetry, device metrics), 101 = external power; null when there is none. */
+        fun batteryIn(d: Data?): Int? {
+            if (d == null || d.portnum != PortNum.TELEMETRY_APP) return null
+            val t = try { Telemetry.ADAPTER.decode(d.payload) } catch (e: Exception) { return null }
+            return t.device_metrics?.battery_level
+        }
+
         /** How a radio names another one it knows only by number: !1a2b3c4d. */
         fun nodeName(num: Int) = "!%08x".format(num)
     }

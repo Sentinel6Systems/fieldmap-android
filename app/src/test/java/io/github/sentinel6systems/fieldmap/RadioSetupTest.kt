@@ -134,6 +134,21 @@ class RadioSetupTest {
         assertEquals("a later packet keeps what it said", "RAK4631", described.heard(org.meshtastic.proto.MeshPacket(from = 0x99), 3000).nodes[0x99]?.model)
     }
 
+    private fun health(from: Int, battery: Int) = org.meshtastic.proto.MeshPacket(from = from,
+        decoded = org.meshtastic.proto.Data(portnum = org.meshtastic.proto.PortNum.TELEMETRY_APP,
+            payload = org.meshtastic.proto.Telemetry.ADAPTER.encode(org.meshtastic.proto.Telemetry(device_metrics = DeviceMetrics(battery_level = battery))).toByteString()))
+
+    @Test fun healthReportsKeepTheBatteryUpToDate() {
+        val s = factory().copy(battery = 80)
+        val own = s.heard(health(0x1234, 74), 1000)
+        assertEquals("the radio's own report", 74, own.battery)
+        assertEquals("its own report is not another radio", s.nodes, own.nodes)
+        val other = own.heard(health(0x77, 101), 1010)
+        assertEquals("another radio's report", 101, other.nodes[0x77]?.battery)
+        assertEquals(74, other.battery)
+        assertEquals("a packet without a report keeps the battery", 101, other.heard(org.meshtastic.proto.MeshPacket(from = 0x77), 1020).nodes[0x77]?.battery)
+    }
+
     @Test fun aRadioWithoutARegionWaitsForThePersonsChoice() {
         assertEquals(Setup.NeedsRegion, RadioSetup.plan(factory(RegionCode.UNSET), channel, "") { 1 })
         assertEquals(Setup.NeedsRegion, RadioSetup.plan(RadioState(nodeNum = 1), channel, "") { 1 })

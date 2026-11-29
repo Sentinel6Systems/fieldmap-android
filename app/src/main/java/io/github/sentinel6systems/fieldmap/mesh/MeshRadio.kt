@@ -265,7 +265,7 @@ object MeshRadio {
                     if (status == Status.READY && d != null && d.portnum == PortNum.PRIVATE_APP && p.channel == RadioSetup.ourIndex(prefs.meshReadOnly)) {
                         MeshShare.received(p.from, d.payload.toByteArray(), direct = p.to == state.nodeNum)
                     }
-                    // A text on the public channel, to everybody: Public Channel.
+                    // A text on the public channel, to everybody: Public Meshtastic Channel.
                     if (status == Status.READY && d != null && d.portnum == PortNum.TEXT_MESSAGE_APP && p.to == BROADCAST &&
                         p.channel == RadioSetup.publicIndex(prefs.meshReadOnly)) {
                         Messaging.publicHeard(p.from, state.nodes[p.from]?.name ?: RadioState.nodeName(p.from), p.id, d.payload.utf8(), p.rx_time ?: 0)

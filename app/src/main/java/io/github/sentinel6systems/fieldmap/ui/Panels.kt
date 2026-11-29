@@ -963,7 +963,7 @@ class Panels(private val a: MainActivity) {
         s.battery?.let { add(a.row("Battery", if (it > 100) "External Power" else "$it %", icon = null)) }
         if (s.region != org.meshtastic.proto.Config.LoRaConfig.RegionCode.UNSET) add(a.row("Region", s.region.name, icon = null))
         add(a.row("Channel", a.prefs.meshChannel?.let { "Server channel ${it.name}" } ?: "Not received", icon = null))
-        add(a.label("Public Channel"))
+        add(a.label("Public Meshtastic Channel"))
         val readOnly = a.prefs.meshReadOnly
         add(a.check("Read Only", if (readOnly) "This radio listens on the public channel and does not announce itself there."
             else "Other Meshtastic users see this radio under your display name.", readOnly) { radio.setReadOnly(it) })
@@ -984,8 +984,8 @@ class Panels(private val a: MainActivity) {
 
     /** A person's name: as sharing shows them now, or as their last message had it. */
     private fun nameOf(partner: String): String = when (partner) {
-        Message.PUBLIC -> "Public Channel"
-        Message.EVERYONE -> "All Devices"
+        Message.PUBLIC -> "Public Meshtastic Channel"
+        Message.EVERYONE -> "Team Channel"
         else -> a.sharing.other(partner)?.name ?: Messaging.store.nameOf(partner) ?: "Unknown device"
     }
 
@@ -996,8 +996,8 @@ class Panels(private val a: MainActivity) {
     }
 
     /**
-     * The conversations: Public Channel (Meshtastic's public channel, with a mesh radio), All
-     * Devices (everybody of this server), then the people with messages or sharing now, the
+     * The conversations: Public Meshtastic Channel (Meshtastic's public channel, with a mesh radio),
+     * Team Channel (everybody of this server), then the people with messages or sharing now, the
      * latest first.
      */
     private fun messages() {
@@ -1016,8 +1016,8 @@ class Panels(private val a: MainActivity) {
             val last = store.conversation(partner).lastOrNull()
             val unread = store.unread(partner)
             val empty = when (partner) {
-                Message.PUBLIC -> "Everybody on the Meshtastic public channel nearby"
-                Message.EVERYONE -> "All devices of this server"
+                Message.PUBLIC -> "Any Meshtastic radio nearby, over the mesh only. Not through the server."
+                Message.EVERYONE -> "All devices of this server, through the server or its private mesh channel"
                 else -> "No messages yet"
             }
             val detail = (if (unread > 0) "$unread new · " else "") + (last?.let { (if (it.mine) "You: " else "${it.name}: ".takeIf { _ -> partner in groups } ?: "") + it.text } ?: empty)
@@ -1034,7 +1034,7 @@ class Panels(private val a: MainActivity) {
         chatShown = ""
         chatFill()
         if (partner == Message.PUBLIC && a.prefs.meshReadOnly) {
-            add(a.body("The public channel is Read Only (Comms › Mesh Radio). You see its messages but do not send there, " +
+            add(a.body("The Public Meshtastic Channel is Read Only (Comms › Mesh Radio). You see its messages but do not send there, " +
                 "so other Meshtastic users do not see this radio.", muted = true, top = 16))
             return
         }
