@@ -184,8 +184,9 @@ class MainActivity : AppCompatActivity() {
     internal lateinit var sharing: Sharing
         private set
     internal lateinit var panels: Panels
+    internal lateinit var bar: Bar
         private set
-    /** Menu > Ballistics: the ballistic calculator's panels. */
+    /** The bar's Ballistics: the ballistic calculator's panels. */
     internal val ballistics by lazy { BallisticsUi(this) }
     internal lateinit var routes: RouteEditor
         private set
@@ -257,6 +258,7 @@ class MainActivity : AppCompatActivity() {
         areas = Areas(this)
         sharing = Sharing(this)
         panels = Panels(this)
+        bar = Bar(this, b.bar) { panels.openSection(it) }
         routes = RouteEditor(this)
         drawer = Drawer(this)
         routeLines = RouteLines(this)
@@ -265,7 +267,7 @@ class MainActivity : AppCompatActivity() {
         Recording.init(this)
         Recording.onChange = ::recordingChanged
         MeshRadio.init(this)
-        MeshRadio.onChange = { panels.refresh(); nodesChanged() }
+        MeshRadio.onChange = { panels.refresh(); nodesChanged(); updateStatus() }
         Messaging.init(this)
         Messaging.onChange = { panels.refresh(); updateStatus() }
         MeshShare.markers = { markers.markers }
@@ -282,15 +284,13 @@ class MainActivity : AppCompatActivity() {
         b.zoomIn.setOnClickListener { zoomBy(1.0) }
         b.zoomOut.setOnClickListener { zoomBy(-1.0) }
         b.position.setOnClickListener { positionPressed() }
-        b.menu.setOnClickListener { panels.show(Screen.MENU) }
         // The strip: each part opens the panel that explains or changes it.
         b.readout.setOnClickListener { panels.show(Screen.POSITION) }
         b.statusBox.setOnClickListener { panels.show(if (areas.downloading != null) Screen.AREAS else Screen.SERVER) }
         b.sharing.setOnClickListener { panels.show(Screen.SHARING) }
         b.recording.setOnClickListener { panels.show(Screen.RECORD) }
         b.unread.setOnClickListener { openUnread() }
-        b.shot.setOnClickListener { panels.show(if (ballistics.store.load != null) Screen.BAL_SHOOT else Screen.BALLISTICS) }
-        b.shot.visibility = if (prefs.ballistics) View.VISIBLE else View.GONE
+        b.mesh.setOnClickListener { panels.show(Screen.MESH) }
         b.panelClose.setOnClickListener { panels.show(Screen.NONE) }
         b.panelBack.setOnClickListener { panels.back() }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -412,7 +412,7 @@ class MainActivity : AppCompatActivity() {
     /** A style could not be loaded: show a saved area's style instead, or say what is missing. */
     private fun styleMissing(url: String) {
         if (pendingStyle != url) return
-        if (reachable) { pendingStyle = null; showStyle(null); notice("The server does not have this map style. Select a different style in Menu > Map Style."); return }
+        if (reachable) { pendingStyle = null; showStyle(null); notice("The server does not have this map style. Select a different style under Map › Map Style."); return }
         missingStyles += url
         val centre = map?.cameraPosition?.target
         val saved = areas.list.filter { it.styleUrl !in missingStyles }
@@ -426,8 +426,8 @@ class MainActivity : AppCompatActivity() {
         pendingStyle = null
         showStyle(null)
         notice(
-            if (areas.list.isEmpty()) "No connection to the server and no offline areas on this device.\n\nConnect to the server, then go to Menu > Offline Areas > Download Area."
-            else "This map style is not downloaded. Select an offline area in Menu > Offline Areas.",
+            if (areas.list.isEmpty()) "No connection to the server and no offline areas on this device.\n\nConnect to the server, then press Map › Download Area."
+            else "This map style is not downloaded. Select an offline area under Map › Offline Areas.",
         )
     }
 
@@ -440,7 +440,7 @@ class MainActivity : AppCompatActivity() {
         // Names need a font the style has (and so one that is saved with an area).
         val fonts = st.layers.mapNotNull { (it as? SymbolLayer)?.textFont?.value }.filter { it.isNotEmpty() }
         val font = fonts.firstOrNull { f -> f[0].contains("bold", true) && !f[0].contains("italic", true) } ?: fonts.firstOrNull()
-        // The MGRS grid (Menu > Settings > MGRS Grid Lines), under everything of ours, as on the map in the browser.
+        // The MGRS grid (Map › Layers › MGRS Grid Lines), under everything of ours, as on the map in the browser.
         st.addSource(GeoJsonSource(GRID, FeatureCollection.fromFeatures(emptyList())))
         val gridBlue = "#1f5fbf"
         add(LineLayer(GRID_LINES, GRID).withProperties(lineColor(gridBlue), lineOpacity(0.7f),
@@ -578,7 +578,7 @@ class MainActivity : AppCompatActivity() {
                 textColor("#111111"), textHaloColor(Color.WHITE), textHaloWidth(1.8f),
             ),
         )
-        // The ballistic shot (Menu > Ballistics): shooter, target and the line between them.
+        // The ballistic shot (the bar's Ballistics): shooter, target and the line between them.
         ballistics.shot.addLayers(st, ::add)
         // Other Meshtastic radios that the mesh radio hears and that say where they are: they may
         // pass our packets on. A green triangle under the markers and the people (name only: the rest is in its panel), and a faint circle
@@ -1004,15 +1004,31 @@ class MainActivity : AppCompatActivity() {
 
     private val sideways get() = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
-    /** Puts the strip, the buttons and the panel inside the screen's edges and cut-outs. */
-    private fun place() {
+    // What the bar covers: its height at the foot (upright) or its width at the left (on its side); 0 while it is away.
+    private var barBottom = 0
+    private var barLeft = 0
+
+    /** Puts the strip, the bar, the buttons and the panel inside the screen's edges and cut-outs. */
+    internal fun place() {
         val m = dp(12)
+        val size = resources.getDimensionPixelSize(R.dimen.map_button)
         b.top.setPadding(insets.left + dp(14), insets.top + dp(6), insets.right + dp(12), dp(9))
-        b.menu.updateLayoutParams<FrameLayout.LayoutParams> { leftMargin = insets.left + m; bottomMargin = insets.bottom + m }
-        b.shot.updateLayoutParams<FrameLayout.LayoutParams> { leftMargin = insets.left + m; bottomMargin = insets.bottom + m + resources.getDimensionPixelSize(R.dimen.map_button) + dp(10) }
+        // The bar steps aside for a panel opened from the map, and under the keyboard.
+        val barShown = panels.screen.section != Section.TASK && keyboard == 0
+        b.bar.visibility = if (barShown) View.VISIBLE else View.GONE
+        bar.orient(sideways)
+        bar.update(panels.screen.section)
+        barBottom = if (barShown && !sideways) size + insets.bottom else 0
+        barLeft = if (barShown && sideways) size + insets.left else 0
+        b.bar.updateLayoutParams<FrameLayout.LayoutParams> {
+            width = if (sideways) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT
+            height = if (sideways) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT
+            gravity = if (sideways) Gravity.START else Gravity.BOTTOM
+        }
+        b.bar.setPadding(insets.left, 0, if (sideways) 0 else insets.right, insets.bottom)
         b.foot.updateLayoutParams<FrameLayout.LayoutParams> {
-            leftMargin = insets.left + m + resources.getDimensionPixelSize(R.dimen.map_button) + m
-            bottomMargin = insets.bottom + m
+            leftMargin = maxOf(insets.left, barLeft) + m
+            bottomMargin = maxOf(insets.bottom, barBottom) + m
         }
         // Upright, the buttons are a column up the right edge; on its side, a row along the bottom.
         b.controls.orientation = if (sideways) android.widget.LinearLayout.HORIZONTAL else android.widget.LinearLayout.VERTICAL
@@ -1021,14 +1037,15 @@ class MainActivity : AppCompatActivity() {
             val space = if (i == 0) 0 else if (i == 2) dp(22) else dp(10)
             button.updateLayoutParams<android.widget.LinearLayout.LayoutParams> { topMargin = if (sideways) 0 else space; leftMargin = if (sideways) space else 0 }
         }
-        // Upright, the panel covers the lower part; on its side, the right part.
+        // Upright, the panel covers the lower part, above the bar; on its side, the right part.
         b.panel.updateLayoutParams<FrameLayout.LayoutParams> {
             width = if (sideways) dp(380) else ViewGroup.LayoutParams.MATCH_PARENT
             height = if (sideways) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT
             gravity = if (sideways) Gravity.END else Gravity.BOTTOM
+            bottomMargin = barBottom
         }
-        b.panel.maxHeight = if (sideways) Int.MAX_VALUE else ((b.root.height - insets.top) * 0.62f).toInt().coerceAtLeast(dp(260)) + keyboard
-        b.panel.setPadding(0, if (sideways) insets.top else 0, if (sideways) insets.right else 0, maxOf(insets.bottom, keyboard))
+        b.panel.maxHeight = if (sideways) Int.MAX_VALUE else ((b.root.height - insets.top - barBottom) * 0.62f).toInt().coerceAtLeast(dp(260)) + keyboard
+        b.panel.setPadding(0, if (sideways) insets.top else 0, if (sideways) insets.right else 0, if (barBottom > 0) 0 else maxOf(insets.bottom, keyboard))
         layoutMap()
     }
 
@@ -1047,23 +1064,27 @@ class MainActivity : AppCompatActivity() {
         if (w == 0 || h == 0) return
         val top = b.top.bottom
         val open = b.panel.visibility == View.VISIBLE
+        val left = barLeft
         val right = if (open && sideways) w - b.panel.left else 0
         // The keyboard does not move the map.
-        val bottom = if (open && !sideways) (h - b.panel.top - (keyboard - insets.bottom).coerceAtLeast(0)).coerceAtLeast(0) else 0
-        b.frame.setCovered(0, top, right, bottom)
-        val dx = -right / 2f
+        val bottom = if (open && !sideways) (h - b.panel.top - (keyboard - insets.bottom).coerceAtLeast(0)).coerceAtLeast(0) else barBottom
+        b.frame.setCovered(left, top, right, bottom)
+        // On its side, the rail starts under the strip.
+        if (sideways && (b.bar.layoutParams as FrameLayout.LayoutParams).topMargin != top) b.bar.updateLayoutParams<FrameLayout.LayoutParams> { topMargin = top }
+        if (!sideways && (b.bar.layoutParams as FrameLayout.LayoutParams).topMargin != 0) b.bar.updateLayoutParams<FrameLayout.LayoutParams> { topMargin = 0 }
+        val dx = (left - right) / 2f
         val dy = (top - bottom) / 2f
         b.notice.translationX = dx
         b.progress.translationY = top.toFloat()
         b.toast.translationY = top + dp(10).toFloat()
         b.toast.translationX = dx
         // Above the panel, else above the buttons at the foot of the map.
-        b.routeStatus.translationY = -(if (open && !sideways) bottom else h - minOf(b.menu.top, b.foot.top)).toFloat() - dp(10)
+        b.routeStatus.translationY = -(if (open && !sideways) bottom else h - b.foot.top).toFloat() - dp(10)
         b.routeStatus.translationX = dx
         // The zoom buttons stay on the map beside or above an open panel, when there is room.
         val gap = dp(12)
         val beside = if (open && sideways) right + gap else insets.right + gap
-        val above = if (open && !sideways) h - b.panel.top + gap else insets.bottom + gap
+        val above = if (open && !sideways) h - b.panel.top + gap else maxOf(insets.bottom, barBottom) + gap
         val lp = b.controls.layoutParams as FrameLayout.LayoutParams
         if (lp.rightMargin != beside || lp.bottomMargin != above) b.controls.updateLayoutParams<FrameLayout.LayoutParams> { rightMargin = beside; bottomMargin = above }
         val room = h - above - top >= 2 * resources.getDimensionPixelSize(R.dimen.map_button) + 3 * gap
@@ -1073,7 +1094,7 @@ class MainActivity : AppCompatActivity() {
         // keyboard held it: no map would be left in view, and the map would jump. Wait for the
         // panel's own layout, which comes here again.
         if (top + bottom > h - dp(40)) return
-        val padding = doubleArrayOf(0.0, top.toDouble(), right.toDouble(), bottom.toDouble())
+        val padding = doubleArrayOf(left.toDouble(), top.toDouble(), right.toDouble(), bottom.toDouble())
         if (!padding.contentEquals(mapPadding)) {
             mapPadding = padding
             // While the map follows the phone, moving the camera ourselves would let go of it.
@@ -1338,7 +1359,8 @@ class MainActivity : AppCompatActivity() {
     internal fun chooseStyle(style: MapStyle) {
         prefs.styleId = style.id
         showStyle()
-        panels.show(Screen.NONE)
+        // The Map panel stays open: the choice shows on the map beside it.
+        panels.refresh()
     }
 
     internal fun updateStatus() {
@@ -1348,7 +1370,7 @@ class MainActivity : AppCompatActivity() {
             saving != null -> "${saving.percent}%" to R.color.amber
             prefs.server == null -> "No Server" to R.color.muted
             // The same word on the box's network and through the internet: the map works the
-            // same. Menu › Box tells which way.
+            // same. Menu › Server tells which way.
             reachable -> "Connected" to R.color.sig
             else -> "Offline" to R.color.muted
         }
@@ -1370,7 +1392,14 @@ class MainActivity : AppCompatActivity() {
         b.unread.text = "$unread New"
         b.unread.visibility = if (unread > 0) View.VISIBLE else View.GONE
         b.unread.setTextColor(color(R.color.sig))
-        b.chips.visibility = if (b.sharing.visibility == View.VISIBLE || b.recording.visibility == View.VISIBLE || unread > 0) View.VISIBLE else View.GONE
+        // A paired mesh radio: green when ready, red when it needs something, grey otherwise.
+        b.mesh.visibility = if (prefs.radioAddress != null) View.VISIBLE else View.GONE
+        b.mesh.setTextColor(color(when (MeshRadio.status) {
+            MeshRadio.Status.READY -> R.color.sig
+            MeshRadio.Status.FAILED, MeshRadio.Status.NEEDS_REGION, MeshRadio.Status.LOCKED -> R.color.warn
+            else -> R.color.muted
+        }))
+        b.chips.visibility = if (listOf(b.sharing, b.recording, b.unread, b.mesh).any { it.visibility == View.VISIBLE }) View.VISIBLE else View.GONE
     }
 
     /* ---------- saved areas ---------- */
@@ -1902,7 +1931,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** Menu > Ballistics > Reticle Packs: a pack from a .zip file, or from a folder. */
+    /** Ballistics › Reticle Packs: a pack from a .zip file, or from a folder. */
     internal val openPackZip = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) ballistics.loadZip(uri, false) }
     internal val openPackFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) ballistics.loadFolder(uri, false) }
 
@@ -1989,10 +2018,10 @@ class MainActivity : AppCompatActivity() {
         askBluetooth.launch(MeshRadio.permissions)
     }
 
-    /** Menu > Mesh Radio > Pair Radio. */
+    /** Team › Mesh Radio › Pair Radio. */
     internal fun searchRadios() = withBluetooth { MeshRadio.search() }
 
-    /** Menu > Mesh Radio > Connect. */
+    /** Team › Mesh Radio › Connect. */
     internal fun connectRadio() = withBluetooth { MeshRadio.retryNow() }
 
     private fun mayLocate() = listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)

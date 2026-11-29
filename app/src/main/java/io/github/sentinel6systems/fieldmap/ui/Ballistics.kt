@@ -47,7 +47,7 @@ import java.util.Date
 import kotlin.math.abs
 
 /**
- * Menu > Ballistics: the ballistic calculator's panels (Shoot, Rifles, Loads, Zero, Range Card).
+ * The bar's Ballistics: the ballistic calculator's panels (Shoot, Rifles, Loads, Zero, Range Card).
  * Shown only when Settings > Ballistics is on. The numbers come from the ballistics package.
  */
 class BallisticsUi(private val a: MainActivity) {
@@ -828,7 +828,7 @@ class BallisticsUi(private val a: MainActivity) {
         }
     }
 
-    /* ---------- settings (Menu > Settings, under the switch) ---------- */
+    /* ---------- settings (Menu › Settings, under the switch) ---------- */
 
     fun settings(add: (View) -> Unit, changed: () -> Unit) {
         val s = store.settings

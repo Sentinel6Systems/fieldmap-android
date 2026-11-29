@@ -39,11 +39,12 @@ To update, download and install it again over the old one. Your offline areas an
 ## Connect to the server
 
 1. Connect the device to the local network.
-2. Open the app. The first time, it opens the **Server** panel (later: **Menu** › **Server**).
+2. Open the app. The first time, it opens the **Server** panel (later: **Menu** › **Server**, or tap the status at
+   the top).
 3. Press **Find Server**, or type the **Server Address** (for example `192.168.1.10`) and press **Connect**.
 
 The app remembers the server. The first time, the **Server** panel then shows **Next Step** with **Download
-Area**: see the next section. **Menu** › **Map Style** changes the style.
+Area**: see the next section. **Map** › **Map Style** changes the style.
 
 ## Download offline areas
 
@@ -51,8 +52,8 @@ An offline area is part of the map that the app keeps on the device. Away from t
 offline areas. Download the areas you need before you leave the local network.
 
 1. Move the map to the area you want.
-2. Go to **Menu** › **Offline Areas** › **Download Area** (or, right after the first connection, press **Download
-   Area** in the **Server** panel).
+2. Press **Map** › **Download Area** (or, right after the first connection, **Download Area** in the **Server**
+   panel).
 3. Move and zoom until the area is in the frame, and enter an **Area Name**.
 4. Choose a **Detail Level** from 11 to 14. Level 14 has every detail of the map; each level lower has about a
    quarter of the tiles.
@@ -84,7 +85,18 @@ always shows your GPS position and accuracy (for example **GPS ±5 m**), or **Ac
 |---|---|
 | **Follow** | Shows your location and keeps the map on it, **North Up**. Press again for **Heading Up** (direction of travel when driving, compass when walking). Move the map to stop following. |
 | **+** / **−** | Zoom. You can also pinch or double-tap. |
-| **Menu** | Map Style, Offline Areas, Markers, Track Recording, Location Sharing, Messages, Mesh Radio, Server, Settings, and **Exit**. |
+
+The bar along the foot of the map (down the left side when the phone lies on its side) holds the app's parts. A tap
+opens that part's panel; a second tap closes it. The bar steps aside while a panel opened from the map (a marker, a
+drawing, a route, a person) is open.
+
+| Bar | What is there |
+|---|---|
+| **Menu** | **Server**, **Settings**, and **Exit**. |
+| **Map** | **Map Style**, **Offline Areas** (**Download Area** and the list), and **Layers**: **MGRS Grid Lines**, **Mesh Nodes** (with a paired radio), **Direction Indicators** and **Leg Distances on Map**. |
+| **Markers** | **Track Recording**, **New Route**, **New Group**, your markers, arrows, routes, tracks and shapes by group, **Import** and **Export**. |
+| **Team** | Three pages: **Sharing** (your location and the other devices), **Messages** and **Mesh Radio**. It opens on Messages while some are new. |
+| **Ballistics** | Only while Ballistics is switched on (see [Ballistics](#ballistics)). |
 
 The top strip is also a set of buttons:
 
@@ -95,11 +107,12 @@ The top strip is also a set of buttons:
 | **Sharing** | **Location Sharing**. |
 | **Recording** / **Paused** | **Track Recording**. |
 | **N New** | The conversation with new messages (**Messages** when several have some). |
+| **Mesh** | **Mesh Radio** (with a paired radio): green when it is ready, red when it needs something. |
 
 **Menu** › **Settings** › **Coordinate Format** sets how positions are shown: **MGRS**, **UTM**, **Decimal Degrees
 (DD)** or **Degrees Minutes Seconds (DMS)**.
 
-**Menu** › **Settings** › **MGRS Grid Lines** draws the MGRS grid on the map. The spacing follows the zoom: 100 km,
+**Map** › **MGRS Grid Lines** draws the MGRS grid on the map. The spacing follows the zoom: 100 km,
 10 km, 1 km or 100 m. Zoomed far out, the map shows the grid zones (for example **13S**). Each line has its number
 at the top or left edge of the map, and each 100 km square shows its name (for example **13S DC**). The grid is
 drawn again each time the map stops moving.
@@ -134,7 +147,7 @@ For most uses, 6 digits (100 m) or 8 digits (10 m) are enough.
 
 **Read a location from the map.** Remember the rule: **read right, then up.**
 
-1. In **Menu** › **Settings**, set **MGRS Grid Lines** on.
+1. Under **Map**, set **MGRS Grid Lines** on.
 2. Zoom in until you see the 1 km lines. Each line has a two-digit number at the edge of the map.
 3. Find the name of the 100 km square near the location, for example **13S DC**.
 4. Find the vertical line to the left of the location. Read its number at the top edge. Example: **96**.
@@ -180,7 +193,7 @@ blue dot. Then tap the map for the rest, as the panel says. You can move and zoo
   **Show on Map** brings it into view, and **Delete** removes it. To change its outline, delete it and draw it again.
 - **Move a marker:** press **Move** in its panel, then tap the new place (or tap the blue dot for your location).
   Back keeps it where it was.
-- **Import / Export:** **Menu** › **Markers** › **Export** writes a GeoJSON file. The server's map can import it
+- **Import / Export:** **Markers** › **Export** writes a GeoJSON file. The server's map can import it
   with **Import** in its Markers tab, and so can QGIS and other map software. **Import** reads markers, arrows and routes
   from a file (shapes are skipped). Items keep their groups. A file from other software becomes a group named
   after the file (without the date at the end): **Trail Heads-2026-11-20.geojson** becomes **Trail Heads**.
@@ -188,7 +201,7 @@ blue dot. Then tap the map for the rest, as the panel says. You can move and zoo
 ## Groups
 
 Groups keep items together for a task, for example **Water Points** or **Danger Areas**. They are the same groups
-as on the server's map. **Menu** › **Markers** lists the items under their groups: **Ungrouped** first (when it
+as on the server's map. **Markers** lists the items under their groups: **Ungrouped** first (when it
 has items), then each group.
 
 - **New Group** adds an empty group. New items go to **Ungrouped**. To move an item, open it and tap **Group**
@@ -215,7 +228,7 @@ it out on the device, so it also works offline.
 > that follow on from each other:** end the first where the next one starts (for example "Egress 1" and "Egress
 > 2"), and keep them in the same group.
 
-1. Touch and hold the map where the route starts and choose **Route**, or go to **Menu** › **Markers** ›
+1. Touch and hold the map where the route starts and choose **Route**, or press **Markers** ›
    **New Route**.
 2. **Add Points at End** is on: tap the map to add each point, in order. Change the points as in **Edit a route**
    below.
@@ -265,7 +278,7 @@ route's panel says **Working out N legs…**. A leg still being worked out is no
 leg can take up to 60 seconds.
 
 **Routing data** comes with your offline areas: when you download an area, the app also downloads the server's
-routing data for it. **Menu** › **Offline Areas** shows its state under **Routing Data**. The server owner has to
+routing data for it. **Map** › **Offline Areas** shows its state under **Routing Data**. The server owner has to
 build the **Routing Data** layer on the server first.
 
 Routing data also comes for your routes: while connected, the app downloads the server's routing data for the
@@ -285,8 +298,8 @@ when the server is back in reach.
 > far apart. If a leg takes a road you don't want, add a point on the road you do want. The route is then easy to
 > fix by moving or adding one point, and every device draws the same route from the shared points.
 
-**Menu** › **Settings** › **Routes** chooses what a route shows: **Direction Indicators**, **Leg Distances on
-Map**, **Total Distance and Time** and **Leg Details**.
+**Map** › **Direction Indicators** and **Leg Distances on Map** choose what a route shows on the map; **Menu** ›
+**Settings** › **Route Panel** chooses **Total Distance and Time** and **Leg Details** in its panel.
 
 To share a route, tick **Share with All Devices** in its panel (see [Location sharing](#location-sharing)).
 
@@ -294,7 +307,7 @@ To share a route, tick **Share with All Devices** in its panel (see [Location sh
 
 A track is the path you actually travel, recorded from the GPS.
 
-1. Go to **Menu** › **Track Recording**.
+1. Go to **Markers** › **Track Recording**.
 2. Choose the **Point Interval** (15 s, 30 s, 1 min or 5 min) and press **Start Recording**.
 3. **Pause** and **Resume** as needed; press **Stop** to save.
 
@@ -310,7 +323,7 @@ once, on the local network:
 
 1. The server owner enables **Remote Connectivity** on the server's **Admin** › **Devices** page (step 3), or
    presses **Start Pairing** there. Pairing mode then stays active for 10 minutes.
-2. In the app, go to **Menu** › **Server** and press **Pair Device**.
+2. In the app, go to **Menu** › **Server** (or tap the status at the top) and press **Pair Device**.
 
 Away from the local network the app connects through the internet by itself. The top still shows **Connected**,
 and **Menu** › **Server** shows **Connected (remote)**. Maps load more slowly than on the local network. With no
@@ -332,7 +345,7 @@ the app shows "Location sharing and messages are disabled on the server."
 
 **Share your location:**
 
-1. Go to **Menu** › **Location Sharing**.
+1. Go to **Team** › **Sharing**.
 2. Enter a **Display Name** for others to see (up to 24 characters).
 3. Press **Start Sharing**.
 
@@ -345,8 +358,8 @@ does not stop sharing. When you stop, your location disappears from the other de
 app, it starts sharing again the next time you open it.
 
 **Other Devices** show as light blue diamonds with names. A diamond turns gray and fades when that device stops
-sending. Tap one to see its **Shared Location**: name, last update, position, distance and bearing. **Menu** ›
-**Location Sharing** lists them. You see the others even when you're not sharing yourself.
+sending. Tap one to see its **Shared Location**: name, last update, position, distance and bearing. **Team** ›
+**Sharing** lists them. You see the others even when you're not sharing yourself.
 
 **Share a marker, arrow, route or shape:** tap it and tick **Share with All Devices**. Every device (and browser on the
 server's map) then has it and can change or delete it; the last change wins. Untick to keep it on your device only.
@@ -365,9 +378,9 @@ Short text messages between the devices and browsers on your server, and over th
 can't be reached. Messages through the server need **Location Sharing and Messages** enabled on the server's
 **Admin** › **Devices** page (step 2); you don't have to share your own location.
 
-1. Go to **Menu** › **Messages**, or press **Send Message** on someone's **Shared Location** panel.
-2. Choose a conversation: **Group (Private)** goes to all devices of this server; **Direct Messages** lists the
-   people you can write to directly; **Group (Public)** is the public mesh channel (only with a paired radio).
+1. Go to **Team** › **Messages**, or press **Send Message** on someone's **Shared Location** panel.
+2. Choose a conversation: **All Devices** goes to all devices of this server; **Direct Messages** lists the
+   people you can write to directly; **Public Channel** is the public mesh channel (only with a paired radio).
 3. Type up to 140 characters under **New Message** and press **Send**, or the keyboard's Enter.
 
 A line under the field says how the message will go (through the server, over the mesh, or waiting for either).
@@ -384,7 +397,7 @@ routes and messages with nearby devices when nobody can reach the server.
 **Pair a radio:**
 
 1. Turn on the radio and the device's Bluetooth.
-2. Go to **Menu** › **Mesh Radio** and press **Pair Radio**. Allow **Nearby Devices** when Android asks.
+2. Go to **Team** › **Mesh Radio** and press **Pair Radio**. Allow **Nearby Devices** when Android asks.
 3. Tap your radio under **Radios Nearby**.
 4. Enter the radio's PIN when Android asks (radios with a screen show it there; the factory PIN is often 123456).
    Fieldmap then sets a new PIN and shows it under **Bluetooth PIN**: note it to pair the radio again later.
@@ -397,8 +410,8 @@ public channel.
 
 Over the mesh, your location goes out about once a minute while you move and every ten minutes while you don't.
 
-**Nodes Nearby** lists other Meshtastic radios heard in the last two hours. **Show on Map** draws those that report a
-location as green triangles. Tap one for its details; **Trace Route** shows the hops to it and back, with signal
+**Team** › **Sharing** › **Mesh Nodes** lists other Meshtastic radios heard in the last two hours. **Map** › **Mesh
+Nodes** draws those that report a location as green triangles. Tap one for its details; **Trace Route** shows the hops to it and back, with signal
 strength.
 
 **Details** shows the radio's **Model**, **Firmware**, **Battery**, **Region** and **Channel**. **Forget Radio**
@@ -435,15 +448,15 @@ key is stored encrypted on the device and never shown. **Unpair Device** deletes
 ## Ballistics
 
 A ballistic calculator for rifle shooters: the scope correction for a shot, and the distance, height and shot angle
-between two points on the map. It is off until you switch it on in **Menu** › **Settings** › **Ballistics**. How it
-works and how it was checked: [Ballistics](ballistics.md).
+between two points on the map. It is off until you switch it on in **Menu** › **Settings** › **Features** ›
+**Ballistics**, which adds **Ballistics** to the bar. How it works and how it was checked: [Ballistics](ballistics.md).
 
 Units are imperial (yards, inches, fps, °F, inHg) unless you choose **Metric** under **Settings** › **Ballistics**;
 bullet weight is always in grains. Corrections show in MOA and MIL, and in clicks of your turret.
 
 ### Set up
 
-**Menu** › **Ballistics** › **Set Up** takes three steps:
+**Ballistics** › **Set Up** takes three steps:
 
 1. **Rifle**: name, **Sight Height** (center of the bore to center of the scope), **Zero Distance**, **Twist Rate**
    and direction, **Turret Units** and **Click Value**.
@@ -459,7 +472,7 @@ Rifles and loads can be added and changed later under **Rifles** and **Loads**.
 
 ### Shoot
 
-The **Shot** button on the map (or **Menu** › **Ballistics** › **Shoot**) opens the Shoot panel. The correction
+**Ballistics** in the bar opens the Shoot panel (once a rifle and load are set up). The correction
 stays at the top while you change the inputs below it:
 
 - **UP 13.5 MOA · 54 Clicks**, **RIGHT 0.8 MOA · 3 Clicks**: dial these, in the turret's units, with the other unit
@@ -493,13 +506,13 @@ beyond it.**
 
 ### Range card
 
-**Menu** › **Ballistics** › **Range Card**: a table from **Start** to **End** every **Step**, in the Shoot panel's
+**Ballistics** › **Range Card** (Back from Shoot): a table from **Start** to **End** every **Step**, in the Shoot panel's
 weather, with the wind's correction for the **Wind** you set. **Export PDF** saves a full page (Letter, or A4 in
 metric) or a **3×5 Card** to tape to the stock.
 
 ### Reticle
 
-**Menu** › **Ballistics** › **Reticle**: pick your scope's reticle. The Shoot and Reticle panels then draw it with
+**Ballistics** › **Reticle** (Back from Shoot): pick your scope's reticle. The Shoot and Reticle panels then draw it with
 the point to hold on the target, and say what the hold reads on the marks. A hold beyond the reticle's marks shows an
 arrow at the edge: dial instead. For a second-focal-plane (SFP) scope, set the **Magnification** you are using: the
 hold changes with it.

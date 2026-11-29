@@ -396,7 +396,7 @@ class Sharing(private val a: MainActivity) {
 
     /** What sharing is and how it stands with this box. */
     fun about(): String = when {
-        a.prefs.server == null -> "Location sharing works through a Fieldmap server. First, connect to a server in Menu > Server."
+        a.prefs.server == null -> "Location sharing works through a Fieldmap server. First, connect to a server in Menu › Server."
         box == Box.NONE -> "This server does not support location sharing."
         box == Box.OFF -> "Location sharing and messages are disabled on the server. To enable them, open Admin > Devices on the server in a browser (step 2)."
         !a.reachable -> "No connection to the server. Shared markers are still available, and your changes sync when the connection returns."

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- One screen: the map, a strip of position above it, a few buttons on it, and one panel
-     that slides over the lower part (the side, when the phone lies on its side). -->
+<!-- One screen: the map, a strip of position above it, a few buttons on it, the bar of the app's
+     parts at its foot, and one panel over the lower part (the side, when the phone lies on its side). -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/root"
@@ -111,7 +111,7 @@
             </FrameLayout>
         </LinearLayout>
 
-        <!-- Shown while something goes on: Sharing, Recording or Paused, new messages. -->
+        <!-- Shown while something goes on: Sharing, Recording or Paused, new messages, a paired mesh radio. -->
         <LinearLayout
             android:id="@+id/chips"
             android:layout_width="match_parent"
@@ -133,6 +133,11 @@
             <TextView
                 android:id="@+id/unread"
                 style="@style/Chip" />
+
+            <TextView
+                android:id="@+id/mesh"
+                style="@style/Chip"
+                android:text="@string/mesh" />
         </LinearLayout>
     </LinearLayout>
 
@@ -190,24 +195,6 @@
             android:textColor="#111111"
             android:textSize="11sp" />
     </LinearLayout>
-
-    <!-- Shown while Settings > Ballistics is on: the ballistic calculator's shot. -->
-    <io.github.sentinel6systems.fieldmap.ui.MapButton
-        android:id="@+id/shot"
-        android:layout_width="@dimen/map_button"
-        android:layout_height="@dimen/map_button"
-        android:layout_gravity="bottom|start"
-        android:src="@drawable/ic_shot"
-        android:text="@string/shot"
-        android:visibility="gone" />
-
-    <io.github.sentinel6systems.fieldmap.ui.MapButton
-        android:id="@+id/menu"
-        android:layout_width="@dimen/map_button"
-        android:layout_height="@dimen/map_button"
-        android:layout_gravity="bottom|start"
-        android:src="@drawable/ic_menu"
-        android:text="@string/menu" />
 
     <LinearLayout
         android:id="@+id/controls"
@@ -320,6 +307,16 @@
                 app:tint="@color/ink" />
         </LinearLayout>
 
+        <!-- The pages of a part side by side (Team: Sharing, Messages, Mesh Radio); gone elsewhere. -->
+        <LinearLayout
+            android:id="@+id/panelTabs"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp"
+            android:paddingBottom="10dp"
+            android:visibility="gone" />
+
         <!-- What stays in view while the rest scrolls (the Shoot panel's correction); empty and gone on other screens. -->
         <LinearLayout
             android:id="@+id/panelPinned"
@@ -351,4 +348,15 @@
                 android:paddingBottom="16dp" />
         </ScrollView>
     </io.github.sentinel6systems.fieldmap.ui.PanelLayout>
+
+    <!-- Menu, Map, Markers, Team, Ballistics (Bar.kt): along the foot, or down the left side when the phone lies on its side. -->
+    <LinearLayout
+        android:id="@+id/bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:background="@drawable/bg_bar"
+        android:clickable="true"
+        android:elevation="8dp"
+        android:orientation="horizontal" />
 </FrameLayout>

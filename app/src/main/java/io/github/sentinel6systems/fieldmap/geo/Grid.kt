@@ -10,7 +10,7 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
- * The MGRS grid on the map (Menu > Settings > MGRS Grid Lines), as on the map in the browser
+ * The MGRS grid on the map (Map › Layers › MGRS Grid Lines), as on the map in the browser
  * (print/src/grid.js): the lines for what is in view. The spacing follows the zoom: 100 m, 1 km,
  * 10 km or 100 km lines, and the grid zone lines (6 degrees by 8) when zoomed out further. Each
  * line's digits sit where it meets the top or left edge of the view (kind "edge", upright), and

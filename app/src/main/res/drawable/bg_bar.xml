@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The bar at the foot of the map: the panel colour with a rule along its top (along its right edge as a rail). -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><shape><solid android:color="@color/line" /></shape></item>
+    <item android:top="1dp"><shape><solid android:color="@color/panel" /></shape></item>
+</layer-list>

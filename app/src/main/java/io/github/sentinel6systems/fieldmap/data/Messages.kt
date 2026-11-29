@@ -28,9 +28,9 @@ data class Message(
     val partner get() = if (to == EVERYONE || to == PUBLIC) to else if (mine) to else from
 
     companion object {
-        /** Everybody of this server: Group (Private), on the server and the server's mesh channel. */
+        /** Everybody of this server: All Devices, on the server and the server's mesh channel. */
         const val EVERYONE = "*"
-        /** Everybody on Meshtastic's public channel: Group (Public), over the mesh radio only. */
+        /** Everybody on Meshtastic's public channel: Public Channel, over the mesh radio only. */
         const val PUBLIC = "#public"
         /** As many characters as fit one mesh radio packet with who sent it. */
         const val MAX = 140

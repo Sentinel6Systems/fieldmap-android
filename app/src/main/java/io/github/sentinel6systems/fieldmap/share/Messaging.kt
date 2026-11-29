@@ -251,7 +251,7 @@ object Messaging {
 
     /**
      * A text heard on Meshtastic's public channel, from radio `node` named `name`. Kept like the
-     * others, under Group (Public); no notification (the public channel can be busy).
+     * others, under Public Channel; no notification (the public channel can be busy).
      */
     fun publicHeard(node: Int, name: String, packet: Int, text: String, rxTime: Int) {
         if (!::store.isInitialized) return
@@ -296,7 +296,7 @@ object Messaging {
         // A press opens the conversation.
         val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(OPEN_CHAT, m.partner),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val title = if (m.to == Message.EVERYONE) "${m.name} · Group (Private)" else m.name
+        val title = if (m.to == Message.EVERYONE) "${m.name} · All Devices" else m.name
         manager.notify(NOTIFIED, NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_message)
             .setContentTitle(title).setContentText(m.text).setStyle(NotificationCompat.BigTextStyle().bigText(m.text))
             .setContentIntent(open).setAutoCancel(true).build())

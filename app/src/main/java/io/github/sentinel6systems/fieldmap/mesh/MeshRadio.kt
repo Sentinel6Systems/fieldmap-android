@@ -29,7 +29,7 @@ import org.meshtastic.proto.ToRadio
 import kotlin.random.Random
 
 /**
- * The paired Meshtastic radio: found and paired from Menu > Mesh Radio, then connected while
+ * The paired Meshtastic radio: found and paired from Team › Mesh Radio, then connected while
  * the app is in view, and set up for the server's mesh as soon as it has said what it has
  * (RadioSetup.plan). A radio restarts after new settings; it is then set up when it is back.
  */
@@ -265,7 +265,7 @@ object MeshRadio {
                     if (status == Status.READY && d != null && d.portnum == PortNum.PRIVATE_APP && p.channel == RadioSetup.ourIndex(prefs.meshReadOnly)) {
                         MeshShare.received(p.from, d.payload.toByteArray(), direct = p.to == state.nodeNum)
                     }
-                    // A text on the public channel, to everybody: Group (Public).
+                    // A text on the public channel, to everybody: Public Channel.
                     if (status == Status.READY && d != null && d.portnum == PortNum.TEXT_MESSAGE_APP && p.to == BROADCAST &&
                         p.channel == RadioSetup.publicIndex(prefs.meshReadOnly)) {
                         Messaging.publicHeard(p.from, state.nodes[p.from]?.name ?: RadioState.nodeName(p.from), p.id, d.payload.utf8(), p.rx_time ?: 0)

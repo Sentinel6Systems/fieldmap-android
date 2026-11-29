@@ -64,41 +64,48 @@ import java.text.DateFormat
 import java.text.NumberFormat
 import java.util.Date
 
+/**
+ * The parts of the app, one per item of the bar along the foot of the map. TASK: a panel opened
+ * from the map (an item, a drawing, a route, a person): the bar steps aside while it is open.
+ */
+enum class Section { NONE, MENU, MAP, MARKERS, TEAM, BALLISTICS, TASK }
+
 /** What the panel shows. `parent` is where its Back arrow leads, unless the panel was opened from another one (Panels.open). */
-enum class Screen(val title: String, val parent: Screen?) {
-    NONE("", null),
-    MENU("Menu", null),
-    POSITION("My Location", null),
-    STYLES("Map Style", MENU),
-    AREAS("Offline Areas", MENU),
-    SAVE("Download Area", AREAS),
-    MARKERS("Markers", MENU),
-    MARKER("Marker", null),
-    SHAPE("Shape", null),
-    MOVE("Move Marker", MARKER),
-    ROUTE("New Route", MARKERS),
-    DRAW("Add", null),
-    RECORD("Track Recording", MENU),
-    SHARING("Location Sharing", MENU),
-    MESH("Mesh Radio", MENU),
-    MESSAGES("Messages", MENU),
-    CHAT("Conversation", MESSAGES),
-    NODE("Mesh Node", null),
-    PEER("Shared Location", null),
-    SERVER("Server", MENU),
-    SETTINGS("Settings", MENU),
-    BALLISTICS("Ballistics", MENU),
-    BAL_SHOOT("Shoot", BALLISTICS),
-    BAL_RIFLES("Rifles", BALLISTICS),
-    BAL_RIFLE("Rifle", BAL_RIFLES),
-    BAL_LOADS("Loads", BALLISTICS),
-    BAL_LOAD("Load", BAL_LOADS),
-    BAL_PRESETS("Factory Loads", BAL_LOADS),
-    BAL_ZERO("Zero", BALLISTICS),
-    BAL_CARD("Range Card", BALLISTICS),
-    BAL_RETICLE("Reticle", BALLISTICS),
-    BAL_MY_RETICLE("My Reticle", BAL_RETICLE),
-    BAL_PACKS("Reticle Packs", BALLISTICS),
+enum class Screen(val title: String, val parent: Screen?, val section: Section) {
+    NONE("", null, Section.NONE),
+    MENU("Menu", null, Section.MENU),
+    POSITION("My Location", null, Section.TASK),
+    MAP("Map", null, Section.MAP),
+    AREAS("Offline Areas", MAP, Section.MAP),
+    SAVE("Download Area", AREAS, Section.TASK),
+    MARKERS("Markers", null, Section.MARKERS),
+    MARKER("Marker", null, Section.TASK),
+    SHAPE("Shape", null, Section.TASK),
+    MOVE("Move Marker", MARKER, Section.TASK),
+    ROUTE("New Route", MARKERS, Section.TASK),
+    DRAW("Add", null, Section.TASK),
+    RECORD("Track Recording", MARKERS, Section.MARKERS),
+    // Team: three pages side by side (Panels.TEAM), under one title.
+    SHARING("Team", null, Section.TEAM),
+    MESSAGES("Team", null, Section.TEAM),
+    MESH("Team", null, Section.TEAM),
+    CHAT("Conversation", MESSAGES, Section.TASK),
+    NODE("Mesh Node", null, Section.TASK),
+    PEER("Shared Location", null, Section.TASK),
+    SERVER("Server", MENU, Section.MENU),
+    SETTINGS("Settings", MENU, Section.MENU),
+    BALLISTICS("Ballistics", null, Section.BALLISTICS),
+    BAL_SHOOT("Shoot", BALLISTICS, Section.BALLISTICS),
+    BAL_RIFLES("Rifles", BALLISTICS, Section.BALLISTICS),
+    BAL_RIFLE("Rifle", BAL_RIFLES, Section.BALLISTICS),
+    BAL_LOADS("Loads", BALLISTICS, Section.BALLISTICS),
+    BAL_LOAD("Load", BAL_LOADS, Section.BALLISTICS),
+    BAL_PRESETS("Factory Loads", BAL_LOADS, Section.BALLISTICS),
+    BAL_ZERO("Zero", BALLISTICS, Section.BALLISTICS),
+    BAL_CARD("Range Card", BALLISTICS, Section.BALLISTICS),
+    BAL_RETICLE("Reticle", BALLISTICS, Section.BALLISTICS),
+    BAL_MY_RETICLE("My Reticle", BAL_RETICLE, Section.BALLISTICS),
+    BAL_PACKS("Reticle Packs", BALLISTICS, Section.BALLISTICS),
 }
 
 /**
@@ -106,6 +113,10 @@ enum class Screen(val title: String, val parent: Screen?) {
  * list of large rows and buttons, built here from the pieces in Ui.kt.
  */
 class Panels(private val a: MainActivity) {
+    private companion object {
+        val TEAM = listOf(Screen.SHARING to "Sharing", Screen.MESSAGES to "Messages", Screen.MESH to "Mesh Radio")
+    }
+
     var screen = Screen.NONE
         private set
     private val body get() = a.b.panelBody
@@ -114,12 +125,8 @@ class Panels(private val a: MainActivity) {
     private var markerShare: View? = null
     private var shapeShare: View? = null
 
-    // The Save screen's moving parts.
-    private var estimateJob: Job? = null
-    private var estimateText: TextView? = null
-    private var downloadButton: View? = null
-    private var areaName: EditText? = null
-    private val sources = StyleSources()
+    /** Map, Offline Areas and Download Area. */
+    private val mapSheet = MapSheet(a, this)
 
     // The Server screen's moving parts.
     private var serverText: TextView? = null
@@ -132,6 +139,8 @@ class Panels(private val a: MainActivity) {
     private var shareMine: TextView? = null
     private var sharePeers: LinearLayout? = null
     private var sharePeerRows = ""
+    private var shareNodes: LinearLayout? = null
+    private var shareNodeRows = ""
     private var chatWith: String? = null
     private var chatList: LinearLayout? = null
     private var chatShown = ""
@@ -162,9 +171,46 @@ class Panels(private val a: MainActivity) {
         open(Screen.CHAT, Screen.PEER.takeIf { fromPeer })
     }
 
-    fun showNode(fromList: Boolean) = open(Screen.NODE, Screen.MESH.takeIf { fromList })
+    fun showNode(fromList: Boolean) = open(Screen.NODE, Screen.SHARING.takeIf { fromList })
 
     fun showPeer(fromList: Boolean) = open(Screen.PEER, Screen.SHARING.takeIf { fromList })
+
+    /** The Team page last shown: the bar's Team opens it again. */
+    private var teamPage = Screen.SHARING
+
+    /**
+     * A press on the bar: that part's panel, or nothing when it is the part already open. Team
+     * opens on Messages while some are new; Ballistics on Shoot once a load is set up.
+     */
+    fun openSection(section: Section) {
+        if (screen.section == section) return show(Screen.NONE)
+        show(when (section) {
+            Section.MENU -> Screen.MENU
+            Section.MAP -> Screen.MAP
+            Section.MARKERS -> Screen.MARKERS
+            Section.TEAM -> if (Messaging.store.unread() > 0) Screen.MESSAGES else teamPage
+            Section.BALLISTICS -> if (a.ballistics.store.load != null) Screen.BAL_SHOOT else Screen.BALLISTICS
+            else -> Screen.NONE
+        })
+    }
+
+    /** The pages of a part side by side, over the panel: for Team, Sharing, Messages and Mesh Radio. */
+    private fun tabs(next: Screen) {
+        val row = a.b.panelTabs
+        row.removeAllViews()
+        val pages = if (next.section == Section.TEAM && next.parent == null) TEAM else emptyList()
+        row.visibility = if (pages.isEmpty()) View.GONE else View.VISIBLE
+        pages.forEachIndexed { i, (page, title) ->
+            val on = page == next
+            row.addView(a.button(title) { show(page) }.apply {
+                setBackgroundResource(if (on) R.drawable.bg_primary else R.drawable.bg_control)
+                setTextColor(a.color(if (on) R.color.on_sig else R.color.ink))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                setPadding(a.dp(4), 0, a.dp(4), 0)
+                maxLines = 1
+            }, lp(0, a.dp(48), 1f, start = if (i == 0) 0 else a.dp(6)))
+        }
+    }
 
     /** Builds a screen again, if it is the one showing. */
     fun rebuild(which: Screen) { if (screen == which) { hideKeyboard(); build() } }
@@ -175,7 +221,7 @@ class Panels(private val a: MainActivity) {
         // An arrow or a shape being drawn goes with any other panel: nothing is made.
         if (screen == Screen.DRAW && next != Screen.DRAW) a.drawer.cancel()
         hideKeyboard()
-        if (screen == Screen.SAVE) estimateJob?.cancel()
+        if (screen == Screen.SAVE) mapSheet.leave()
         // Move belongs to the marker's panel: the marker stays chosen between the two.
         if (screen == Screen.MARKER && next != Screen.MARKER && next != Screen.MOVE && next != Screen.ROUTE) a.select(null)
         if ((screen == Screen.MOVE || screen == Screen.ROUTE) && next != Screen.MARKER) a.select(null)
@@ -188,10 +234,10 @@ class Panels(private val a: MainActivity) {
         screen = next
         val open = next != Screen.NONE
         if (!open) origin.clear()
+        if (next.section == Section.TEAM && next.parent == null) teamPage = next
         a.b.panel.visibility = if (open) View.VISIBLE else View.GONE
-        // With a panel open only the zoom buttons stay on the map.
-        for (v in listOf(a.b.position, a.b.menu, a.b.foot)) v.visibility = if (open) View.GONE else View.VISIBLE
-        a.b.shot.visibility = if (open || !a.prefs.ballistics) View.GONE else View.VISIBLE
+        // With a panel open only the zoom buttons (and the bar) stay on the map.
+        for (v in listOf(a.b.position, a.b.foot)) v.visibility = if (open) View.GONE else View.VISIBLE
         a.b.frame.visibility = if (next == Screen.SAVE) View.VISIBLE else View.GONE
         // A marker's panel is an arrow's and a route's too.
         val chosen = a.selected?.let { a.markers.get(it) }
@@ -210,8 +256,10 @@ class Panels(private val a: MainActivity) {
         a.b.panelScroll.scrollTo(0, 0)
         a.b.panelPinned.removeAllViews()
         a.b.panelPinned.visibility = View.GONE
+        tabs(next)
         build()
-        a.layoutMap()
+        // The bar shows the part that is open, and steps aside for a panel opened from the map.
+        a.place()
         // Opening a conversation reads its messages: the New tag in the strip goes.
         a.updateStatus()
     }
@@ -219,8 +267,8 @@ class Panels(private val a: MainActivity) {
     /** Something outside changed (a download moved on, the server came or went): draw the lists again. */
     fun refresh() {
         when (screen) {
-            Screen.MENU, Screen.STYLES, Screen.AREAS, Screen.MARKERS -> build()
-            Screen.SAVE -> estimate()
+            Screen.MENU, Screen.MAP, Screen.AREAS, Screen.MARKERS -> build()
+            Screen.SAVE -> mapSheet.estimate()
             Screen.SHARING -> sharingFill()
             Screen.MESH -> if (meshLook() != meshShown) build()
             Screen.NODE -> if (nodeLook() != nodeShown) build()
@@ -240,16 +288,16 @@ class Panels(private val a: MainActivity) {
     }
 
     /** The map came to rest: on the Save screen the frame now holds another area. */
-    fun cameraIdle() { if (screen == Screen.SAVE) estimate() }
+    fun cameraIdle() { if (screen == Screen.SAVE) mapSheet.estimate() }
 
     private fun build() {
         body.removeAllViews()
         when (screen) {
             Screen.MENU -> menu()
             Screen.POSITION -> position()
-            Screen.STYLES -> styles()
-            Screen.AREAS -> areas()
-            Screen.SAVE -> save()
+            Screen.MAP -> mapSheet.map()
+            Screen.AREAS -> mapSheet.areas()
+            Screen.SAVE -> mapSheet.save()
             Screen.MARKERS -> markers()
             Screen.MARKER -> marker()
             Screen.SHAPE -> shape()
@@ -275,28 +323,17 @@ class Panels(private val a: MainActivity) {
         }
     }
 
-    private fun add(v: View) = body.addView(v)
+    internal fun add(v: View) = body.addView(v)
     private fun number(n: Long) = NumberFormat.getIntegerInstance().format(n)
 
     /* ---------- menu ---------- */
 
+    /** Menu: the server and the settings, Exit; and, for a while, where the old Menu's rows went. */
     private fun menu() {
-        val saved = a.areas.list
-        add(a.row("Map Style", a.shownStyleName() ?: "None") { show(Screen.STYLES) })
-        add(a.row("Offline Areas", if (saved.isEmpty()) "None" else "${saved.size} downloaded · ${bytesText(a.areas.storedBytes())}") { show(Screen.AREAS) })
-        add(a.row("Markers", if (a.markers.markers.isEmpty()) "None" else "${a.markers.markers.size}") { show(Screen.MARKERS) })
-        add(a.row("Track Recording", when (Recording.state) {
-            Recording.State.OFF -> "Off"
-            Recording.State.ON -> "Recording · " + a.distanceText(TrackStats(Recording.segments).meters)
-            Recording.State.PAUSED -> "Paused · " + a.distanceText(TrackStats(Recording.segments).meters)
-        }) { show(Screen.RECORD) })
-        add(a.row("Location Sharing", a.sharing.summary()) { show(Screen.SHARING) })
-        add(a.row("Messages", Messaging.store.unread().let { if (it == 0) "No new messages" else "$it new" }) { show(Screen.MESSAGES) })
-        add(a.row("Mesh Radio", if (a.prefs.radioAddress == null) "Not Paired" else meshStatus() +
-            MeshRadio.nearby().size.let { if (MeshRadio.status == MeshRadio.Status.READY && it > 0) " · $it node${if (it == 1) "" else "s"} nearby" else "" }) { show(Screen.MESH) })
-        if (a.prefs.ballistics) add(a.row("Ballistics", a.ballistics.summary()) { show(Screen.BALLISTICS) })
-        add(a.row("Server", a.prefs.server?.let { ServerAddress.short(it) + " · " + boxState() } ?: "Not Configured") { show(Screen.SERVER) })
+        add(a.row("Server", a.prefs.server?.let { ServerAddress.short(it) + " · " + boxState() } ?: "Not Configured") { show(Screen.SERVER) }.apply { layoutParams = lp(top = a.dp(6)) })
         add(a.row("Settings", "Coordinate format: ${a.prefs.coordFormat.title}") { show(Screen.SETTINGS) })
+        add(a.body("Map Style and Offline Areas are under Map, Track Recording under Markers, and Location Sharing, " +
+            "Messages and Mesh Radio under Team.", muted = true, top = 12))
         // The one way to end a shared position for good, besides swiping the app away.
         add(a.button("Exit") { a.quit() }.apply { layoutParams = lp(top = a.dp(16)) })
         add(a.body("When you leave Fieldmap or swipe it away, it keeps sharing your location (while on) and takes in new messages with a notification. Exit stops it.", muted = true, top = 8))
@@ -345,24 +382,6 @@ class Panels(private val a: MainActivity) {
         a.toast("Copied: $text")
     }
 
-    /* ---------- map style ---------- */
-
-    private fun styles() {
-        val all = a.prefs.styles
-        if (all.isEmpty()) {
-            add(a.body("Connect to a server first. The map styles come from the server.", muted = true, top = 12))
-            add(a.button("Server") { show(Screen.SERVER) }.apply { layoutParams = lp(top = a.dp(12)) })
-            return
-        }
-        val current = a.currentStyle()
-        for (style in all) {
-            val saved = a.areas.list.count { it.styleUrl == style.url }
-            val detail = if (saved > 0) "$saved offline area${if (saved == 1) "" else "s"}" else if (!a.reachable) "Not downloaded" else null
-            add(a.row(style.name, detail, icon = if (style.id == current?.id) R.drawable.ic_check else null) { a.chooseStyle(style) }
-                .apply { if (style.id != current?.id && saved == 0 && !a.reachable) alpha = 0.55f })
-        }
-    }
-
     /* ---------- settings ---------- */
 
     /** The format of all positions in the app, each choice shown with your position (or the map's centre) in it. */
@@ -379,170 +398,19 @@ class Panels(private val a: MainActivity) {
         }
         add(a.body("All coordinates in the app use this format, including the top bar, markers, and shared locations.", muted = true, top = 12))
 
-        add(a.label("Map"))
-        add(a.check("MGRS Grid Lines", "100 km, 10 km, 1 km or 100 m lines by zoom, with their numbers at the top and left edges of the map.",
-            a.prefs.gridLines) { a.prefs.gridLines = it; a.gridChanged(); build() })
-
-        // What routes show: each part can be turned off when the map or the panel gets too full.
-        add(a.label("Routes"))
+        // What a route's panel shows: each part can be turned off when the panel gets too full.
+        add(a.label("Route Panel"))
         fun option(title: String, detail: String, on: Boolean, set: (Boolean) -> Unit) =
             add(a.check(title, detail, on) { set(it); a.routesChanged(); build() })
         val p = a.prefs
-        option("Direction Indicators", "Chevrons along the line show the direction of travel.", p.routeDirection) { p.routeDirection = it }
-        option("Leg Distances on Map", "Each leg's distance as a label on the line.", p.routeLegLabels) { p.routeLegLabels = it }
         option("Total Distance and Time", "In the route's panel.", p.routeTotals) { p.routeTotals = it }
         option("Leg Details", "Each leg's distance and bearing, in the route's panel.", p.routeLegs) { p.routeLegs = it }
+        add(a.body("MGRS Grid Lines, Direction Indicators and Leg Distances on Map are now under Map › Layers.", muted = true, top = 10))
 
-        add(a.label("Ballistics"))
-        add(a.check("Ballistics", "A ballistic calculator for rifle shooters: the scope correction for a shot, and the distance and shot angle between two points on the map. Adds Menu > Ballistics.",
-            p.ballistics) { p.ballistics = it; if (it) a.ballistics.syncAreas(); build() })
+        add(a.label("Features"))
+        add(a.check("Ballistics", "A ballistic calculator for rifle shooters: the scope correction for a shot, and the distance and shot angle between two points on the map. Adds Ballistics to the bar.",
+            p.ballistics) { p.ballistics = it; if (it) a.ballistics.syncAreas(); a.place(); build() })
         if (p.ballistics) a.ballistics.settings(::add) { build() }
-    }
-
-    /* ---------- saved areas ---------- */
-
-    private fun areas() {
-        // Opening the list looks for new or missing routing files too (at most twice a minute).
-        a.syncRouting(notWithin = 30_000)
-        val canSave = a.reachable && a.currentStyle() != null
-        add(a.button("Download Area", Kind.PRIMARY) { a.startFraming() }.apply { layoutParams = lp(top = a.dp(12)); enable(canSave) })
-        if (!canSave) add(a.body("Connect to the server to download an area.", muted = true, top = 8))
-        if (a.areas.list.isEmpty()) add(a.body("No offline areas. Download an area to use the map without a connection to the server.", muted = true, top = 14))
-        else {
-            add(a.label("Downloaded Areas"))
-            for (area in a.areas.list) add(areaCard(area))
-        }
-        // The routing files that come with the areas and the routes, for routes along roads and trails.
-        val routing = a.routingFiles
-        add(a.row("Routing Data", routing.downloading?.let { "Downloading ${it.removeSuffix(".rd5")} · ${routing.percent}%" }
-            ?: routing.stored().let { files ->
-                val have = if (files.isEmpty()) "None" else "${files.size} file${if (files.size == 1) "" else "s"} · ${bytesText(routing.storedBytes())}"
-                have + when (routing.check) {
-                    RoutingFiles.Check.NOT_YET -> if (files.isEmpty()) " · Not checked yet" else ""
-                    RoutingFiles.Check.NO_ANSWER -> " · No answer from the server"
-                    RoutingFiles.Check.NONE_ON_SERVER -> " · The server has no routing data"
-                    RoutingFiles.Check.NOT_COVERED -> " · The server's routing data does not cover your offline areas or routes"
-                    RoutingFiles.Check.FAILED -> " · Download failed, retrying later"
-                    RoutingFiles.Check.DONE -> ""
-                }
-            }, icon = null))
-        if (a.areas.list.isEmpty()) return
-        add(a.label("Updates"))
-        add(a.body("When the server has new maps, update your offline areas. The app downloads all areas again.", muted = true))
-        add(a.button("Update All") { confirmUpdate() }.apply { layoutParams = lp(top = a.dp(10)); enable(a.reachable && a.areas.downloading == null) })
-    }
-
-    private fun areaCard(area: SavedArea): View = LinearLayout(a).apply {
-        orientation = LinearLayout.VERTICAL
-        layoutParams = lp()
-        val detail = when {
-            area.downloading -> "Downloading ${area.percent}% · ${bytesText(area.bytes)}" + if (area.waiting) " · Waiting for server" else ""
-            !area.complete -> "Incomplete · ${bytesText(area.bytes)}"
-            else -> "${area.styleName} · Detail ${area.maxZoom} · ${bytesText(area.bytes)} · ${DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(area.created))}"
-        }
-        addView(a.row(area.name, detail) { a.showArea(area) })
-        if (area.downloading) addView(LinearLayout(a).apply {
-            setBackgroundColor(a.color(R.color.line))
-            addView(View(a).apply { setBackgroundColor(a.color(R.color.sig)) }, LinearLayout.LayoutParams(0, a.dp(6), area.percent.toFloat()))
-            addView(View(a), LinearLayout.LayoutParams(0, a.dp(6), 100f - area.percent))
-        }, lp())
-        addView(a.button("Delete", Kind.DANGER) { confirmDelete(area) }.apply { layoutParams = lp(top = a.dp(8)).apply { bottomMargin = a.dp(14) } })
-    }
-
-    private fun confirmUpdate() {
-        AlertDialog.Builder(a)
-            .setTitle("Update All Areas?")
-            .setMessage("The app downloads all offline areas again from the server. Keep the app open until the download completes.")
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Update") { _, _ -> a.areas.updateAll() }
-            .show()
-    }
-
-    private fun confirmDelete(area: SavedArea) {
-        AlertDialog.Builder(a)
-            .setTitle("Delete \"${area.name}\"?")
-            .setMessage("The maps for this area will be removed from this device.")
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Delete") { _, _ -> a.areas.delete(area); a.syncRouting(); a.ballistics.areaDeleted(area) }
-            .show()
-    }
-
-    /* ---------- save a new area ---------- */
-
-    private fun save() {
-        add(a.body("Move and zoom the map to fit the area in the frame.", top = 12))
-        add(a.label("Area Name"))
-        val used = a.areas.list.map { it.name }.toSet()
-        val name = generateSequence(a.areas.list.size + 1) { it + 1 }.map { "Area $it" }.first { it !in used }
-        areaName = a.field("Area Name", name, max = Drawings.MAX_LABEL) { hideKeyboard() }.also(::add)
-        add(a.label("Detail Level"))
-        val depths = ArrayList<View>()
-        add(LinearLayout(a).apply {
-            for (z in Tiles.DEPTHS) addView(TextView(a).apply {
-                text = z.toString()
-                textSize = 18f
-                gravity = Gravity.CENTER
-                setTextColor(a.color(R.color.ink))
-                setBackgroundResource(R.drawable.bg_control)
-                contentDescription = "Detail Level $z"
-                isSelected = z == a.prefs.areaZoom
-                setOnClickListener { hideKeyboard(); a.prefs.areaZoom = z; depths.forEach { it.isSelected = it === this }; estimate() }
-                depths += this
-            }, LinearLayout.LayoutParams(0, a.dp(52), 1f).apply { if (childCount > 0) marginStart = a.dp(6) })
-        })
-        add(a.body("Level 14 includes all map detail. Lower levels download faster but show less detail.", muted = true, top = 8))
-        estimateText = a.mono("", 15f, muted = false).apply { layoutParams = lp(top = a.dp(14)); minLines = 2 }.also(::add)
-        val download = a.button("Download", Kind.PRIMARY) { download() }
-        downloadButton = download
-        add(a.buttons(a.button("Cancel") { show(Screen.AREAS) }, download, top = 14))
-        download.enable(false)
-        estimate()
-    }
-
-    /** Counts the tiles in the frame, then measures a sample of them on the server for the size. */
-    private fun estimate() {
-        estimateJob?.cancel()
-        val text = estimateText ?: return
-        val button = downloadButton ?: return
-        fun say(message: String, colour: Int = R.color.ink, ok: Boolean = false) {
-            text.text = message
-            text.setTextColor(a.color(colour))
-            button.enable(ok)
-        }
-        val style = a.currentStyle()
-        if (style == null || !a.reachable) return say("No connection to the server. You cannot download an area now.", R.color.warn)
-        estimateJob = a.scope.launch {
-            delay(350)
-            val list = sources.of(style.url) ?: return@launch say("No response from the server.", R.color.warn)
-            val box = a.frameBox() ?: return@launch say("Area too large. Zoom in.", R.color.warn)
-            val depth = a.prefs.areaZoom
-            val tiles = Tiles.count(list, box, depth)
-            if (tiles > Areas.MAX_TILES) return@launch say("Area too large (${number(tiles)} tiles). Lower the detail level or zoom in.", R.color.warn)
-            say("${number(tiles)} tiles. Calculating size…")
-            // With the routing files the area touches that are not on the device yet.
-            val routing = a.routingFiles.bytesFor(box)
-            // With the elevation for the ballistic calculator's terrain, while it is on: measured alongside the map.
-            val elevation = async { if (a.prefs.ballistics) a.prefs.server?.let { a.ballistics.shot.elevation.estimate(it, box) } ?: 0L else 0L }
-            val map = Estimate.bytes(list, box, depth)
-            val elevationBytes = elevation.await()
-            val bytes = map + routing + elevationBytes
-            val free = a.filesDir.usableSpace
-            val line = "Size: about ${bytesText(bytes)} · ${number(tiles)} tiles" + (if (routing > 0) " · routing data ${bytesText(routing)}" else "") +
-                (if (elevationBytes > 0) " · elevation ${bytesText(elevationBytes)}" else "") +
-                "\nFree space: ${bytesText(free)}"
-            when {
-                bytes > free - Areas.KEEP_FREE_BYTES -> say("$line\nNot enough free space. Select a smaller area.", R.color.warn)
-                bytes > Areas.LARGE_BYTES -> say("$line\nLarge download. Use Wi-Fi.", R.color.amber, ok = true)
-                else -> say(line, ok = true)
-            }
-        }
-    }
-
-    private fun download() {
-        val style = a.currentStyle() ?: return
-        val box = a.frameBox() ?: return
-        val name = areaName?.text?.toString()?.trim().orEmpty().ifEmpty { "Area" }
-        a.saveArea(name, style, box, a.prefs.areaZoom)
     }
 
     /* ---------- markers ---------- */
@@ -550,6 +418,11 @@ class Panels(private val a: MainActivity) {
     private fun markers() {
         val list = a.markers.markers
         val shapes = a.shapes.shapes
+        add(a.row("Track Recording", when (Recording.state) {
+            Recording.State.OFF -> "Off"
+            Recording.State.ON -> "Recording · " + a.distanceText(TrackStats(Recording.segments).meters)
+            Recording.State.PAUSED -> "Paused · " + a.distanceText(TrackStats(Recording.segments).meters)
+        }) { show(Screen.RECORD) }.apply { layoutParams = lp(top = a.dp(6)) })
         add(a.buttons(a.button("New Route", Kind.PRIMARY) { a.routes.start(null) }, a.button("New Group") { newGroup(null) }))
         if (list.isEmpty() && shapes.isEmpty()) add(a.body("No markers. To add one, touch and hold the map, then choose Point, Arrow, Circle, Rectangle, " +
             "Polygon or Route. The place you hold is its first point. To add a marker at your location, touch and hold the blue dot.", muted = true, top = 12))
@@ -1114,6 +987,12 @@ class Panels(private val a: MainActivity) {
         add(a.label("Other Devices"))
         sharePeers = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; layoutParams = lp() }.also(::add)
         sharePeerRows = "?"
+        // With a paired radio, the other Meshtastic radios heard nearby (they were under Mesh Radio).
+        shareNodes = if (a.prefs.radioAddress == null) null else {
+            add(a.label("Mesh Nodes"))
+            LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; layoutParams = lp() }.also(::add)
+        }
+        shareNodeRows = "?"
         sharingFill()
     }
 
@@ -1136,6 +1015,17 @@ class Panels(private val a: MainActivity) {
             for (p in others) list.addView(a.row(p.name, peerDetail(p), icon = R.drawable.ic_next) { a.openPeer(p.uid, fromList = true) })
         } else {
             others.forEachIndexed { i, p -> (list.getChildAt(i)?.tag as? TextView)?.text = peerDetail(p) }
+        }
+        val box = shareNodes ?: return
+        val nodes = MeshRadio.nearby()
+        val nodeRows = nodes.joinToString { "${it.num}${it.name}" }
+        if (nodeRows != shareNodeRows) {
+            shareNodeRows = nodeRows
+            box.removeAllViews()
+            if (nodes.isEmpty()) box.addView(a.body(if (MeshRadio.status == MeshRadio.Status.READY) "No other radios heard in the last 2 hours." else "Connect to the radio to see the radios nearby.", muted = true))
+            for (n in nodes) box.addView(a.row(n.name, nodeDetail(n)) { a.openNode(n.num, fromList = true) })
+        } else {
+            nodes.forEachIndexed { i, n -> (box.getChildAt(i)?.tag as? TextView)?.text = nodeDetail(n) }
         }
     }
 
@@ -1236,15 +1126,7 @@ class Panels(private val a: MainActivity) {
             else "Other Meshtastic users see this radio under your display name.", readOnly) { radio.setReadOnly(it) })
         add(a.body("The public channel shows the other Meshtastic radios nearby. They can pass your packets on, but cannot read them. " +
             "Locations and markers always go on the server's private channel only.", muted = true, top = 4))
-        val nodes = radio.nearby()
-        add(a.label("Nodes Nearby"))
-        add(a.check("Show on Map", "Other Meshtastic radios that report a location appear on the map as green triangles.", a.prefs.meshNodesOnMap) {
-            a.prefs.meshNodesOnMap = it
-            a.nodesChanged()
-            build()
-        })
-        if (nodes.isEmpty()) add(a.body(if (radio.status == MeshRadio.Status.READY) "No other radios heard in the last 2 hours." else "Connect to the radio to see the radios nearby.", muted = true))
-        for (n in nodes) add(a.row(n.name, nodeDetail(n)) { a.openNode(n.num, fromList = true) })
+        add(a.body("The radios heard nearby are listed under Sharing; Mesh Nodes on the map is under Map › Layers.", muted = true, top = 10))
         if (a.prefs.radioPin != 0) {
             add(a.row("Bluetooth PIN", "%06d".format(a.prefs.radioPin), icon = null))
             add(a.body("Fieldmap replaced the radio's factory PIN. Use this PIN to pair the radio again.", muted = true))
@@ -1259,8 +1141,8 @@ class Panels(private val a: MainActivity) {
 
     /** A person's name: as sharing shows them now, or as their last message had it. */
     private fun nameOf(partner: String): String = when (partner) {
-        Message.PUBLIC -> "Group (Public)"
-        Message.EVERYONE -> "Group (Private)"
+        Message.PUBLIC -> "Public Channel"
+        Message.EVERYONE -> "All Devices"
         else -> a.sharing.other(partner)?.name ?: Messaging.store.nameOf(partner) ?: "Unknown device"
     }
 
@@ -1271,8 +1153,8 @@ class Panels(private val a: MainActivity) {
     }
 
     /**
-     * The conversations: Group (Public) (Meshtastic's public channel, with a mesh radio), Group
-     * (Private) (everybody of this server), then the people with messages or sharing now, the
+     * The conversations: Public Channel (Meshtastic's public channel, with a mesh radio), All
+     * Devices (everybody of this server), then the people with messages or sharing now, the
      * latest first.
      */
     private fun messages() {
@@ -1309,7 +1191,7 @@ class Panels(private val a: MainActivity) {
         chatShown = ""
         chatFill()
         if (partner == Message.PUBLIC && a.prefs.meshReadOnly) {
-            add(a.body("The public channel is Read Only (Menu > Mesh Radio). You see its messages but do not send there, " +
+            add(a.body("The public channel is Read Only (Team › Mesh Radio). You see its messages but do not send there, " +
                 "so other Meshtastic users do not see this radio.", muted = true, top = 16))
             return
         }
@@ -1602,7 +1484,7 @@ class Panels(private val a: MainActivity) {
     private fun foundRow(found: Found): View =
         a.row(ServerAddress.short(found.base), "${found.styles.size} map style${if (found.styles.size == 1) "" else "s"}") { a.useServer(found) }
 
-    private fun hideKeyboard() {
+    internal fun hideKeyboard() {
         val imm = a.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
         imm.hideSoftInputFromWindow(a.b.root.windowToken, 0)
         a.currentFocus?.clearFocus()
