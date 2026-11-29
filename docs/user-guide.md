@@ -632,9 +632,7 @@ the same elevation data, with the same settings and colors:
 - **Radio Coverage**: where a VHF or UHF radio can probably reach from a point.
 
 1. Under **Analysis**, choose **Viewshed** or **Radio Coverage**.
-2. Place the **Observer** (the **Transmitter**), one of three ways: **Tap to Place** (tap the map; this is always
-   on), **My Location** (your GPS position) or **OP** (the range card's Observation Position). Tap the map again
-   to move it.
+2. Tap the map to place the **Observer** (the **Transmitter**). Tap again to move it.
 3. Set the heights and the range. Each height has presets and **Other** for any value.
    - Viewshed: **Observer Height (AGL)** (**Prone**, **Kneeling**, **Standing**) and **Target Height (AGL)**
      (**Ground** means "can I see the ground there"; **Person** or **Building**: something that tall standing there).
@@ -642,6 +640,7 @@ the same elevation data, with the same settings and colors:
      **Custom**), the **Transmitter Antenna Height** and the **Receiver Antenna Height** (**Handheld**, **Vehicle
      Roof**, **Mast**).
    - **Radius**: 1 to 25 km.
+   - **Overlay Opacity**: how strongly the colors lie on the map, 10 to 100 %. Lower it to read the map under them.
 
 The result is worked out as soon as a point is placed, and again after every change.
 
@@ -656,7 +655,7 @@ covers: compare the numbers from one place to the next.
   sight, the zone partly blocked); orange is behind one ridge (up to 20 dB extra loss); no color is blocked.
 - **Link Budget** (Radio Coverage): enter the transmit power, the antenna gains, the cable loss and the receiver
   sensitivity, and tick **Color by Link Margin**. The map is then colored by how much signal is to spare: 20 dB or
-  more, 10 to 20 dB, 0 to 10 dB, none. The defaults are a 5 W handheld with its stock antenna.
+  more, 10 to 20 dB, 0 to 10 dB, none. The defaults are a 5 W handheld with its stock antenna and a receiver sensitivity of −100 dBm: cautious (a good receiver hears about −116 dBm), to leave room for noise and clutter.
 - **Advanced**: the earth radius factor k for refraction (7/6 for sight, 4/3 for radio).
 
 A dashed circle marks the radius. The result stays on the map, also in Navigate and the Range Card, until you

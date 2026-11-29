@@ -35,6 +35,7 @@ import org.maplibre.android.style.layers.PropertyFactory.lineColor
 import org.maplibre.android.style.layers.PropertyFactory.lineDasharray
 import org.maplibre.android.style.layers.PropertyFactory.lineWidth
 import org.maplibre.android.style.layers.PropertyFactory.rasterFadeDuration
+import org.maplibre.android.style.layers.PropertyFactory.rasterOpacity
 import org.maplibre.android.style.layers.PropertyFactory.rasterResampling
 import org.maplibre.android.style.layers.RasterLayer
 import org.maplibre.android.style.sources.GeoJsonSource
@@ -73,7 +74,9 @@ class TerrainUi(private val a: MainActivity) {
     private var txHeight = 5 * FOOT
     private var rxHeight = 5 * FOOT
     private var budgetOn = false
-    private var budget = Radio.Budget()
+    private var budget = Radio.Budget(sensitivity = SENSITIVITY)
+    /** How strongly the colours lie on the map, 0.1 to 1. */
+    private var opacity = OPACITY
 
     init { read() }
 
@@ -107,13 +110,17 @@ class TerrainUi(private val a: MainActivity) {
         kVisual = o.optDouble("kVisual", kVisual); kRadio = o.optDouble("kRadio", kRadio)
         mhz = o.optDouble("mhz", mhz); txHeight = o.optDouble("tx", txHeight); rxHeight = o.optDouble("rx", rxHeight)
         budgetOn = o.optBoolean("budgetOn", false)
-        budget = Radio.Budget(o.optDouble("power", 5.0), o.optDouble("txGain", -2.0), o.optDouble("rxGain", -2.0), o.optDouble("cable", 0.0), o.optDouble("sensitivity", -116.0))
+        budget = Radio.Budget(o.optDouble("power", 5.0), o.optDouble("txGain", -2.0), o.optDouble("rxGain", -2.0), o.optDouble("cable", 0.0),
+            // The first default, the server's -116 dBm, gives way to the app's.
+            o.optDouble("sensitivity", SENSITIVITY).let { if (it == -116.0) SENSITIVITY else it })
+        opacity = o.optDouble("opacity", opacity).coerceIn(0.1, 1.0)
     }
 
     private fun save() {
         a.prefs.terrain = JSONObject().put("mode", mode.name).put("observer", observer).put("target", target).put("radius", radius)
             .put("kVisual", kVisual).put("kRadio", kRadio).put("mhz", mhz).put("tx", txHeight).put("rx", rxHeight).put("budgetOn", budgetOn)
-            .put("power", budget.power).put("txGain", budget.txGain).put("rxGain", budget.rxGain).put("cable", budget.cable).put("sensitivity", budget.sensitivity).toString()
+            .put("power", budget.power).put("txGain", budget.txGain).put("rxGain", budget.rxGain).put("cable", budget.cable).put("sensitivity", budget.sensitivity)
+            .put("opacity", opacity).toString()
     }
 
     /* ---------- what happens ---------- */
@@ -212,7 +219,7 @@ class TerrainUi(private val a: MainActivity) {
     fun addLayers(st: Style, add: (Layer) -> Unit) {
         style = st
         st.addSource(ImageSource(IMAGE, quad(), bitmap()))
-        add(RasterLayer("fm-terrain", IMAGE).withProperties(rasterFadeDuration(0f), rasterResampling(Property.RASTER_RESAMPLING_NEAREST)))
+        add(RasterLayer("fm-terrain", IMAGE).withProperties(rasterFadeDuration(0f), rasterOpacity(opacity.toFloat()), rasterResampling(Property.RASTER_RESAMPLING_NEAREST)))
         st.addSource(GeoJsonSource(SOURCE, features()))
         val line = Expression.eq(Expression.geometryType(), Expression.literal("LineString"))
         add(LineLayer("fm-terrain-ring-halo", SOURCE).withProperties(lineColor(Color.WHITE), lineWidth(3.5f)).withFilter(line))
@@ -279,7 +286,7 @@ class TerrainUi(private val a: MainActivity) {
         else LatLngQuad(LatLng(p.north, p.west), LatLng(p.north, p.east), LatLng(p.south, p.east), LatLng(p.south, p.west))
     }
 
-    /** The result in the colours of the map in the browser. */
+    /** The result in the colours of the map in the browser, solid: the layer's opacity thins them. */
     private fun bitmap(): Bitmap {
         val p = frame() ?: return Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
         val v = seen
@@ -291,11 +298,11 @@ class TerrainUi(private val a: MainActivity) {
             if (v != null) {
                 val cell = v.cells[it]
                 if (cell != Viewshed.NONE) count[0]++
-                when (cell) { Viewshed.GROUND -> { count[1]++; GROUND }; Viewshed.TARGET -> { count[2]++; TARGET }; else -> 0 }
+                when (cell) { Viewshed.GROUND -> { count[1]++; GROUND or OPAQUE }; Viewshed.TARGET -> { count[2]++; TARGET or OPAQUE }; else -> 0 }
             } else {
                 if (r!!.cls[it] != Radio.NONE) count[0]++
                 when (Radio.shade(r.cls[it], r.loss[it], b)) {
-                    Radio.CLEAR -> { count[1]++; CLEAR }; Radio.MARGINAL -> { count[2]++; MARGINAL }; Radio.DIFFRACTION -> { count[3]++; DIFFRACTION }; else -> 0
+                    Radio.CLEAR -> { count[1]++; CLEAR or OPAQUE }; Radio.MARGINAL -> { count[2]++; MARGINAL or OPAQUE }; Radio.DIFFRACTION -> { count[3]++; DIFFRACTION or OPAQUE }; else -> 0
                 }
             }
         }
@@ -315,25 +322,10 @@ class TerrainUi(private val a: MainActivity) {
             a.button(m.title) { if (mode != m) { mode = m; seen = null; reach = null; draw(); changed() } }.apply { isSelected = mode == m }
         }.toTypedArray(), top = 4))
 
-        // The point: tapped on the map, or one the app knows.
+        // The point: tapped on the map, and again to try another place.
         val from = point
         add(a.label(if (radio) "Transmitter" else "Observer"))
-        // The three ways to place it, side by side: a tap on the map (always on), where the phone is, the range card's position.
-        val fix = a.fix()
-        val card = a.rangeCard.store.card
-        add(a.buttons(
-            a.button("Tap to Place") {
-                a.panelDrag.lower()
-                a.toast(if (radio) "Tap the map where the transmitter is." else "Tap the map where the observer is.")
-            }.apply { isSelected = true; small() },
-            a.button("My Location") { fix?.let { place(it.lat to it.lon) } }.apply { enable(fix != null); small() },
-            a.button("OP") { if (card.locked) place(card.lockLat!! to card.lockLon!!) }.apply {
-                enable(card.locked); small(); contentDescription = "The Range Card's Observation Position"
-            },
-            top = 4,
-        ))
-        add(a.body(if (from == null) "Not placed yet. Tap the map, or use your location or the range card's Observation Position (OP)."
-            else a.coords(from.first, from.second) + " · tap anywhere on the map to try another place", muted = true, top = 6))
+        add(a.body(if (from == null) "Tap the map to place it." else a.coords(from.first, from.second) + " · tap the map to move it", muted = true, top = 4))
 
         /** A height above the ground: the server's presets, and Other for any value. */
         fun heightRow(title: String, now: Double, presets: List<Pair<String, Double>>, set: (Double) -> Unit) {
@@ -373,6 +365,25 @@ class TerrainUi(private val a: MainActivity) {
             })
         })
 
+        // How strongly the colours lie on the map: changed at once, nothing is worked out again.
+        add(a.label("Overlay Opacity"))
+        val opacityText = a.mono("${(opacity * 100).roundToInt()} %", 17f, muted = false).also(add)
+        add(SeekBar(a).apply {
+            max = 18                                               // 10 to 100 % in steps of 5
+            progress = ((opacity * 100).roundToInt() - 10) / 5
+            contentDescription = "Overlay Opacity"
+            setPadding(a.dp(14), a.dp(10), a.dp(14), a.dp(10))
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar, value: Int, byHand: Boolean) {
+                    opacity = (10 + value * 5) / 100.0
+                    opacityText.text = "${10 + value * 5} %"
+                    style?.getLayer("fm-terrain")?.setProperties(rasterOpacity(opacity.toFloat()))
+                }
+                override fun onStartTrackingTouch(bar: SeekBar) {}
+                override fun onStopTrackingTouch(bar: SeekBar) { save() }
+            })
+        })
+
         if (radio) {
             add(a.row("Link Budget", if (budgetOn) "Coloring by link margin" else "5 W handheld by default", icon = if (budgetOpen) null else R.drawable.ic_next) { budgetOpen = !budgetOpen; a.panels.rebuild(Screen.TERRAIN) })
             if (budgetOpen) {
@@ -384,7 +395,7 @@ class TerrainUi(private val a: MainActivity) {
                 item("Receive Antenna Gain", "dBi", budget.rxGain, -20.0, 30.0) { budget = budget.copy(rxGain = it) }
                 item("Cable Loss", "dB", budget.cable, 0.0, 30.0) { budget = budget.copy(cable = it) }
                 item("Receiver Sensitivity", "dBm", budget.sensitivity, -150.0, -50.0) { budget = budget.copy(sensitivity = it) }
-                add(a.body("The defaults are a 5 W handheld radio with its stock antenna. The receiver is usable down to −116 dBm (about 0.35 µV).", muted = true, top = 6))
+                add(a.body("The defaults are a 5 W handheld radio with its stock antenna. The receiver sensitivity is −100 dBm, well short of what a good receiver hears (about −116 dBm), to leave room for noise and clutter.", muted = true, top = 6))
             }
         }
         add(a.row("Advanced", null, icon = if (advancedOpen) null else R.drawable.ic_next) { advancedOpen = !advancedOpen; a.panels.rebuild(Screen.TERRAIN) })
@@ -469,6 +480,9 @@ class TerrainUi(private val a: MainActivity) {
         private const val MAX_RADIUS = 25000.0
         /** The most elevation tiles held at once when the finest ones stand in for coarser ones. */
         private const val MAX_TILES = 260
+        /** The receiver's sensitivity, dBm: 16 dB short of the server's -116, room for noise and clutter. */
+        private const val SENSITIVITY = -100.0
+        private const val OPACITY = 0.5
 
         // The server's presets (print/src/terrain/panel.js), with lying and kneeling added for the observer.
         private val OBSERVER = listOf("Prone" to 1 * FOOT, "Kneeling" to 3 * FOOT, "Standing" to 6 * FOOT)
