@@ -506,6 +506,8 @@ class RangeCardUi(private val a: MainActivity) {
     // The style the layers are in, and the images made for it: a target's number, and the label beside it.
     private var style: Style? = null
     private val images = HashSet<String>()
+    /** The style while it is the map's and loaded: a newer one loading (a new map style, Connect) must not be touched through the old. */
+    private val live get() = style?.takeIf { it.isFullyLoaded }
 
     fun addLayers(st: Style, add: (Layer) -> Unit) {
         style = st
@@ -535,7 +537,8 @@ class RangeCardUi(private val a: MainActivity) {
 
     /** The image of that name in the style, made the first time it is asked for. */
     private fun image(name: String, make: () -> Bitmap): String {
-        if (images.add(name)) style?.addImage(name, make())
+        // Only an image that went in is remembered: the next style asks for it again.
+        live?.let { if (images.add(name)) it.addImage(name, make()) }
         return name
     }
 
@@ -624,7 +627,7 @@ class RangeCardUi(private val a: MainActivity) {
         return ringLines
     }
 
-    fun draw() { style?.getSourceAs<GeoJsonSource>(SOURCE)?.setGeoJson(features()) }
+    fun draw() { live?.getSourceAs<GeoJsonSource>(SOURCE)?.setGeoJson(features()) }
 
     /**
      * The card on the map. In range card mode: the rings, the limits, each target with its range and
@@ -708,7 +711,7 @@ class RangeCardUi(private val a: MainActivity) {
 
     /** Takes the images no longer shown out of the style: a label is a new image whenever its numbers change. */
     private fun dropImages(used: Set<String>) {
-        for (name in images - used) style?.removeImage(name)
+        for (name in images - used) live?.removeImage(name)
         images.retainAll(used)
     }
 
