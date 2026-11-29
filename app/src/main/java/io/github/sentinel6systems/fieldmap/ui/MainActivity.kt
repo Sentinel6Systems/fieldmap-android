@@ -1045,6 +1045,8 @@ class MainActivity : AppCompatActivity() {
             bottomMargin = barBottom
         }
         b.panel.maxHeight = if (sideways) Int.MAX_VALUE else ((b.root.height - insets.top - barBottom) * 0.62f).toInt().coerceAtLeast(dp(260)) + keyboard
+        // A part with pages side by side (Team) keeps one height, so that its tabs stay where the finger is.
+        b.panel.minimumHeight = if (!sideways && keyboard == 0 && b.panelTabs.visibility == View.VISIBLE) b.panel.maxHeight else 0
         b.panel.setPadding(0, if (sideways) insets.top else 0, if (sideways) insets.right else 0, if (barBottom > 0) 0 else maxOf(insets.bottom, keyboard))
         layoutMap()
     }

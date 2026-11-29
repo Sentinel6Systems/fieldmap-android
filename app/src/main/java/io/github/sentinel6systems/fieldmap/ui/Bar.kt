@@ -31,7 +31,7 @@ class Bar(private val a: MainActivity, private val view: LinearLayout, onPress: 
     init {
         for (item in items) view.addView(LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
+            gravity = Gravity.CENTER
             isClickable = true
             isFocusable = true
             contentDescription = item.title
@@ -54,14 +54,16 @@ class Bar(private val a: MainActivity, private val view: LinearLayout, onPress: 
         })
     }
 
-    /** Upright, a row of equal items; on its side, a column of them at the foot of the rail. */
+    /**
+     * Upright, a row of equal items; on its side, a column of equal items down the rail (a phone
+     * on its side has little height: five items of a fixed size would not fit under the strip).
+     */
     fun orient(sideways: Boolean) {
         view.orientation = if (sideways) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-        view.gravity = if (sideways) Gravity.BOTTOM else Gravity.NO_GRAVITY
         view.setBackgroundResource(if (sideways) R.drawable.bg_rail else R.drawable.bg_bar)
         val size = a.resources.getDimensionPixelSize(R.dimen.map_button)
         for (v in views.values) v.layoutParams =
-            if (sideways) LinearLayout.LayoutParams(size, size)
+            if (sideways) LinearLayout.LayoutParams(size, 0, 1f)
             else LinearLayout.LayoutParams(0, size, 1f)
     }
 
