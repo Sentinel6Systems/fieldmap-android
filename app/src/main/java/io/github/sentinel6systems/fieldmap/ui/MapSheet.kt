@@ -33,6 +33,7 @@ class MapSheet(private val a: MainActivity, private val p: Panels) {
     private var estimateText: TextView? = null
     private var downloadButton: View? = null
     private var areaName: EditText? = null
+    private var styleRow: LinearLayout? = null
     private val sources = StyleSources()
 
     private fun add(v: View) = p.add(v)
@@ -159,6 +160,11 @@ class MapSheet(private val a: MainActivity, private val p: Panels) {
         val used = a.areas.list.map { it.name }.toSet()
         val name = generateSequence(a.areas.list.size + 1) { it + 1 }.map { "Area $it" }.first { it !in used }
         areaName = a.field("Area Name", name, max = Drawings.MAX_LABEL) { hideKeyboard() }.also(::add)
+        // The area downloads in the style on screen: chosen here too, without leaving the frame.
+        if (a.prefs.styles.size > 1) {
+            add(a.label("Map Style"))
+            styleRow = a.row(a.currentStyle()?.name ?: "None", "The area downloads in this style. Download it again for another style.") { chooseStyle() }.also(::add)
+        }
         add(a.label("Detail Level"))
         val depths = ArrayList<View>()
         add(LinearLayout(a).apply {
@@ -181,6 +187,21 @@ class MapSheet(private val a: MainActivity, private val p: Panels) {
         add(a.buttons(a.button("Cancel") { show(Screen.AREAS) }, download, top = 14))
         download.enable(false)
         estimate()
+    }
+
+    /** Map Style in Download Area: the map switches to it, and the size is worked out again. */
+    private fun chooseStyle() {
+        val all = a.prefs.styles
+        AlertDialog.Builder(a)
+            .setTitle("Map Style")
+            .setSingleChoiceItems(all.map { it.name }.toTypedArray(), all.indexOfFirst { it.id == a.currentStyle()?.id }) { dialog, i ->
+                dialog.dismiss()
+                a.chooseStyle(all[i])
+                // The row's name: the rest of the panel (the name being typed) stays as it is.
+                (styleRow?.getChildAt(0) as? LinearLayout)?.let { (it.getChildAt(0) as? TextView)?.text = all[i].name }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     /** Counts the tiles in the frame, then measures a sample of them on the server for the size. */

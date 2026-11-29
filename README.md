@@ -12,7 +12,7 @@ gloves. It shows where you are; it does not give turn-by-turn directions.
 - **Offline Areas**: frame an area, choose the detail, check the size and download it.
 - **Your position**: GPS position and accuracy always on screen, in MGRS, UTM or latitude/longitude; follow mode
   with north up or heading up.
-- **Markers, arrows and shapes**: touch and hold the map and choose Point, Arrow, Circle, Rectangle, Polygon or Route; 12 colors; GeoJSON files shared with the server's map.
+- **Markers, arrows and shapes**: touch and hold the map and choose Marker, Arrow, Circle, Rectangle, Polygon or Route; 12 colors; GeoJSON files shared with the server's map.
 - **Routes** along roads and trails, worked out on the device and offline, and **track recording** to GPX.
 - **Remote access**: pair once on the local network, then reach the server over the internet. Encrypted, paired
   devices only, no account, no system VPN. Works through NetBird VPN too, with nothing to set up in the app.
@@ -28,7 +28,7 @@ No account, no advertising, no analytics. The app connects only to the server yo
 the server owner set one up). It also works with other [TileServer GL](https://github.com/maptiler/tileserver-gl)
 servers that have vector styles.
 
-Status: version 0.5.0. Needs Android 8.0 or newer. See [what was tested](docs/testing.md).
+Status: version 0.6.0. Needs Android 8.0 or newer. See [what was tested](docs/testing.md).
 
 ## Install
 

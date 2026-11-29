@@ -1513,26 +1513,48 @@ class MainActivity : AppCompatActivity() {
         chooseKind(spot)
     }
 
-    /** The Add menu: what to make at the pressed spot. */
+    /**
+     * The Add menu: the pressed spot's position and how far it is from you, then what to make
+     * there, in large buttons two by two, and Copy Location.
+     */
     private fun chooseKind(spot: LatLng) {
         val first = spot.latitude to spot.longitude
-        val kinds = listOf("Point", "Arrow", "Circle", "Rectangle", "Polygon", "Route") + if (prefs.ballistics) listOf("Target", "Shooter") else emptyList()
-        androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle("Add")
-            .setItems(kinds.toTypedArray()) { _, i ->
-                when (kinds[i]) {
-                    "Point" -> mark(first.first, first.second)
-                    "Arrow" -> drawer.start(Drawer.Kind.ARROW, first)
-                    "Circle" -> drawer.start(Drawer.Kind.CIRCLE, first)
-                    "Rectangle" -> drawer.start(Drawer.Kind.RECT, first)
-                    "Polygon" -> drawer.start(Drawer.Kind.POLYGON, first)
-                    "Route" -> routes.start(null, first)
-                    "Target" -> ballistics.setTarget(first)
-                    "Shooter" -> ballistics.setShooter(first)
-                }
+        val kinds = listOf("Marker", "Arrow", "Circle", "Rectangle", "Polygon", "Route") + if (prefs.ballistics) listOf("Target", "Shooter") else emptyList()
+        val where = coords(spot.latitude, spot.longitude)
+        lateinit var dialog: androidx.appcompat.app.AlertDialog
+        fun make(kind: String) {
+            dialog.dismiss()
+            when (kind) {
+                "Marker" -> mark(first.first, first.second)
+                "Arrow" -> drawer.start(Drawer.Kind.ARROW, first)
+                "Circle" -> drawer.start(Drawer.Kind.CIRCLE, first)
+                "Rectangle" -> drawer.start(Drawer.Kind.RECT, first)
+                "Polygon" -> drawer.start(Drawer.Kind.POLYGON, first)
+                "Route" -> routes.start(null, first)
+                "Target" -> ballistics.setTarget(first)
+                "Shooter" -> ballistics.setShooter(first)
             }
+        }
+        val content = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(dp(20), dp(4), dp(20), dp(8))
+            addView(mono(where, 17f, muted = false))
+            fromHere(spot.latitude, spot.longitude)?.let { addView(mono(it, 13f)) }
+            for (pair in kinds.chunked(2)) addView(buttons(*pair.map { k -> button(k) { make(k) } }.toTypedArray(), top = 10))
+            addView(button("Copy Location") { dialog.dismiss(); copyText("Location", where) }.apply { layoutParams = lp(top = dp(10)) })
+        }
+        dialog = androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Add")
+            .setView(android.widget.ScrollView(this).apply { addView(content) })
             .setNegativeButton("Cancel", null)
             .show()
+    }
+
+    /** Puts a text on the clipboard, and says so. */
+    internal fun copyText(what: String, text: String) {
+        val clip = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        clip.setPrimaryClip(android.content.ClipData.newPlainText(what, text))
+        toast("Copied: $text")
     }
 
     /** The point under a finger. A finger on the position symbol means "where I am": the position itself. */

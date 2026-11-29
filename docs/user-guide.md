@@ -63,7 +63,8 @@ Keep the app open until the download finishes; the bar at the top shows progress
 percentage at the top to open **Offline Areas**. If the
 download stops, it carries on the next time the app is open on the local network.
 
-The app downloads the area in the style on screen. Downloading the same area in a second style only adds that
+The app downloads the area in the style on screen; with more than one style, **Map Style** in the Download Area
+panel switches it there. Downloading the same area in a second style only adds that
 style's small files, because tiles are shared.
 
 The download includes the server's routing data for the area, for [routes](#routes) along roads and trails
@@ -94,7 +95,7 @@ drawing, a route, a person) is open.
 |---|---|
 | **Menu** | **Server**, **Settings**, and **Exit**. |
 | **Map** | **Map Style**, **Offline Areas** (**Download Area** and the list), and **Layers**: **MGRS Grid Lines**, **Mesh Nodes** (with a paired radio), **Direction Indicators** and **Leg Distances on Map**. |
-| **Markers** | **Track Recording**, **New Route**, **New Group**, your markers, arrows, routes, tracks and shapes by group, **Import** and **Export**. |
+| **Markers** | **Add Marker Here**, **New Route**, **Record Track** (while recording: **Pause**, **Stop** and the **Point Interval**), your markers, arrows, routes, tracks and shapes by group, then **New Group**, **Import** and **Export**. |
 | **Team** | Three pages: **Sharing** (your location and the other devices), **Messages** and **Mesh Radio**. It opens on Messages while some are new. |
 | **Ballistics** | Only while Ballistics is switched on (see [Ballistics](#ballistics)). |
 
@@ -157,8 +158,8 @@ For most uses, 6 digits (100 m) or 8 digits (10 m) are enough.
 8. Write the parts in this order: zone and square, then right, then up. Example: **13S DC 961 990**.
 
 **Get the reference without reading it.** The top strip shows your own position; tap it to see it in every format
-and to copy it. For another place, put a marker on it (touch and hold the map, then choose **Point**): its panel
-shows the reference to 1 m.
+and to copy it. For another place, touch and hold the map: the **Add** menu shows the place's reference at the top,
+and **Copy Location** copies it.
 
 **Write and say a reference correctly:**
 
@@ -169,10 +170,12 @@ shows the reference to 1 m.
 ## Markers, arrows and shapes
 
 **Add an item:** touch and hold the map until the ring around your finger fills (about half a second). The **Add**
-menu asks what to make. The place you hold is its first point; to start at your own location, touch and hold the
-blue dot. Then tap the map for the rest, as the panel says. You can move and zoom the map between taps.
+menu shows the place's reference and its distance and bearing from you, and asks what to make. The place you hold
+is its first point; to start at your own location, touch and hold the blue dot. Then tap the map for the rest, as
+the panel says. You can move and zoom the map between taps. **Copy Location** copies the reference instead.
+**Markers** › **Add Marker Here** puts a marker at your location (at the map's center with no GPS fix).
 
-- **Point:** a marker, at once.
+- **Marker:** a marker, at once.
 - **Arrow:** starts where you held. Tap where it points. Its panel shows **Length and Bearing**, **Start** and
   **Head**; **Move Start** and **Move End** move its ends.
 - **Circle:** its center is where you held. Tap the edge to set the radius.
@@ -307,9 +310,9 @@ To share a route, tick **Share with All Devices** in its panel (see [Location sh
 
 A track is the path you actually travel, recorded from the GPS.
 
-1. Go to **Markers** › **Track Recording**.
-2. Choose the **Point Interval** (15 s, 30 s, 1 min or 5 min) and press **Start Recording**.
-3. **Pause** and **Resume** as needed; press **Stop** to save.
+1. Press **Markers** › **Record Track**. It records at the last **Point Interval** (30 s at first).
+2. **Pause** and **Resume** as needed; press **Stop** to save. While recording, **Point Interval** (15 s, 30 s,
+   1 min or 5 min) changes it from then on.
 
 While recording, the top of the screen shows **Recording** (or **Paused**); tap it to open **Track Recording**. A saved track appears in the
 **Markers** list with its distance and time. Its panel shows **Distance and Time**, moving and stopped time,

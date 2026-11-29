@@ -127,6 +127,8 @@ class Panels(private val a: MainActivity) {
 
     /** Map, Offline Areas and Download Area. */
     private val mapSheet = MapSheet(a, this)
+    /** The Markers list, its groups, and Track Recording. */
+    private val markersSheet = MarkersSheet(a, this)
 
     // The Server screen's moving parts.
     private var serverText: TextView? = null
@@ -298,7 +300,7 @@ class Panels(private val a: MainActivity) {
             Screen.MAP -> mapSheet.map()
             Screen.AREAS -> mapSheet.areas()
             Screen.SAVE -> mapSheet.save()
-            Screen.MARKERS -> markers()
+            Screen.MARKERS -> markersSheet.markers()
             Screen.MARKER -> marker()
             Screen.SHAPE -> shape()
             Screen.ROUTE -> route()
@@ -318,7 +320,7 @@ class Panels(private val a: MainActivity) {
             Screen.SETTINGS -> settings()
             Screen.BALLISTICS, Screen.BAL_SHOOT, Screen.BAL_RIFLES, Screen.BAL_RIFLE, Screen.BAL_LOADS, Screen.BAL_LOAD,
             Screen.BAL_PRESETS, Screen.BAL_ZERO, Screen.BAL_CARD, Screen.BAL_RETICLE, Screen.BAL_MY_RETICLE, Screen.BAL_PACKS -> a.ballistics.build(screen, ::add)
-            Screen.RECORD -> record()
+            Screen.RECORD -> markersSheet.record()
             Screen.NONE -> {}
         }
     }
@@ -354,7 +356,7 @@ class Panels(private val a: MainActivity) {
             add(a.label(f.title + if (f == chosen) " · In Use" else ""))
             val line = a.mono("", 18f, muted = false).also(::add)
             add(a.buttons(*listOfNotNull(
-                a.button("Copy") { copy(f.title, line.text.toString()) },
+                a.button("Copy") { a.copyText(f.title, line.text.toString()) },
                 if (f != chosen) a.button("Use This Format") { a.prefs.coordFormat = f; a.coordsChanged(); build() } else null,
             ).toTypedArray(), top = 8))
             f to line
@@ -374,12 +376,6 @@ class Panels(private val a: MainActivity) {
             },
         ).joinToString(" · ")
         for ((f, line) in positionLines) line.text = Coords.text(at.first, at.second, f)
-    }
-
-    private fun copy(what: String, text: String) {
-        val clip = a.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-        clip.setPrimaryClip(android.content.ClipData.newPlainText(what, text))
-        a.toast("Copied: $text")
     }
 
     /* ---------- settings ---------- */
@@ -413,162 +409,10 @@ class Panels(private val a: MainActivity) {
         if (p.ballistics) a.ballistics.settings(::add) { build() }
     }
 
-    /* ---------- markers ---------- */
-
-    private fun markers() {
-        val list = a.markers.markers
-        val shapes = a.shapes.shapes
-        add(a.row("Track Recording", when (Recording.state) {
-            Recording.State.OFF -> "Off"
-            Recording.State.ON -> "Recording · " + a.distanceText(TrackStats(Recording.segments).meters)
-            Recording.State.PAUSED -> "Paused · " + a.distanceText(TrackStats(Recording.segments).meters)
-        }) { show(Screen.RECORD) }.apply { layoutParams = lp(top = a.dp(6)) })
-        add(a.buttons(a.button("New Route", Kind.PRIMARY) { a.routes.start(null) }, a.button("New Group") { newGroup(null) }))
-        if (list.isEmpty() && shapes.isEmpty()) add(a.body("No markers. To add one, touch and hold the map, then choose Point, Arrow, Circle, Rectangle, " +
-            "Polygon or Route. The place you hold is its first point. To add a marker at your location, touch and hold the blue dot.", muted = true, top = 12))
-        // Under their groups, as on the map in the browser: Ungrouped first when it has items, then the groups in the order they were first seen.
-        for (name in listOf("") + a.groups().map { it.name }) {
-            val items = list.filter { it.group == name }
-            val inShapes = shapes.filter { it.group == name }
-            if (name.isEmpty() && items.isEmpty() && inShapes.isEmpty()) continue
-            val g = a.groupState(name)
-            add(groupHeading(g, items.size + inShapes.size))
-            if (g.closed) continue
-            if (items.isEmpty() && inShapes.isEmpty()) add(a.body("Empty. To move an item here, open it and tap Group.", muted = true, top = 4))
-            for (m in items.asReversed()) {
-                val where = when {
-                    m.track != null -> TrackStats(m.track.segments).let { "Track · " + a.distanceText(it.meters) + " · " + Routes.timeText((it.seconds / 60).toInt()) }
-                    m.route != null -> "Route · " + a.distanceText(a.routeLines.legs(m.route).sumOf { Routes.length(it.line) }) + " · ${m.route.points.size} points"
-                    m.isArrow -> "Arrow · " + a.arrowDetail(m)
-                    else -> a.coords(m.lat, m.lon, brief = true)
-                }
-                add(a.row(m.label.ifEmpty { "Unnamed" }, where + if (m.shared) " · Shared" else "", dot = Color.parseColor(m.color)) { a.openMarker(m.id, fromList = true) })
-            }
-            for (s in inShapes) add(a.row(s.label.ifEmpty { "Unnamed" }, Shapes.name(s) + " · " + Shapes.summary(s, a.imperial) + if (s.shared) " · Shared" else "",
-                dot = Color.parseColor(s.color)) { a.openShape(s.id, fromList = true) })
-        }
-        add(a.label("Import / Export"))
-        add(a.body("Export markers to a GeoJSON file for use in other map apps. On the server's map, open the file with Import in the Markers tab.", muted = true))
-        add(a.buttons(
-            a.button("Export") { a.saveMarkersFile() }.apply { enable(list.isNotEmpty()) },
-            a.button("Import") { a.loadMarkersFile() },
-        ))
-    }
-
-    /* ---------- groups ---------- */
-
-    /**
-     * A group's heading in the Markers list: Show (on the map), its name and how many items (a tap
-     * folds or opens it), and its options: Export Group, and for a named group Rename Group and Delete Group.
-     */
-    private fun groupHeading(g: GroupState, count: Int): View {
-        val title = g.name.ifEmpty { "Ungrouped" }
-        val head = a.row((if (g.closed) "▸ " else "▾ ") + title, "$count item${if (count == 1) "" else "s"}" + if (g.hidden) " · Hidden" else "", icon = null) {
-            a.setGroupState(g.copy(closed = !g.closed)); build()
-        }.apply {
-            layoutParams = lp(top = a.dp(10))
-            contentDescription = "${if (g.closed) "Open" else "Close"} $title"
-        }
-        // Show on the map: a box with a tick, as the other choices of the app.
-        head.addView(FrameLayout(a).apply {
-            setBackgroundResource(if (!g.hidden) R.drawable.bg_primary_normal else R.drawable.bg_field)
-            contentDescription = "Show $title: ${if (g.hidden) "Off" else "On"}"
-            isClickable = true
-            setOnClickListener { a.setGroupState(g.copy(hidden = !g.hidden)); build() }
-            if (!g.hidden) addView(ImageView(a).apply {
-                setImageResource(R.drawable.ic_check)
-                imageTintList = ColorStateList.valueOf(a.color(R.color.on_sig))
-            }, FrameLayout.LayoutParams(a.dp(22), a.dp(22), Gravity.CENTER))
-        }, 0, LinearLayout.LayoutParams(a.dp(32), a.dp(32)).apply { marginEnd = a.dp(14) })
-        head.addView(TextView(a).apply {
-            text = "⋮"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
-            setTextColor(a.color(R.color.ink))
-            gravity = Gravity.CENTER
-            contentDescription = "$title Options"
-            isClickable = true
-            setBackgroundResource(R.drawable.bg_row)
-            setOnClickListener { groupOptions(g.name) }
-        }, LinearLayout.LayoutParams(a.dp(48), a.dp(48)))
-        return head
-    }
-
-    private fun groupOptions(name: String) {
-        val title = name.ifEmpty { "Ungrouped" }
-        val choices = listOf("Export Group") + if (name.isEmpty()) emptyList() else listOf("Rename Group", "Delete Group")
-        AlertDialog.Builder(a)
-            .setTitle(title)
-            .setItems(choices.toTypedArray()) { _, i ->
-                when (choices[i]) {
-                    "Export Group" -> if (a.markers.markers.none { it.group == name } && a.shapes.shapes.none { it.group == name }) a.toast("Nothing to export: $title is empty.")
-                        else a.saveGroupFile(name)
-                    "Rename Group" -> askName("Rename Group", name, "Rename") { to ->
-                        if (to.isEmpty() || to == name) return@askName
-                        if (a.groups().any { it.name == to }) { a.toast("There is already a group named $to."); return@askName }
-                        a.renameGroup(name, to)
-                        build()
-                    }
-                    "Delete Group" -> confirmDeleteGroup(name)
-                }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
-    /** Delete Group asks first when it has items; shared ones go from all devices. */
-    private fun confirmDeleteGroup(name: String) {
-        val items = a.markers.markers.count { it.group == name } + a.shapes.shapes.count { it.group == name }
-        val shared = a.markers.markers.count { it.group == name && it.shared } + a.shapes.shapes.count { it.group == name && it.shared }
-        if (items == 0) { a.deleteGroup(name); build(); return }
-        AlertDialog.Builder(a)
-            .setTitle("Delete Group?")
-            .setMessage("Delete $name and the $items item${if (items == 1) "" else "s"} in it?" +
-                if (shared > 0) "\n\n$shared of them ${if (shared == 1) "is" else "are"} shared: removed from all devices." else "")
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Delete") { _, _ -> a.deleteGroup(name); build() }
-            .show()
-    }
-
-    /** A name typed in a small window (a group's), cleaned as the map in the browser cleans it. */
-    private fun askName(title: String, value: String, ok: String, done: (String) -> Unit) {
-        val field = a.field("Group Name", value, max = Drawings.MAX_GROUP)
-        val box = FrameLayout(a).apply { setPadding(a.dp(20), a.dp(8), a.dp(20), 0); addView(field) }
-        AlertDialog.Builder(a)
-            .setTitle(title)
-            .setView(box)
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton(ok) { _, _ -> done(Drawings.groupName(field.text.toString())) }
-            .show()
-        field.requestFocus()
-    }
-
-    /** New Group: an empty group in the list, shown and open; `move`: an item that goes into it. */
-    /** New Group; `move`: the item whose panel asked for it goes into it. */
-    private fun newGroup(move: ((String) -> Unit)?) = askName("New Group", "", "Create") { name ->
-        if (name.isEmpty()) return@askName
-        a.setGroupState(a.groupState(name).copy(hidden = false, closed = false))
-        move?.invoke(name)
-        build()
-    }
-
-    /** Group in an item's panel (a marker's or a shape's, now in `current`): Ungrouped, a group of the list, or a new one. */
-    private fun chooseGroup(current: String, set: (String) -> Unit) {
-        val names = listOf("") + a.groups().map { it.name }
-        val texts = names.map { it.ifEmpty { "Ungrouped" } } + "New Group…"
-        AlertDialog.Builder(a)
-            .setTitle("Group")
-            .setSingleChoiceItems(texts.toTypedArray(), names.indexOf(current)) { dialog, i ->
-                dialog.dismiss()
-                if (i == names.size) newGroup(set) else { set(names[i]); build() }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
     /** A marker's group. */
     private fun markerGroup(id: String) {
         val m = a.markers.get(id) ?: return
-        chooseGroup(m.group) { g -> a.markers.get(id)?.let { a.updateMarker(it.copy(group = g)) } }
+        markersSheet.chooseGroup(m.group) { g -> a.markers.get(id)?.let { a.updateMarker(it.copy(group = g)) } }
     }
 
     /** The color swatches of an item's panel: `chosen` marked, `pick` for a tap. */
@@ -602,7 +446,7 @@ class Panels(private val a: MainActivity) {
         add(a.label("Color"))
         swatches(s.color) { hex -> a.shapes.get(s.id)?.let { a.prefs.color = hex; a.changeShape(it.copy(color = hex)) } }
         add(a.row("Group", s.group.ifEmpty { "Ungrouped" }) {
-            chooseGroup(a.shapes.get(s.id)?.group ?: return@row) { g -> a.shapes.get(s.id)?.let { a.changeShape(it.copy(group = g)) } }
+            markersSheet.chooseGroup(a.shapes.get(s.id)?.group ?: return@row) { g -> a.shapes.get(s.id)?.let { a.changeShape(it.copy(group = g)) } }
         }.apply { layoutParams = lp(top = a.dp(10)) })
         add(a.label("Size"))
         add(a.mono(Shapes.summary(s, a.imperial), 16f, muted = false))
@@ -896,48 +740,6 @@ class Panels(private val a: MainActivity) {
             .setMessage("This deletes the recorded track from this device. Export it first to keep a copy.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Delete") { _, _ -> a.deleteMarker(id); if (screen == Screen.MARKER) back() }
-            .show()
-    }
-
-    /* ---------- track recording ---------- */
-
-    /** Track Recording: the interval, and Start Recording; while on, Pause or Resume, and Stop. */
-    private fun record() {
-        val state = Recording.state
-        add(a.body("Records your path on this device, also with the screen off or another app open. Standing still adds no " +
-            "points; turns add points sooner, so winding trails keep their shape.", muted = true, top = 12))
-        val interval = if (state == Recording.State.OFF) a.prefs.recordInterval else Recording.interval
-        add(a.row("Point Interval", intervalText(interval)) { chooseInterval() }.apply { layoutParams = lp(top = a.dp(6)) })
-        if (state == Recording.State.OFF) {
-            add(a.button("Start Recording", Kind.PRIMARY) { a.startRecording() }.apply { layoutParams = lp(top = a.dp(12)) })
-            return
-        }
-        val t = TrackStats(Recording.segments)
-        add(a.label(if (state == Recording.State.ON) "Recording" else "Paused"))
-        add(a.mono("Since " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(Recording.started)) + " · " + a.distanceText(t.meters) +
-            " · ${t.points} point${if (t.points == 1) "" else "s"}", 16f, muted = false))
-        add(a.buttons(
-            if (state == Recording.State.ON) a.button("Pause") { Recording.pause() } else a.button("Resume") { Recording.resume() },
-            a.button("Stop", Kind.PRIMARY) { a.stopRecording() },
-            top = 14,
-        ))
-    }
-
-    private fun intervalText(seconds: Int) = if (seconds < 60) "$seconds s" else "${seconds / 60} min"
-
-    /** 15 s, 30 s, 1 min or 5 min between points; while recording, from now on. */
-    private fun chooseInterval() {
-        val choices = Recording.INTERVALS
-        val now = if (Recording.state == Recording.State.OFF) a.prefs.recordInterval else Recording.interval
-        AlertDialog.Builder(a)
-            .setTitle("Point Interval")
-            .setSingleChoiceItems(choices.map(::intervalText).toTypedArray(), choices.indexOf(now)) { dialog, i ->
-                dialog.dismiss()
-                a.prefs.recordInterval = choices[i]
-                if (Recording.state != Recording.State.OFF) Recording.interval(choices[i])
-                build()
-            }
-            .setNegativeButton("Cancel", null)
             .show()
     }
 
