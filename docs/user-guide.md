@@ -496,13 +496,14 @@ puts the map in range card mode until you press another bar item:
 - **Rings** every 200 yd (200 m in metric) out to 1,400, faint and dashed, each with its distance.
 - **Observation Position** (or **Lock Position**) then asks for the sector: **tap the left limit**, then **tap the
   right limit**. The limits are the two lines of the V from your position; they are drawn out to the last ring.
-  The map turns so that the middle of the sector is up, with your position at the bottom, and zooms to the last
-  ring. **Skip Limits**: one tap on what you are watching is enough. **Use Compass**: point the phone that way.
+  The map turns so that the middle of the sector is up, with your position at the bottom just above the panel,
+  and zooms so that the last ring fits above it. **Skip Limits**: one tap on what you are watching is enough. **Use Compass**: point the phone that way.
 - A small north arrow shows at the top left while the map is turned. Leave the Range Card and north is up again.
 - **Lock** (the button on the map, under the zoom buttons) holds this view: your position stays at the bottom
   center whatever the panel does and however you turn the phone. It is on after you set the position or the sector.
   Move the map with a finger and it lets go: the map then stays exactly where you put it, also after you used
-  another part of the app and came back. Press **Lock** to return to the card's view.
+  another part of the app and came back. Press **Lock** to return to the card's view, at the zoom
+  the map has. While it is locked, the zoom buttons and two fingers still zoom: your position stays in its place.
 - **Set Sector** asks for the limits again; **Clear Sector** removes them. A target outside the limits says
   **Outside**.
 

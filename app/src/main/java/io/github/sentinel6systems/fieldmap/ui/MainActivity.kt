@@ -382,6 +382,7 @@ class MainActivity : AppCompatActivity() {
             if (follow == Follow.FREE && m.cameraPosition.bearing != 0.0 && !rangeCard.turned) m.animateCamera(CameraUpdateFactory.bearingTo(0.0), 300)
             saveCamera()
             panels.cameraIdle()
+            rangeCard.cameraIdle()
         }
         // A finger moving the map lets go of the range card's locked view, as it lets go of the followed position.
         m.addOnMoveListener(object : MapLibreMap.OnMoveListener {

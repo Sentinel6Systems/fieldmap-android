@@ -62,10 +62,9 @@ import java.time.LocalDate
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.ln
-import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sin
 
 /**
  * The bar's Range Card: a map of the sector with saved, numbered targets. While it is open the map
@@ -127,7 +126,8 @@ class RangeCardUi(private val a: MainActivity) {
     fun lockPressed() {
         viewLocked = !viewLocked
         button()
-        if (viewLocked) viewNow()
+        // Locked at the zoom the map has: only the position and the turn go back to their place.
+        if (viewLocked) { viewZoom = a.map?.cameraPosition?.zoom ?: viewZoom; viewNow() }
     }
 
     /** A finger moved the map: the locked view lets go. */
@@ -248,6 +248,7 @@ class RangeCardUi(private val a: MainActivity) {
         ask = Ask.LEFT
         firstLimit = null
         viewLocked = true
+        viewZoom = null
         val was = active
         a.panels.show(Screen.RANGE_CARD)
         // A folded panel shows what it asks.
@@ -309,14 +310,33 @@ class RangeCardUi(private val a: MainActivity) {
     fun view() {
         val card = store.card
         if (!card.locked && card.facing == null) return
-        // After the panel has settled: the part of the map in view is known then.
-        a.b.root.postDelayed({ if (active) viewNow() }, 350)
+        viewSoon()
+    }
+
+    // One move of the map, after the panel has settled (the part of the map in view is known then):
+    // a second request while the first waits replaces it.
+    private var viewPending = false
+    private val viewTask = Runnable { viewPending = false; if (active) viewNow() }
+    private fun viewSoon() {
+        a.b.root.removeCallbacks(viewTask)
+        viewPending = true
+        a.b.root.postDelayed(viewTask, 350)
     }
 
     /** The panel was dragged, folded or unfolded: a turned map keeps the position at the bottom of what is in view. */
     fun roomChanged() {
-        if (wasActive && viewLocked && holdsButton) a.b.root.post { if (holdsButton && viewLocked) viewNow() }
+        if (wasActive && viewLocked && holdsButton) viewSoon()
     }
+
+    /**
+     * The zoom of the locked view: the one the person set with the zoom buttons or two fingers while it
+     * was locked, kept as Navigate's Lock keeps it. Null: not set yet, the farthest ring fits.
+     */
+    private var viewZoom: Double? = null
+    /** The zoom the view was last moved to: another one at rest was set by hand. */
+    private var movedTo: Double? = null
+    /** The last move of the view ran to its end; false while it runs, and when something cut it short. */
+    private var arrived = false
 
     private fun viewNow() {
         val m = a.map ?: return
@@ -327,25 +347,42 @@ class RangeCardUi(private val a: MainActivity) {
         val h = a.b.root.height - pad[1] - pad[3]
         if (w < a.dp(120) || h < a.dp(120)) return
         val far = far()
-        val edge = a.dp(26).toDouble()
+        // The position sits this far above the panel (and the farthest ring below the strip): clear of both.
+        val edge = a.dp(44).toDouble()
         val facing = card.facing
-        val scale: Double          // metres to a pixel
-        val middle: Pair<Double, Double>
-        if (facing != null) {
-            // As wide as the limits (and a little more) at the farthest ring; a half circle without limits.
-            val half = far * sin(Math.toRadians(min(card.halfWidth + 6, 90.0)))
-            scale = max(far / (h - 2 * edge), 2 * half / (w - 2 * edge))
-            middle = Geodesy.direct(from.first, from.second, facing, (h / 2 - edge) * scale)
-        } else {
-            scale = 2 * far / (min(w, h) - 2 * edge)
-            middle = from
-        }
-        val zoom = (m.cameraPosition.zoom + ln(m.projection.getMetersPerPixelAtLatitude(from.first) / scale) / ln(2.0)).coerceIn(m.minZoomLevel, m.maxZoomLevel)
+        // Metres to a pixel at zoom 0, from the map's own rule (512-pixel tiles, in density-independent
+        // pixels), not from the camera as it is now: while the map still moves, what it reports lags behind.
+        val atZero = EQUATOR / 512 * cos(Math.toRadians(from.first)) / a.resources.displayMetrics.density
+        // The farthest ring fits from the position up (all around it without a sector), until a zoom is set by hand.
+        val fit = if (facing != null) far / (h - 2 * edge) else 2 * far / (min(w, h) - 2 * edge)
+        val zoom = (viewZoom ?: (ln(atZero / fit) / ln(2.0))).coerceIn(m.minZoomLevel, m.maxZoomLevel)
+        val scale = atZero / Math.pow(2.0, zoom)
+        // With a sector the position is at the bottom centre of the part of the map in view; without, in its middle.
+        val middle = if (facing != null) Geodesy.direct(from.first, from.second, facing, (h / 2 - edge) * scale) else from
         if (a.follow != Follow.FREE) a.setFollow(Follow.FREE)
         turned = facing != null
         compass()
+        movedTo = zoom
+        arrived = false
         m.animateCamera(CameraUpdateFactory.newCameraPosition(
-            CameraPosition.Builder().target(LatLng(middle.first, middle.second)).zoom(zoom).bearing(facing ?: 0.0).build()), 500)
+            CameraPosition.Builder().target(LatLng(middle.first, middle.second)).zoom(zoom).bearing(facing ?: 0.0).build()), 400,
+            object : org.maplibre.android.maps.MapLibreMap.CancelableCallback {
+                override fun onFinish() { arrived = true }
+                override fun onCancel() {}
+            })
+    }
+
+    /**
+     * The map came to rest. Locked, a zoom other than the one the view was moved to was set by hand: it is
+     * kept, and the position goes back to its place at that zoom.
+     */
+    fun cameraIdle() {
+        if (!holdsButton || !viewLocked || viewPending) return
+        // A move that was cut short (the panel moved the map under it) is made again, to where it was going.
+        if (!arrived) return viewSoon()
+        val zoom = a.map?.cameraPosition?.zoom ?: return
+        val was = movedTo ?: return
+        if (abs(zoom - was) > 0.02) { viewZoom = zoom; viewNow() }
     }
 
     /** Out of the card's view: north is up again. */
@@ -751,6 +788,7 @@ class RangeCardUi(private val a: MainActivity) {
         ask = null; firstLimit = null; spot = null; selected = null
         results.clear()
         viewLocked = true
+        viewZoom = null
         measure()
         draw()
         a.panels.rebuild(Screen.RANGE_CARD)
@@ -1010,6 +1048,8 @@ class RangeCardUi(private val a: MainActivity) {
     }
 
     companion object {
+        /** The length of the equator, metres: the width of the map at zoom 0. */
+        private const val EQUATOR = 40_075_016.686
         const val SOURCE = "fm-card"
         private const val DOTS = "fm-card-dots"
         /** The id of the tapped spot that is not a target yet. */
