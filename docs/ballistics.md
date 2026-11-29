@@ -1,7 +1,7 @@
 # Ballistics: how it works
 
 Fieldmap's ballistic calculator (**Menu** › **Settings** › **Features** ›
-**Ballistics**, off by default; then **Ballistics** in the bar) gives the scope
+**Ballistics**, off by default; then **Ballistics** in the bar, its options under **Setup**) gives the scope
 correction for a rifle shot, and works out the shot's distance, angle and line of sight from the server's maps and
 elevation data. This page describes the model, its sources, how it was checked, and the reticle pack format. How
 to use it is in the [user guide](user-guide.md#ballistics).

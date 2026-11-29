@@ -94,18 +94,19 @@ enum class Screen(val title: String, val parent: Screen?, val section: Section) 
     PEER("Shared Location", null, Section.TASK),
     SERVER("Server", MENU, Section.MENU),
     SETTINGS("Settings", MENU, Section.MENU),
+    // Ballistics: Shoot, Range Card, Reticle and Setup side by side (Panels.BALLISTICS) once a load is set up.
     BALLISTICS("Ballistics", null, Section.BALLISTICS),
-    BAL_SHOOT("Shoot", BALLISTICS, Section.BALLISTICS),
+    BAL_SHOOT("Ballistics", null, Section.BALLISTICS),
     BAL_RIFLES("Rifles", BALLISTICS, Section.BALLISTICS),
     BAL_RIFLE("Rifle", BAL_RIFLES, Section.BALLISTICS),
     BAL_LOADS("Loads", BALLISTICS, Section.BALLISTICS),
     BAL_LOAD("Load", BAL_LOADS, Section.BALLISTICS),
     BAL_PRESETS("Factory Loads", BAL_LOADS, Section.BALLISTICS),
     BAL_ZERO("Zero", BALLISTICS, Section.BALLISTICS),
-    BAL_CARD("Range Card", BALLISTICS, Section.BALLISTICS),
-    BAL_RETICLE("Reticle", BALLISTICS, Section.BALLISTICS),
+    BAL_CARD("Ballistics", null, Section.BALLISTICS),
+    BAL_RETICLE("Ballistics", null, Section.BALLISTICS),
     BAL_MY_RETICLE("My Reticle", BAL_RETICLE, Section.BALLISTICS),
-    BAL_PACKS("Reticle Packs", BALLISTICS, Section.BALLISTICS),
+    BAL_PACKS("Reticle Packs", BAL_RETICLE, Section.BALLISTICS),
 }
 
 /**
@@ -115,6 +116,7 @@ enum class Screen(val title: String, val parent: Screen?, val section: Section) 
 class Panels(private val a: MainActivity) {
     private companion object {
         val TEAM = listOf(Screen.SHARING to "Sharing", Screen.MESSAGES to "Messages", Screen.MESH to "Mesh Radio")
+        val BALLISTICS = listOf(Screen.BAL_SHOOT to "Shoot", Screen.BAL_CARD to "Range Card", Screen.BAL_RETICLE to "Reticle", Screen.BALLISTICS to "Setup")
     }
 
     var screen = Screen.NONE
@@ -196,11 +198,19 @@ class Panels(private val a: MainActivity) {
         })
     }
 
-    /** The pages of a part side by side, over the panel: for Team, Sharing, Messages and Mesh Radio. */
+    /**
+     * The pages of a part side by side, over the panel: for Team, Sharing, Messages and Mesh Radio;
+     * for Ballistics once a load is set up, Shoot, Range Card, Reticle and Setup.
+     */
     private fun tabs(next: Screen) {
         val row = a.b.panelTabs
         row.removeAllViews()
-        val pages = if (next.section == Section.TEAM && next.parent == null) TEAM else emptyList()
+        val pages = when {
+            next.parent != null -> emptyList()
+            next.section == Section.TEAM -> TEAM
+            next.section == Section.BALLISTICS && a.ballistics.store.load != null -> BALLISTICS
+            else -> emptyList()
+        }
         row.visibility = if (pages.isEmpty()) View.GONE else View.VISIBLE
         pages.forEachIndexed { i, (page, title) ->
             val on = page == next
@@ -210,6 +220,8 @@ class Panels(private val a: MainActivity) {
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                 setPadding(a.dp(4), 0, a.dp(4), 0)
                 maxLines = 1
+                // Four tabs on a narrow phone: "Range Card" gets smaller rather than cut.
+                androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 10, 14, 1, TypedValue.COMPLEX_UNIT_SP)
             }, lp(0, a.dp(48), 1f, start = if (i == 0) 0 else a.dp(6)))
         }
     }
@@ -406,7 +418,7 @@ class Panels(private val a: MainActivity) {
         add(a.label("Features"))
         add(a.check("Ballistics", "A ballistic calculator for rifle shooters: the scope correction for a shot, and the distance and shot angle between two points on the map. Adds Ballistics to the bar.",
             p.ballistics) { p.ballistics = it; if (it) a.ballistics.syncAreas(); a.place(); build() })
-        if (p.ballistics) a.ballistics.settings(::add) { build() }
+        if (p.ballistics) add(a.body("Its units and options are under Ballistics › Setup.", muted = true, top = 4))
     }
 
     /** A marker's group. */

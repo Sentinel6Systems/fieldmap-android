@@ -45,6 +45,7 @@ import java.io.File
 import java.text.DateFormat
 import java.util.Date
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * The bar's Ballistics: the ballistic calculator's panels (Shoot, Rifles, Loads, Zero, Range Card).
@@ -61,8 +62,13 @@ class BallisticsUi(private val a: MainActivity) {
     private var readout: LinearLayout? = null
     private var details: LinearLayout? = null
     private var mapBox: LinearLayout? = null
-    /** The Shoot panel's distance and angle came from the map (Use This Shot) and were not changed since. */
+    /** The Shoot panel's distance and angle came from the map and were not changed by hand since. */
     private var fromMap = false
+    /** The shooter and target whose shot was last put into the Shoot panel. */
+    private var appliedFor: Any? = null
+    /** Shoot's weather: one line until opened. */
+    private var weatherOpen = false
+    private var weatherRow: LinearLayout? = null
 
     /** The shot on the map: shooter, target, terrain. */
     val shot = ShotMap(a).apply { onChange = { if (a.panels.screen == Screen.BAL_SHOOT) fillMap() } }
@@ -109,6 +115,7 @@ class BallisticsUi(private val a: MainActivity) {
         readout = null
         details = null
         mapBox = null
+        weatherRow = null
         a.b.panelPinned.removeAllViews()
         a.b.panelPinned.visibility = View.GONE
         when (screen) {
@@ -130,23 +137,41 @@ class BallisticsUi(private val a: MainActivity) {
 
     private fun show(s: Screen) = a.panels.show(s)
 
-    /* ---------- menu ---------- */
+    /* ---------- setup ---------- */
 
+    /**
+     * Setup: the first-use Set Up; afterwards Rifles, Loads and Zero. Then the Ballistics Settings,
+     * and Disable Ballistics. (Shoot, Range Card and Reticle are the tabs beside it.)
+     */
     private fun menu(add: (View) -> Unit) {
         val r = store.rifle
         if (r == null) {
             add(a.body("Set up your rifle, its load and its zero. It takes about a minute, and you can change everything later.", top = 12))
             add(a.button("Set Up", Kind.PRIMARY) { setup = true; rifleDraft = RifleProfile(); show(Screen.BAL_RIFLE) }.apply { layoutParams = lp(top = a.dp(14)) })
-            return
+        } else {
+            val l = store.load
+            if (l == null) add(a.body("Add a load for this rifle to use Shoot, Range Card and Reticle.", muted = true, top = 10))
+            add(a.row("Rifles", r.name) { show(Screen.BAL_RIFLES) }.apply { layoutParams = lp(top = a.dp(6)) })
+            add(a.row("Loads", l?.name ?: "None") { show(Screen.BAL_LOADS) })
+            add(a.row("Zero", "${f.distance(r.zeroRange)} · " + if (r.zeroChecked > 0) "Confirmed ${DateFormat.getDateInstance().format(Date(r.zeroChecked))}" else "Not confirmed") { show(Screen.BAL_ZERO) }.apply { enable(l != null) })
         }
-        val l = store.load
-        add(a.button("Shoot", Kind.PRIMARY) { show(Screen.BAL_SHOOT) }.apply { layoutParams = lp(top = a.dp(12)); enable(l != null) })
-        add(a.row("Rifles", r.name) { show(Screen.BAL_RIFLES) })
-        add(a.row("Loads", l?.name ?: "None") { show(Screen.BAL_LOADS) })
-        add(a.row("Zero", "${f.distance(r.zeroRange)} · " + if (r.zeroChecked > 0) "Confirmed ${DateFormat.getDateInstance().format(Date(r.zeroChecked))}" else "Not confirmed") { show(Screen.BAL_ZERO) }.apply { enable(l != null) })
-        add(a.row("Range Card", "${f.distance(store.settings.cardStart)} to ${f.distance(store.settings.cardEnd)}") { show(Screen.BAL_CARD) }.apply { enable(l != null) })
-        add(a.row("Reticle", reticles.find(r.reticle)?.second?.name ?: "None") { show(Screen.BAL_RETICLE) })
-        add(a.row("Reticle Packs", "${reticles.packs().count { !it.builtIn && it.dir != ReticleStore.MINE }} loaded") { show(Screen.BAL_PACKS) })
+        add(a.label("Ballistics Settings"))
+        settings(add) { a.panels.rebuild(Screen.BALLISTICS) }
+        add(a.button("Disable Ballistics", Kind.DANGER) { a.prefs.ballistics = false; show(Screen.NONE) }.apply { layoutParams = lp(top = a.dp(18)) })
+        add(a.body("Removes Ballistics from the bar. Your rifles, loads and reticles stay on this device; switch it on again in Menu › Settings.", muted = true, top = 6))
+    }
+
+    /** The line over each step of Set Up: where you are of Rifle, Load and Zero. */
+    private fun stepLine(step: Int): View {
+        val parts = listOf("1 Rifle", "2 Load", "3 Zero")
+        val text = android.text.SpannableStringBuilder()
+        parts.forEachIndexed { i, part ->
+            if (i > 0) text.append("  ›  ")
+            val start = text.length
+            text.append(part)
+            if (i + 1 == step) text.setSpan(android.text.style.ForegroundColorSpan(a.color(R.color.sig)), start, text.length, 0)
+        }
+        return a.mono(text, 14f).apply { layoutParams = lp(top = a.dp(10)) }
     }
 
     /* ---------- rifles ---------- */
@@ -165,7 +190,7 @@ class BallisticsUi(private val a: MainActivity) {
         rifleDraft = d
         val f = f
         fun set(change: (RifleProfile) -> RifleProfile) { rifleDraft = change(rifleDraft!!) }
-        if (setup) add(a.body("Step 1 of 3: the rifle and scope.", muted = true, top = 8))
+        if (setup) { add(stepLine(1)); add(a.body("Step 1 of 3: the rifle and scope.", muted = true, top = 6)) }
         add(textInput("Name", d.name) { v -> set { it.copy(name = v.ifBlank { "Rifle" }) } })
         add(numberInput("Sight Height", f.smallUnit, f.smallOut(d.sightHeight), 2, "Center of the bore to center of the scope.") { v -> set { it.copy(sightHeight = f.smallIn(v)) } })
         add(numberInput("Zero Distance", f.distanceUnit, f.distanceOut(d.zeroRange), 0) { v -> if (v > 0) set { it.copy(zeroRange = f.distanceIn(v)) } })
@@ -232,6 +257,7 @@ class BallisticsUi(private val a: MainActivity) {
         val f = f
         fun set(change: (LoadProfile) -> LoadProfile) { loadDraft = change(loadDraft!!) }
         if (setup) {
+            add(stepLine(2))
             add(a.body("Step 2 of 3: the load. Pick a factory load, or type yours below.", muted = true, top = 8))
             add(a.button("Factory Load", Kind.PRIMARY) { show(Screen.BAL_PRESETS) }.apply { layoutParams = lp(top = a.dp(10)) })
         }
@@ -270,6 +296,7 @@ class BallisticsUi(private val a: MainActivity) {
         val r = store.rifle ?: return
         val l = store.load ?: return
         val f = f
+        if (setup) add(stepLine(3))
         if (setup) add(a.body("Step 3 of 3: check the zero. Shoot a group at the zero distance; if it hits where you aim, press Confirm Zero.", muted = true, top = 8))
         add(a.body("${r.name} · ${l.name}", top = 8))
         add(numberInput("Zero Distance", f.distanceUnit, f.distanceOut(r.zeroRange), 0) { v ->
@@ -319,32 +346,20 @@ class BallisticsUi(private val a: MainActivity) {
 
     /* ---------- shoot ---------- */
 
+    /**
+     * Shoot, top to bottom: the correction (pinned), the rifle and load (a tap switches), the shot,
+     * the map (a target set there fills the shot), the weather as one line until opened, then the
+     * details of the solution, its warnings and the reticle's hold.
+     */
     private fun shoot(add: (View) -> Unit) {
         val r = store.rifle ?: return
         val l = store.load ?: return
         val f = f
-        // The correction stays in view above the inputs; the details scroll with them.
+        // The correction stays in view above the inputs; the rest scrolls.
         a.b.panelPinned.visibility = View.VISIBLE
         readout = a.b.panelPinned
-        val more = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
-        details = more
-        add(more)
-        add(a.body("${r.name} · ${l.name}", muted = true, top = 8))
-        fillShoot()
-        val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
-        mapBox = box
-        add(box)
-        if (shot.target != null && shot.result == null && !shot.busy) shot.update() else fillMap()
-        // Heights above the ground: the eye over the shooter's ground, the aim point over the target's.
-        val stances = listOf("Prone" to 1.0, "Sitting" to 3.0, "Standing" to 5.0, "Tree Stand" to 20.0)
-        add(choice("Shooter Stance", stances.map { it.first }, stances.indexOfFirst { abs(it.second * Units.FOOT - shot.shooterAbove) < 0.05 }) { i ->
-            shot.shooterAbove = stances[i].second * Units.FOOT; shot.update()
-        })
-        add(numberInput("Shooter Height (AGL)", f.heightUnit, f.heightOut(shot.shooterAbove), 1) { v -> if (v in 0.0..f.heightOut(100.0)) { shot.shooterAbove = f.heightIn(v); shot.update() } })
-        add(numberInput("Target Height (AGL)", f.heightUnit, f.heightOut(shot.targetAbove), 1, "The aim point above the ground, for example 2 ft for a deer's vitals.") { v ->
-            if (v in 0.0..f.heightOut(100.0)) { shot.targetAbove = f.heightIn(v); shot.update() }
-        })
-        add(warning("The map does not show what is behind or near the target. Know your target and what is beyond it.").apply { setPadding(0, a.dp(10), 0, 0) })
+        add(a.row("${r.name} · ${l.name}", if (store.loads.size > 1) "Tap to switch rifle or load" else null) { chooseRifleLoad() }
+            .apply { layoutParams = lp(top = a.dp(2)) })
         fun set(change: (Conditions) -> Conditions) { store.setConditions(change(store.conditions)); fillShoot() }
         val c = store.conditions
         add(a.label("Shot"))
@@ -360,19 +375,66 @@ class BallisticsUi(private val a: MainActivity) {
         if (store.settings.coriolis) add(numberInput("Shot Direction", "° true", (c.azimuth ?: 0.0) / Units.DEGREE, 0, "For Coriolis. The latitude comes from your GPS position.") { v ->
             set { it.copy(azimuth = v * Units.DEGREE, latitude = a.fix()?.lat?.times(Units.DEGREE) ?: it.latitude) }
         })
-        add(a.label("Weather"))
-        add(numberInput("Temperature", f.temperatureUnit, f.temperatureOut(c.temperature), 0) { v -> set { it.copy(temperature = f.temperatureIn(v)) } })
-        add(choice("Pressure Type", listOf("Station", "Sea Level"), if (c.seaLevel) 1 else 0) { i -> set { it.copy(seaLevel = i == 1) }; a.panels.rebuild(Screen.BAL_SHOOT) })
-        add(numberInput("Pressure", f.pressureUnit, f.pressureOut(c.pressure), if (f.metric) 0 else 2,
-            if (c.seaLevel) "A weather report's pressure. The app converts it with your altitude." else "The pressure where you are, not corrected to sea level. A weather report gives sea-level pressure: choose Sea Level for it.") { v ->
-            if (v > 0) set { it.copy(pressure = f.pressureIn(v)) }
+        // The map: shooter, target and the terrain between them.
+        val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        mapBox = box
+        add(box)
+        // Heights above the ground: the eye over the shooter's ground, the aim point over the target's.
+        val stances = listOf("Prone" to 1.0, "Sitting" to 3.0, "Standing" to 5.0, "Tree Stand" to 20.0)
+        add(choice("Shooter Stance", stances.map { it.first }, stances.indexOfFirst { abs(it.second * Units.FOOT - shot.shooterAbove) < 0.05 }) { i ->
+            shot.shooterAbove = stances[i].second * Units.FOOT; shot.update()
         })
-        val sensors = a.getSystemService(Context.SENSOR_SERVICE) as SensorManager
-        val barometer = sensors.getDefaultSensor(Sensor.TYPE_PRESSURE)
-        if (barometer != null) add(a.button("Use Phone Barometer") { readBarometer(sensors, barometer) }.apply { layoutParams = lp(top = a.dp(8)) })
-        add(numberInput("Altitude", f.heightUnit, f.heightOut(c.altitude), 0, if (c.seaLevel) "Needed to convert sea-level pressure." else "Used only with sea-level pressure.") { v -> set { it.copy(altitude = f.heightIn(v)) } })
-        a.fix()?.alt?.let { alt -> add(a.button("Use GPS Altitude (${f.height(alt)})") { set { it.copy(altitude = alt) }; a.panels.rebuild(Screen.BAL_SHOOT) }.apply { layoutParams = lp(top = a.dp(8)) }) }
-        add(numberInput("Humidity", "%", c.humidity * 100, 0, "Its effect is small; 50 % is fine when you don't know it.") { v -> if (v in 0.0..100.0) set { it.copy(humidity = v / 100) } })
+        add(numberInput("Shooter Height (AGL)", f.heightUnit, f.heightOut(shot.shooterAbove), 1) { v -> if (v in 0.0..f.heightOut(100.0)) { shot.shooterAbove = f.heightIn(v); shot.update() } })
+        add(numberInput("Target Height (AGL)", f.heightUnit, f.heightOut(shot.targetAbove), 1, "The aim point above the ground, for example 2 ft for a deer's vitals.") { v ->
+            if (v in 0.0..f.heightOut(100.0)) { shot.targetAbove = f.heightIn(v); shot.update() }
+        })
+        add(warning("The map does not show what is behind or near the target. Know your target and what is beyond it.").apply { setPadding(0, a.dp(10), 0, 0) })
+        // The weather: one line, opened to change it.
+        add(a.label("Weather"))
+        weatherRow = a.row(if (weatherOpen) "Hide Weather" else "Change Weather", weatherText(c), icon = R.drawable.ic_next) {
+            weatherOpen = !weatherOpen; a.panels.rebuild(Screen.BAL_SHOOT)
+        }.also(add)
+        if (weatherOpen) {
+            add(numberInput("Temperature", f.temperatureUnit, f.temperatureOut(c.temperature), 0) { v -> set { it.copy(temperature = f.temperatureIn(v)) } })
+            add(choice("Pressure Type", listOf("Station", "Sea Level"), if (c.seaLevel) 1 else 0) { i -> set { it.copy(seaLevel = i == 1) }; a.panels.rebuild(Screen.BAL_SHOOT) })
+            add(numberInput("Pressure", f.pressureUnit, f.pressureOut(c.pressure), if (f.metric) 0 else 2,
+                if (c.seaLevel) "A weather report's pressure. The app converts it with your altitude." else "The pressure where you are, not corrected to sea level. A weather report gives sea-level pressure: choose Sea Level for it.") { v ->
+                if (v > 0) set { it.copy(pressure = f.pressureIn(v)) }
+            })
+            val sensors = a.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+            val barometer = sensors.getDefaultSensor(Sensor.TYPE_PRESSURE)
+            if (barometer != null) add(a.button("Use Phone Barometer") { readBarometer(sensors, barometer) }.apply { layoutParams = lp(top = a.dp(8)) })
+            add(numberInput("Altitude", f.heightUnit, f.heightOut(c.altitude), 0, if (c.seaLevel) "Needed to convert sea-level pressure." else "Used only with sea-level pressure.") { v -> set { it.copy(altitude = f.heightIn(v)) } })
+            a.fix()?.alt?.let { alt -> add(a.button("Use GPS Altitude (${f.height(alt)})") { set { it.copy(altitude = alt) }; a.panels.rebuild(Screen.BAL_SHOOT) }.apply { layoutParams = lp(top = a.dp(8)) }) }
+            add(numberInput("Humidity", "%", c.humidity * 100, 0, "Its effect is small; 50 % is fine when you don't know it.") { v -> if (v in 0.0..100.0) set { it.copy(humidity = v / 100) } })
+        }
+        // What the solution says besides the correction: drop, drift, velocity, the wind bracket, warnings, the hold.
+        add(a.label("Details"))
+        val more = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        details = more
+        add(more)
+        fillShoot()
+        if (shot.target != null && shot.result == null && !shot.busy) shot.update() else fillMap()
+    }
+
+    /** The weather in one line: "59 °F · 29.92 inHg Station · 50 %". */
+    private fun weatherText(c: Conditions) =
+        "${f.temperature(c.temperature)} · ${f.pressure(c.pressure)} ${if (c.seaLevel) "Sea Level" else "Station"} · ${(c.humidity * 100).roundToInt()} %"
+
+    /** Another rifle and load, from all the loads of all the rifles; or Setup to add one. */
+    private fun chooseRifleLoad() {
+        val pairs = store.rifles.flatMap { r -> store.loadsOf(r.id).map { r to it } }
+        androidx.appcompat.app.AlertDialog.Builder(a)
+            .setTitle("Rifle and Load")
+            .setSingleChoiceItems(pairs.map { "${it.first.name} · ${it.second.name}" }.toTypedArray(),
+                pairs.indexOfFirst { it.first.id == store.rifle?.id && it.second.id == store.load?.id }) { dialog, i ->
+                dialog.dismiss()
+                store.select(pairs[i].first.id, pairs[i].second.id)
+                a.panels.rebuild(Screen.BAL_SHOOT)
+            }
+            .setNeutralButton("Setup") { _, _ -> show(Screen.BALLISTICS) }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun readBarometer(sensors: SensorManager, sensor: Sensor) {
@@ -388,6 +450,7 @@ class BallisticsUi(private val a: MainActivity) {
     }
 
     private fun fillShoot() {
+        (weatherRow?.tag as? TextView)?.text = weatherText(store.conditions)
         val box = readout ?: return
         val more = details ?: return
         box.removeAllViews()
@@ -433,7 +496,7 @@ class BallisticsUi(private val a: MainActivity) {
         layoutParams = lp(top = a.dp(2))
     }
 
-    /** The map part of the Shoot panel: shooter and target, what the terrain says, and Use This Shot. */
+    /** The map part of the Shoot panel: shooter and target, what the terrain says; the shot goes into the panel by itself. */
     private fun fillMap() {
         val box = mapBox ?: return
         box.removeAllViews()
@@ -479,22 +542,28 @@ class BallisticsUi(private val a: MainActivity) {
                     "A rangefinder reading always wins.", muted = true, top = 6).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f) })
             }
             r.note?.let { box.addView(a.body(it, muted = true, top = 6).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f) }) }
-            box.addView(a.buttons(
-                a.button("Use This Shot", Kind.PRIMARY) {
-                    val c = store.conditions
-                    store.setConditions(c.copy(
-                        range = g.lineOfSight,
-                        lookAngle = if (heights) g.angle else c.lookAngle,
-                        azimuth = Math.toRadians(g.bearing),
-                        latitude = Math.toRadians(r.shooterLat),
-                        altitude = r.shooterGround ?: c.altitude,
-                    ))
-                    fromMap = true
-                    a.panels.rebuild(Screen.BAL_SHOOT)
-                },
-                a.button("Clear") { shot.clear() },
-                top = 12,
-            ))
+            box.addView(a.button("Clear Target") { shot.clear() }.apply { layoutParams = lp(top = a.dp(12)) })
+            // A new shooter or target puts its shot into the Shoot panel at once ("From Map"). Once a
+            // distance or angle was typed by hand, only a new shooter or target does it again.
+            // Not a target that no rifle reaches (a slip of the finger, a GPS position far from the map).
+            val key = from to to
+            if (g.horizontal > ShotMap.MAX_DISTANCE) box.addView(a.body("Too far for a shot: the Shoot panel keeps its distance and angle.", muted = true, top = 6))
+            else if (key != appliedFor || fromMap) {
+                val c = store.conditions
+                val next = c.copy(
+                    range = g.lineOfSight,
+                    lookAngle = if (heights) g.angle else c.lookAngle,
+                    azimuth = Math.toRadians(g.bearing),
+                    latitude = Math.toRadians(r.shooterLat),
+                    altitude = r.shooterGround ?: c.altitude,
+                )
+                val was = fromMap
+                appliedFor = key
+                fromMap = true
+                // Not while this panel is being built: once it is, built again with the new numbers in its fields.
+                if (next != c) { store.setConditions(next); a.b.root.post { a.panels.rebuild(Screen.BAL_SHOOT) } }
+                else if (!was) fillShoot()
+            }
         }
     }
 
