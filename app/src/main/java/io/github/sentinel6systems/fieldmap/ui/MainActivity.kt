@@ -180,6 +180,8 @@ class MainActivity : AppCompatActivity() {
         private set
     internal lateinit var panels: Panels
         private set
+    /** Menu > Ballistics: the ballistic calculator's panels. */
+    internal val ballistics by lazy { BallisticsUi(this) }
     internal lateinit var routes: RouteEditor
         private set
     internal lateinit var drawer: Drawer
@@ -1838,6 +1840,20 @@ class MainActivity : AppCompatActivity() {
             val text = Drawings.toGeoJson(list, line = { m -> m.route?.let(routeLines::line) }, shapes = shapeList, group = group.orEmpty())
             contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) }
             toast(if (group == null) "Markers exported." else "${group.ifEmpty { "Ungrouped" }} exported.")
+        } catch (e: Exception) {
+            toast("Couldn't save the file.")
+        }
+    }
+
+    /** Where the range card's PDF goes: the person picks the file, then `pdfWriter` fills it. */
+    internal var pdfWriter: ((java.io.OutputStream) -> Unit)? = null
+    internal val savePdf = registerForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        val write = pdfWriter
+        pdfWriter = null
+        if (uri == null || write == null) return@registerForActivityResult
+        try {
+            contentResolver.openOutputStream(uri)?.use(write)
+            toast("Range card saved.")
         } catch (e: Exception) {
             toast("Couldn't save the file.")
         }

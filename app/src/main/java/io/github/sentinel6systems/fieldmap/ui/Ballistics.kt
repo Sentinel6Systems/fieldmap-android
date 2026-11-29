@@ -1,17 +1,508 @@
 package io.github.sentinel6systems.fieldmap.ui
 
+import android.content.Context
+import android.graphics.Typeface
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.text.InputType
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
+import android.widget.EditText
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.core.widget.doAfterTextChanged
+import io.github.sentinel6systems.fieldmap.R
+import io.github.sentinel6systems.fieldmap.ballistics.AngleUnit
+import io.github.sentinel6systems.fieldmap.ballistics.BallisticsStore
+import io.github.sentinel6systems.fieldmap.ballistics.BcStandard
+import io.github.sentinel6systems.fieldmap.ballistics.Calculator
+import io.github.sentinel6systems.fieldmap.ballistics.Conditions
+import io.github.sentinel6systems.fieldmap.ballistics.CorrectionUnits
+import io.github.sentinel6systems.fieldmap.ballistics.Dial
+import io.github.sentinel6systems.fieldmap.ballistics.DragModel
+import io.github.sentinel6systems.fieldmap.ballistics.Format
+import io.github.sentinel6systems.fieldmap.ballistics.LoadProfile
+import io.github.sentinel6systems.fieldmap.ballistics.Presets
+import io.github.sentinel6systems.fieldmap.ballistics.RangeCard
+import io.github.sentinel6systems.fieldmap.ballistics.RifleProfile
+import io.github.sentinel6systems.fieldmap.ballistics.Solution
+import io.github.sentinel6systems.fieldmap.ballistics.Units
+import io.github.sentinel6systems.fieldmap.ballistics.Warning
+import java.io.File
+import java.text.DateFormat
+import java.util.Date
+import kotlin.math.abs
 
-// Menu > Ballistics: the ballistic calculator's panels. Shown only when Settings > Ballistics is on.
-// The calculator itself is in the ballistics package, with no Android code in it.
+/**
+ * Menu > Ballistics: the ballistic calculator's panels (Shoot, Rifles, Loads, Zero, Range Card).
+ * Shown only when Settings > Ballistics is on. The numbers come from the ballistics package.
+ */
+class BallisticsUi(private val a: MainActivity) {
+    val store = BallisticsStore(File(a.filesDir, "ballistics.json"))
+    private val f get() = Format(store.settings.metric)
 
-/** The detail line of the Menu's Ballistics row. */
-internal fun MainActivity.ballisticsSummary(): String = "No rifle set up"
+    // The rifle or load being edited (a copy until Save), and whether the first-use setup is running.
+    private var rifleDraft: RifleProfile? = null
+    private var loadDraft: LoadProfile? = null
+    private var setup = false
+    private var readout: LinearLayout? = null
+    private var details: LinearLayout? = null
 
-/** The Ballistics panel: the calculator's screens. Each row opens its panel as it is built. */
-internal fun MainActivity.ballisticsMenu(add: (View) -> Unit) {
-    for (title in listOf("Shoot", "Rifles", "Loads", "Zero", "Range Card", "Reticle", "Reticle Packs")) {
-        add(row(title, "Not built yet", icon = null).apply { alpha = 0.55f })
+    /** The detail line of the Menu's Ballistics row. */
+    fun summary(): String {
+        val r = store.rifle ?: return "No rifle set up"
+        return r.name + (store.load?.let { " · ${it.name}" } ?: " · No load")
     }
-    add(body("The calculator is being built. Settings > Ballistics turns this menu off again.", muted = true, top = 12))
+
+    fun build(screen: Screen, add: (View) -> Unit) {
+        readout = null
+        details = null
+        a.b.panelPinned.removeAllViews()
+        a.b.panelPinned.visibility = View.GONE
+        when (screen) {
+            Screen.BALLISTICS -> menu(add)
+            Screen.BAL_SHOOT -> shoot(add)
+            Screen.BAL_RIFLES -> rifles(add)
+            Screen.BAL_RIFLE -> rifle(add)
+            Screen.BAL_LOADS -> loads(add)
+            Screen.BAL_LOAD -> load(add)
+            Screen.BAL_PRESETS -> presets(add)
+            Screen.BAL_ZERO -> zero(add)
+            Screen.BAL_CARD -> card(add)
+            else -> {}
+        }
+    }
+
+    private fun show(s: Screen) = a.panels.show(s)
+
+    /* ---------- menu ---------- */
+
+    private fun menu(add: (View) -> Unit) {
+        val r = store.rifle
+        if (r == null) {
+            add(a.body("Set up your rifle, its load and its zero. It takes about a minute, and you can change everything later.", top = 12))
+            add(a.button("Set Up", Kind.PRIMARY) { setup = true; rifleDraft = RifleProfile(); show(Screen.BAL_RIFLE) }.apply { layoutParams = lp(top = a.dp(14)) })
+            return
+        }
+        val l = store.load
+        add(a.button("Shoot", Kind.PRIMARY) { show(Screen.BAL_SHOOT) }.apply { layoutParams = lp(top = a.dp(12)); enable(l != null) })
+        add(a.row("Rifles", r.name) { show(Screen.BAL_RIFLES) })
+        add(a.row("Loads", l?.name ?: "None") { show(Screen.BAL_LOADS) })
+        add(a.row("Zero", "${f.distance(r.zeroRange)} · " + if (r.zeroChecked > 0) "Confirmed ${DateFormat.getDateInstance().format(Date(r.zeroChecked))}" else "Not confirmed") { show(Screen.BAL_ZERO) }.apply { enable(l != null) })
+        add(a.row("Range Card", "${f.distance(store.settings.cardStart)} to ${f.distance(store.settings.cardEnd)}") { show(Screen.BAL_CARD) }.apply { enable(l != null) })
+        for (title in listOf("Reticle", "Reticle Packs")) add(a.row(title, "Not built yet", icon = null).apply { alpha = 0.55f })
+    }
+
+    /* ---------- rifles ---------- */
+
+    private fun rifles(add: (View) -> Unit) {
+        add(a.button("Add Rifle", Kind.PRIMARY) { rifleDraft = RifleProfile(name = "Rifle ${store.rifles.size + 1}"); show(Screen.BAL_RIFLE) }.apply { layoutParams = lp(top = a.dp(12)) })
+        for (r in store.rifles) {
+            val active = r.id == store.rifle?.id
+            add(a.row(r.name, "${f.small(r.sightHeight)} sight · ${f.distance(r.zeroRange)} zero · ${store.loadsOf(r.id).size} loads",
+                icon = if (active) R.drawable.ic_check else R.drawable.ic_next) { rifleDraft = r; show(Screen.BAL_RIFLE) })
+        }
+    }
+
+    private fun rifle(add: (View) -> Unit) {
+        val d = rifleDraft ?: store.rifle ?: RifleProfile()
+        rifleDraft = d
+        val f = f
+        fun set(change: (RifleProfile) -> RifleProfile) { rifleDraft = change(rifleDraft!!) }
+        if (setup) add(a.body("Step 1 of 3: the rifle and scope.", muted = true, top = 8))
+        add(textInput("Name", d.name) { v -> set { it.copy(name = v.ifBlank { "Rifle" }) } })
+        add(numberInput("Sight Height", f.smallUnit, f.smallOut(d.sightHeight), 2, "Center of the bore to center of the scope.") { v -> set { it.copy(sightHeight = f.smallIn(v)) } })
+        add(numberInput("Zero Distance", f.distanceUnit, f.distanceOut(d.zeroRange), 0) { v -> if (v > 0) set { it.copy(zeroRange = f.distanceIn(v)) } })
+        add(numberInput("Twist Rate (1 Turn In)", f.smallUnit, if (d.twist > 0) f.smallOut(d.twist) else 0.0, 1, "For example 10 for a 1:10 twist. 0 if you don't know it.") { v -> set { it.copy(twist = f.smallIn(v)) } })
+        add(choice("Twist Direction", listOf("Right", "Left"), if (d.twistRight) 0 else 1) { i -> set { it.copy(twistRight = i == 0) } })
+        add(choice("Turret Units", AngleUnit.entries.map { it.title }, d.turret.ordinal) { i ->
+            val u = AngleUnit.entries[i]
+            val click = if (u == AngleUnit.MOA) 0.25 else 0.1
+            set { it.copy(turret = u, clickElevation = click, clickWindage = click) }
+            a.panels.rebuild(Screen.BAL_RIFLE)
+        })
+        val presets = if (d.turret == AngleUnit.MOA) listOf(0.25, 0.125, 0.5) else listOf(0.1, 0.05, 0.2)
+        add(choice("Click Value", presets.map { "${f.field(it, 3)} ${d.turret.title}" }, presets.indexOf(d.clickElevation).takeIf { it >= 0 } ?: -1) { i ->
+            set { it.copy(clickElevation = presets[i], clickWindage = presets[i]) }
+            a.panels.rebuild(Screen.BAL_RIFLE)
+        })
+        add(numberInput("Click Value (Elevation)", d.turret.title, d.clickElevation, 3) { v -> if (v > 0) set { it.copy(clickElevation = v) } })
+        add(numberInput("Click Value (Windage)", d.turret.title, d.clickWindage, 3) { v -> if (v > 0) set { it.copy(clickWindage = v) } })
+        val existing = store.rifles.any { it.id == d.id }
+        add(a.buttons(
+            *listOfNotNull(a.button(if (setup) "Next" else "Save", Kind.PRIMARY) {
+                val r = rifleDraft!!
+                store.putRifle(r)
+                if (setup || !existing) store.select(r.id)
+                if (setup) { loadDraft = LoadProfile(rifleId = r.id); show(Screen.BAL_LOAD) } else { a.toast("Rifle saved."); show(Screen.BAL_RIFLES) }
+            },
+            if (existing && !setup) a.button("Delete", Kind.DANGER) { store.deleteRifle(d.id); show(Screen.BAL_RIFLES) } else null).toTypedArray(),
+            top = 18,
+        ))
+        if (existing && store.rifle?.id != d.id) add(a.button("Use This Rifle") { store.select(d.id); show(Screen.BALLISTICS) }.apply { layoutParams = lp(top = a.dp(10)) })
+    }
+
+    /* ---------- loads ---------- */
+
+    private fun loads(add: (View) -> Unit) {
+        val r = store.rifle ?: return
+        add(a.buttons(
+            a.button("Factory Load", Kind.PRIMARY) { show(Screen.BAL_PRESETS) },
+            a.button("Custom Load") { loadDraft = LoadProfile(rifleId = r.id, name = "Load ${store.loadsOf(r.id).size + 1}"); show(Screen.BAL_LOAD) },
+        ))
+        val list = store.loadsOf(r.id)
+        if (list.isEmpty()) add(a.body("No loads for ${r.name} yet.", muted = true, top = 12))
+        for (l in list) {
+            add(a.row(l.name, "${f.field(l.weight / Units.GRAIN, 1)} gr · ${l.drag.name} ${String.format("%.3f", l.bc)} · ${f.velocity(l.muzzleVelocity)}",
+                icon = if (l.id == store.load?.id) R.drawable.ic_check else R.drawable.ic_next) { loadDraft = l; show(Screen.BAL_LOAD) })
+        }
+    }
+
+    private fun presets(add: (View) -> Unit) {
+        val r = store.rifle ?: return
+        add(a.body("Published data from the makers. The box velocity is from the maker's test barrel: chronograph your rifle and change it if it differs.", muted = true, top = 8))
+        for ((cartridge, list) in Presets.all.groupBy { it.cartridge }) {
+            add(a.label(cartridge))
+            for (p in list) add(a.row(p.title, "${f.field(p.weightGr, 0)} gr · ${p.drag.name} ${String.format("%.3f", p.bc)} · ${f.velocity(p.muzzleVelocity)}") {
+                loadDraft = p.toLoad(r.id)
+                show(Screen.BAL_LOAD)
+            })
+        }
+    }
+
+    private fun load(add: (View) -> Unit) {
+        val d = loadDraft ?: store.load ?: return
+        loadDraft = d
+        val f = f
+        fun set(change: (LoadProfile) -> LoadProfile) { loadDraft = change(loadDraft!!) }
+        if (setup) {
+            add(a.body("Step 2 of 3: the load. Pick a factory load, or type yours below.", muted = true, top = 8))
+            add(a.button("Factory Load", Kind.PRIMARY) { show(Screen.BAL_PRESETS) }.apply { layoutParams = lp(top = a.dp(10)) })
+        }
+        add(textInput("Name", d.name) { v -> set { it.copy(name = v.ifBlank { "Load" }) } })
+        add(numberInput("Bullet Weight", "gr", d.weight / Units.GRAIN, 1) { v -> if (v > 0) set { it.copy(weight = v * Units.GRAIN) } })
+        add(numberInput("Ballistic Coefficient (BC)", "", d.bc, 3) { v -> if (v > 0) set { it.copy(bc = v) } })
+        add(choice("Drag Model", DragModel.entries.map { it.name }, d.drag.ordinal) { i -> set { it.copy(drag = DragModel.entries[i]) } })
+        add(numberInput("Muzzle Velocity", f.velocityUnit, f.velocityOut(d.muzzleVelocity), 0, "From the box, or better from a chronograph.") { v -> if (v > 0) set { it.copy(muzzleVelocity = f.velocityIn(v)) } })
+        add(numberInput("Bullet Diameter", f.smallUnit, f.smallOut(d.diameter), 3) { v -> set { it.copy(diameter = f.smallIn(v)) } })
+        add(numberInput("Bullet Length", f.smallUnit, f.smallOut(d.length), 3, "Optional: needed for spin drift. 0 if you don't know it.") { v -> set { it.copy(length = f.smallIn(v)) } })
+        add(numberInput("Minimum Energy", f.energyUnit, f.energyOut(d.minEnergy), 0, "Optional warning, for example 1,000 ft-lb for elk. 0 = none.") { v -> set { it.copy(minEnergy = f.energyIn(v)) } })
+        add(numberInput("Minimum Velocity", f.velocityUnit, f.velocityOut(d.minVelocity), 0, "Optional warning, for example the bullet's minimum expansion velocity. 0 = none.") { v -> set { it.copy(minVelocity = f.velocityIn(v)) } })
+        add(numberInput("Kill Zone", f.smallUnit, f.smallOut(d.killZone), 1, "Size of the vital zone, for the maximum point-blank range.") { v -> if (v > 0) set { it.copy(killZone = f.smallIn(v)) } })
+        add(a.label("Advanced"))
+        add(choice("BC Atmosphere", listOf("ICAO", "Army Std. Metro"), d.bcStandard.ordinal) { i -> set { it.copy(bcStandard = BcStandard.entries[i]) } })
+        add(numberInput("Velocity Temperature", f.temperatureUnit, f.temperatureOut(d.velocityTemperature), 0, "The temperature the muzzle velocity was measured at.") { v -> set { it.copy(velocityTemperature = f.temperatureIn(v)) } })
+        val perDegree = if (store.settings.metric) 1.0 else Units.FPS * 9 / 5
+        add(numberInput("Temperature Sensitivity", if (store.settings.metric) "m/s per °C" else "fps per °F", d.temperatureSensitivity / perDegree, 2, "How much the velocity changes with temperature. 0 = off.") { v -> set { it.copy(temperatureSensitivity = v * perDegree) } })
+        if (d.source.isNotEmpty()) add(a.body("Source: ${d.source}", muted = true, top = 12))
+        val existing = store.loads.any { it.id == d.id }
+        add(a.buttons(
+            *listOfNotNull(a.button(if (setup) "Next" else "Save", Kind.PRIMARY) {
+                val l = loadDraft!!
+                store.putLoad(l)
+                store.select(l.rifleId, l.id)
+                if (setup) show(Screen.BAL_ZERO) else { a.toast("Load saved."); show(Screen.BAL_LOADS) }
+            },
+            if (existing && !setup) a.button("Delete", Kind.DANGER) { store.deleteLoad(d.id); show(Screen.BAL_LOADS) } else null).toTypedArray(),
+            top = 18,
+        ))
+    }
+
+    /* ---------- zero ---------- */
+
+    private fun zero(add: (View) -> Unit) {
+        val r = store.rifle ?: return
+        val l = store.load ?: return
+        val f = f
+        if (setup) add(a.body("Step 3 of 3: check the zero. Shoot a group at the zero distance; if it hits where you aim, press Confirm Zero.", muted = true, top = 8))
+        add(a.body("${r.name} · ${l.name}", top = 8))
+        add(numberInput("Zero Distance", f.distanceUnit, f.distanceOut(r.zeroRange), 0) { v ->
+            if (v > 0) { store.putRifle(store.rifle!!.copy(zeroRange = f.distanceIn(v))); fillZero() }
+        })
+        add(a.label("Zero Conditions"))
+        val standard = r.zeroAir == io.github.sentinel6systems.fieldmap.ballistics.Atmosphere.ICAO
+        add(a.body(if (standard) "Standard air (59 °F, 29.92 inHg)." else "${f.temperature(r.zeroAir.temperature)}, ${f.pressure(r.zeroAir.pressure)} station pressure.", muted = true))
+        add(a.buttons(
+            a.button("Standard") { store.putRifle(store.rifle!!.copy(zeroAir = io.github.sentinel6systems.fieldmap.ballistics.Atmosphere.ICAO)); a.panels.rebuild(Screen.BAL_ZERO) },
+            a.button("Use Current Conditions") { store.putRifle(store.rifle!!.copy(zeroAir = store.conditions.atmosphere)); a.panels.rebuild(Screen.BAL_ZERO) },
+        ))
+        add(a.label("Zero Offset"))
+        add(numberInput("Hits High at Zero", f.smallUnit, f.smallOut(r.zeroUp), 1, "Only for a rifle zeroed on purpose off center. Negative = low.") { v -> store.putRifle(store.rifle!!.copy(zeroUp = f.smallIn(v))); fillZero() })
+        add(numberInput("Hits Right at Zero", f.smallUnit, f.smallOut(r.zeroRight), 1, "Negative = left.") { v -> store.putRifle(store.rifle!!.copy(zeroRight = f.smallIn(v))); fillZero() })
+        add(a.label("Zero Check"))
+        val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        readout = box
+        add(box)
+        fillZero()
+        add(a.button(if (setup) "Confirm Zero and Start" else "Confirm Zero", Kind.PRIMARY) {
+            store.putRifle(store.rifle!!.copy(zeroChecked = System.currentTimeMillis()))
+            if (setup) { setup = false; show(Screen.BAL_SHOOT) } else { a.toast("Zero confirmed."); show(Screen.BALLISTICS) }
+        }.apply { layoutParams = lp(top = a.dp(16)) })
+    }
+
+    private fun fillZero() {
+        val box = readout ?: return
+        box.removeAllViews()
+        val r = store.rifle ?: return
+        val l = store.load ?: return
+        val f = f
+        val steps = if (f.metric) listOf(25.0, 50.0, 100.0, 150.0, 200.0, 250.0, 300.0) else listOf(25.0, 50.0, 100.0, 150.0, 200.0, 250.0, 300.0).map { it * Units.YARD }
+        val z = Calculator.zero(r, l, steps)
+        if (z == null) { box.addView(a.body("This rifle and load cannot reach the zero distance. Check the numbers.", top = 4).apply { setTextColor(a.color(R.color.warn)) }); return }
+        val text = StringBuilder()
+        // Rounded first, so that a hair below zero shows as 0.0 and not as -0.0.
+        for (p in z.path) text.append(String.format("%6s  %+7.1f %s\n", f.field(f.distanceOut(p.range), 0), Math.round(f.smallOut(p.drop) * 10) / 10.0 + 0.0, f.smallUnit))
+        box.addView(a.mono(text.toString().trimEnd(), 15f, muted = false))
+        box.addView(a.body("Above (+) or below (−) the line of sight, in the zero conditions.", muted = true, top = 4))
+        val pb = z.pointBlank
+        val best = z.bestPointBlank
+        box.addView(a.label("Maximum Point-Blank Range"))
+        box.addView(a.body("${f.distance(pb.range)} for a ${f.small(l.killZone)} kill zone with this zero.", top = 0))
+        box.addView(a.body("Best: ${f.distance(best.range)} with a ${best.farZero?.let { f.distance(it) } ?: "—"} zero (${f.small(best.peak)} high at the top).", muted = true, top = 4))
+    }
+
+    /* ---------- shoot ---------- */
+
+    private fun shoot(add: (View) -> Unit) {
+        val r = store.rifle ?: return
+        val l = store.load ?: return
+        val f = f
+        // The correction stays in view above the inputs; the details scroll with them.
+        a.b.panelPinned.visibility = View.VISIBLE
+        readout = a.b.panelPinned
+        val more = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        details = more
+        add(more)
+        add(a.body("${r.name} · ${l.name}", muted = true, top = 8))
+        fillShoot()
+        fun set(change: (Conditions) -> Conditions) { store.setConditions(change(store.conditions)); fillShoot() }
+        val c = store.conditions
+        add(a.label("Shot"))
+        add(numberInput("Distance", f.distanceUnit, f.distanceOut(c.range), 0, "Line of sight, as a rangefinder reads it.") { v -> if (v > 0) set { it.copy(range = f.distanceIn(v)) } })
+        add(numberInput("Shot Angle", "°", c.lookAngle / Units.DEGREE, 1, "Up (+) or down (−).") { v -> if (abs(v) < 80) set { it.copy(lookAngle = v * Units.DEGREE) } })
+        add(numberInput("Wind Speed", f.speedUnit, f.speedOut(c.windSpeed), 1) { v -> if (v >= 0) set { it.copy(windSpeed = f.speedIn(v)) } })
+        add(numberInput("Wind Direction", "o'clock", c.windClock, 1, "Where the wind comes from: 12 from the target, 3 from the right, 9 from the left.") { v -> set { it.copy(windClock = ((v % 12) + 12) % 12) } })
+        add(numberInput("Target Speed", f.speedUnit, f.speedOut(c.targetSpeed), 1, "Optional: a target moving across, for the lead.") { v -> if (v >= 0) set { it.copy(targetSpeed = f.speedIn(v)) } })
+        if (store.settings.coriolis) add(numberInput("Shot Direction", "° true", (c.azimuth ?: 0.0) / Units.DEGREE, 0, "For Coriolis. The latitude comes from your GPS position.") { v ->
+            set { it.copy(azimuth = v * Units.DEGREE, latitude = a.fix()?.lat?.times(Units.DEGREE) ?: it.latitude) }
+        })
+        add(a.label("Weather"))
+        add(numberInput("Temperature", f.temperatureUnit, f.temperatureOut(c.temperature), 0) { v -> set { it.copy(temperature = f.temperatureIn(v)) } })
+        add(choice("Pressure Type", listOf("Station", "Sea Level"), if (c.seaLevel) 1 else 0) { i -> set { it.copy(seaLevel = i == 1) }; a.panels.rebuild(Screen.BAL_SHOOT) })
+        add(numberInput("Pressure", f.pressureUnit, f.pressureOut(c.pressure), if (f.metric) 0 else 2,
+            if (c.seaLevel) "A weather report's pressure. The app converts it with your altitude." else "The pressure where you are, not corrected to sea level. A weather report gives sea-level pressure: choose Sea Level for it.") { v ->
+            if (v > 0) set { it.copy(pressure = f.pressureIn(v)) }
+        })
+        val sensors = a.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        val barometer = sensors.getDefaultSensor(Sensor.TYPE_PRESSURE)
+        if (barometer != null) add(a.button("Use Phone Barometer") { readBarometer(sensors, barometer) }.apply { layoutParams = lp(top = a.dp(8)) })
+        add(numberInput("Altitude", f.heightUnit, f.heightOut(c.altitude), 0, if (c.seaLevel) "Needed to convert sea-level pressure." else "Used only with sea-level pressure.") { v -> set { it.copy(altitude = f.heightIn(v)) } })
+        a.fix()?.alt?.let { alt -> add(a.button("Use GPS Altitude (${f.height(alt)})") { set { it.copy(altitude = alt) }; a.panels.rebuild(Screen.BAL_SHOOT) }.apply { layoutParams = lp(top = a.dp(8)) }) }
+        add(numberInput("Humidity", "%", c.humidity * 100, 0, "Its effect is small; 50 % is fine when you don't know it.") { v -> if (v in 0.0..100.0) set { it.copy(humidity = v / 100) } })
+    }
+
+    private fun readBarometer(sensors: SensorManager, sensor: Sensor) {
+        sensors.registerListener(object : SensorEventListener {
+            override fun onSensorChanged(e: SensorEvent) {
+                sensors.unregisterListener(this)
+                store.setConditions(store.conditions.copy(pressure = e.values[0] * Units.HPA, seaLevel = false))
+                a.toast("Station pressure from the phone: ${f.pressure(e.values[0] * Units.HPA)}")
+                a.panels.rebuild(Screen.BAL_SHOOT)
+            }
+            override fun onAccuracyChanged(s: Sensor?, accuracy: Int) {}
+        }, sensor, SensorManager.SENSOR_DELAY_NORMAL)
+    }
+
+    private fun fillShoot() {
+        val box = readout ?: return
+        val more = details ?: return
+        box.removeAllViews()
+        more.removeAllViews()
+        val r = store.rifle ?: return
+        val l = store.load ?: return
+        val c = store.conditions
+        val f = f
+        val s = Calculator.solve(r, l, c, store.settings)
+        if (s == null) {
+            box.addView(big("Out of Range", R.color.warn, 26f))
+            more.addView(a.body("The bullet does not reach ${f.distance(c.range)}, or an input is not possible. Check the rifle, the load and the numbers below.", muted = true, top = 8))
+            return
+        }
+        box.addView(a.mono(f.distance(c.range) + (if (c.lookAngle != 0.0) String.format("  %+.0f°", c.lookAngle / Units.DEGREE) else "") +
+            (if (c.windSpeed > 0) "  ·  wind ${f.speed(c.windSpeed)} at ${f.field(c.windClock, 1)} o'clock" else "  ·  no wind"), 13f))
+        box.addView(correction(Format.up(s.elevation.radians), angle(s.elevation, r.turret), clicks(s.elevation, r.turret, r.clickElevation)))
+        box.addView(correction(Format.right(s.windage.radians), angle(s.windage, r.turret), clicks(s.windage, r.turret, r.clickWindage)))
+        other(r.turret)?.let { o ->
+            box.addView(a.mono("${f.angle(s.elevation.radians, o)} ${Format.up(s.elevation.radians)} · ${f.angle(s.windage.radians, o)} ${Format.right(s.windage.radians)}", 14f, muted = false))
+        }
+        val p = s.point
+        more.addView(a.mono("Drop ${f.small(abs(p.drop))} · Drift ${f.small(abs(p.windage))}\n${f.velocity(p.velocity)} · ${f.energy(p.energy)} · ${f.time(p.time)}" +
+            if (abs(p.spinDrift) > 0) " · Spin ${f.small(abs(p.spinDrift))}" else "", 13f).apply { setPadding(0, a.dp(8), 0, 0) })
+        more.addView(a.mono("Wind Bracket (full value)\n" + s.bracket.joinToString(" · ") { (w, d) -> "${f.speed(w)} ${f.angle(d.radians, r.turret)}" }, 13f, muted = false)
+            .apply { setPadding(0, a.dp(6), 0, 0) })
+        s.lead?.let { more.addView(a.mono("Lead ${f.small(it.radians * c.range)} · ${f.angle(it.radians, r.turret)}", 13f)) }
+        for (w in s.warnings) more.addView(if (w == Warning.NoSpinDrift) a.body(text(w), muted = true, top = 6) else warning(text(w)))
+    }
+
+    /** "UP 4.3 MOA  17 Clicks" on one line: the angle large, the clicks smaller. */
+    private fun correction(direction: String, angle: String, clicks: String) = TextView(a).apply {
+        val head = "$direction $angle"
+        text = android.text.SpannableString("$head   $clicks").apply {
+            setSpan(android.text.style.RelativeSizeSpan(0.62f), head.length, length, 0)
+        }
+        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 30f)
+        setTextColor(a.color(R.color.ink))
+        maxLines = 1
+        layoutParams = lp(top = a.dp(2))
+    }
+
+    private fun other(u: AngleUnit): AngleUnit? = when (store.settings.correction) {
+        CorrectionUnits.BOTH -> if (u == AngleUnit.MOA) AngleUnit.MIL else AngleUnit.MOA
+        else -> null
+    }
+
+    /** The correction in the chosen units; with both, the turret's first. */
+    private fun angle(d: Dial, u: AngleUnit): String =
+        f.angle(d.radians, when (store.settings.correction) { CorrectionUnits.MOA -> AngleUnit.MOA; CorrectionUnits.MIL -> AngleUnit.MIL; else -> u })
+
+    private fun clicks(d: Dial, u: AngleUnit, click: Double): String {
+        val n = abs(d.clicks(click, u))
+        return "$n Click${if (n == 1) "" else "s"}"
+    }
+
+    private fun text(w: Warning): String = when (w) {
+        is Warning.BelowEnergy -> "Below the minimum energy (${f.energy(w.min)})."
+        is Warning.BelowVelocity -> "Below the minimum velocity (${f.velocity(w.min)})."
+        Warning.Transonic -> "The bullet is near the speed of sound here: the solution is less reliable."
+        is Warning.Unstable -> "The bullet is not stable with this twist (SG ${f.field(w.sg, 2)})."
+        is Warning.Marginal -> "The bullet is only marginally stable (SG ${f.field(w.sg, 2)})."
+        Warning.NoSpinDrift -> "Spin drift not included: enter the bullet's length and the twist rate."
+    }
+
+    /* ---------- range card ---------- */
+
+    private fun card(add: (View) -> Unit) {
+        val r = store.rifle ?: return
+        val l = store.load ?: return
+        val f = f
+        val s = store.settings
+        fun set(change: (io.github.sentinel6systems.fieldmap.ballistics.BallisticsSettings) -> io.github.sentinel6systems.fieldmap.ballistics.BallisticsSettings) { store.setSettings(change(store.settings)); fillCard() }
+        add(a.body("${r.name} · ${l.name} · in the Shoot panel's weather and shot angle.", muted = true, top = 8))
+        add(numberInput("Start", f.distanceUnit, f.distanceOut(s.cardStart), 0) { v -> if (v > 0) set { it.copy(cardStart = f.distanceIn(v)) } })
+        add(numberInput("End", f.distanceUnit, f.distanceOut(s.cardEnd), 0) { v -> if (v > 0) set { it.copy(cardEnd = f.distanceIn(v)) } })
+        add(choice("Step", listOf(25.0, 50.0, 100.0).map { "${f.field(it, 0)} ${f.distanceUnit}" }, listOf(25.0, 50.0, 100.0).indexOfFirst { abs(f.distanceIn(it) - s.cardStep) < 0.01 }) { i ->
+            set { it.copy(cardStep = f.distanceIn(listOf(25.0, 50.0, 100.0)[i])) }
+            a.panels.rebuild(Screen.BAL_CARD)
+        })
+        add(numberInput("Wind", f.speedUnit, f.speedOut(s.cardWind), 0, "Full value (from 3 or 9 o'clock).") { v -> if (v >= 0) set { it.copy(cardWind = f.speedIn(v)) } })
+        val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        readout = box
+        add(HorizontalScrollView(a).apply { addView(box); layoutParams = lp(top = a.dp(12)) })
+        fillCard()
+        add(a.buttons(
+            a.button(if (f.metric) "Export PDF (A4)" else "Export PDF (Letter)", Kind.PRIMARY) { exportCard(card = false) },
+            a.button("Export 3×5 Card") { exportCard(card = true) },
+            top = 16,
+        ))
+    }
+
+    private fun fillCard() {
+        val box = readout ?: return
+        box.removeAllViews()
+        val r = store.rifle ?: return
+        val l = store.load ?: return
+        val rows = Calculator.card(r, l, store.conditions, store.settings)
+        box.addView(a.mono(RangeCard.table(rows, r, l, store.settings).joinToString("\n"), 13f, muted = false))
+        if (rows.isEmpty()) box.addView(a.body("No rows: check the start, end and the load.", muted = true))
+    }
+
+    private fun exportCard(card: Boolean) {
+        val r = store.rifle ?: return
+        val l = store.load ?: return
+        val rows = Calculator.card(r, l, store.conditions, store.settings)
+        a.pdfWriter = { out -> RangeCardPdf.write(out, rows, r, l, store.conditions, store.settings, card) }
+        a.savePdf.launch("Range Card ${r.name} ${l.name}.pdf".replace(Regex("[\\\\/:*?\"<>|]"), " "))
+    }
+
+    /* ---------- settings (Menu > Settings, under the switch) ---------- */
+
+    fun settings(add: (View) -> Unit, changed: () -> Unit) {
+        val s = store.settings
+        fun set(v: io.github.sentinel6systems.fieldmap.ballistics.BallisticsSettings) { store.setSettings(v); changed() }
+        add(choice("Units", listOf("Imperial", "Metric"), if (s.metric) 1 else 0) { i -> set(s.copy(metric = i == 1)) })
+        add(choice("Correction Units", CorrectionUnits.entries.map { it.title }, s.correction.ordinal) { i -> set(s.copy(correction = CorrectionUnits.entries[i])) })
+        add(a.check("Spin Drift", "Include the bullet's drift with the rifling (needs the bullet's length).", s.spinDrift) { set(s.copy(spinDrift = it)) })
+        add(a.check("Coriolis", "Include the Earth's rotation: a few inches at 1,000 yd. Needs the shot direction.", s.coriolis) { set(s.copy(coriolis = it)) })
+        val f = f
+        add(textInput("Wind Bracket (${f.speedUnit})", s.bracket.joinToString(", ") { f.field(f.speedOut(it), 1) }) { v ->
+            val speeds = v.split(Regex("[,; ]+")).mapNotNull { Format.parse(it) }.filter { it > 0 }
+            if (speeds.size == 3) store.setSettings(store.settings.copy(bracket = speeds.map(f::speedIn)))
+        })
+    }
+
+    /* ---------- pieces ---------- */
+
+    private fun big(text: String, color: Int = R.color.ink, size: Float = 30f) = TextView(a).apply {
+        this.text = text
+        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
+        setTextColor(a.color(color))
+        layoutParams = lp(top = a.dp(4))
+    }
+
+    private fun warning(text: String) = TextView(a).apply {
+        this.text = text
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        setTextColor(a.color(R.color.amber))
+        setPadding(0, a.dp(6), 0, 0)
+    }
+
+    /** A small label over an input. */
+    private fun caption(text: String) = TextView(a).apply {
+        setTextAppearance(R.style.Label)
+        this.text = text
+        layoutParams = lp(top = a.dp(14)).apply { bottomMargin = a.dp(4) }
+    }
+
+    private fun textInput(label: String, value: String, onValue: (String) -> Unit): View = LinearLayout(a).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(caption(label))
+        addView(a.field(label, value).apply { doAfterTextChanged { onValue(it.toString()) } })
+    }
+
+    /** A number with its unit beside it. `onValue` gets only numbers; anything else turns the field red. */
+    private fun numberInput(label: String, unit: String, value: Double, digits: Int, help: String? = null, onValue: (Double) -> Unit): View =
+        LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(caption(label))
+            val field: EditText = a.field(label, f.field(value, digits)).apply {
+                inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED
+                doAfterTextChanged { e ->
+                    val v = Format.parse(e.toString())
+                    setTextColor(a.color(if (v == null) R.color.warn else R.color.ink))
+                    if (v != null) onValue(v)
+                }
+            }
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(field, lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                if (unit.isNotEmpty()) addView(a.mono(unit, 15f, muted = false), lp(LinearLayout.LayoutParams.WRAP_CONTENT, start = a.dp(10)))
+            })
+            if (help != null) addView(a.body(help, muted = true, top = 4).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f) })
+        }
+
+    /** Buttons side by side, the chosen one in the signal color. */
+    private fun choice(label: String, options: List<String>, chosen: Int, onPick: (Int) -> Unit): View = LinearLayout(a).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(caption(label))
+        // The panel is drawn again after a choice, so that the chosen button shows it.
+        val buttons = options.mapIndexed { i, o -> a.button(o, if (i == chosen) Kind.PRIMARY else Kind.NORMAL) { onPick(i); a.panels.rebuild(a.panels.screen) } }
+        addView(a.buttons(*buttons.toTypedArray(), top = 0))
+    }
 }

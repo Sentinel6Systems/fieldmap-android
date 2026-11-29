@@ -276,6 +276,16 @@
                 app:tint="@color/ink" />
         </LinearLayout>
 
+        <!-- What stays in view while the rest scrolls (the Shoot panel's correction); empty and gone on other screens. -->
+        <LinearLayout
+            android:id="@+id/panelPinned"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="16dp"
+            android:paddingBottom="8dp"
+            android:visibility="gone" />
+
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"
