@@ -1107,8 +1107,11 @@ class MainActivity : AppCompatActivity() {
         layoutMap()
     }
 
-    /** On its side, the panel's width: wide enough for a line of corrections, and never more than half of the screen beside the rail. */
-    private fun sidePanel() = dp(440).coerceAtMost((b.root.width - barLeft) / 2).coerceAtLeast(dp(320))
+    /**
+     * On its side, the panel's width: three eighths of the screen beside the rail, so that the map keeps
+     * most of it. Lines too long for it get smaller type (fitWidth).
+     */
+    private fun sidePanel() = ((b.root.width - barLeft) * 3 / 8).coerceIn(dp(300), dp(360))
 
     /** Upright, the panel's usual height: some map always stays in view above it. */
     internal fun normalPanelHeight() = ((b.root.height - insets.top - barBottom) * 0.62f).toInt().coerceAtLeast(dp(260))
