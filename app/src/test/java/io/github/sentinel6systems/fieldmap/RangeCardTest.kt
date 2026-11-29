@@ -135,4 +135,15 @@ class RangeCardTest {
         assertNull(other.fromFile("{\"type\":\"something else\"}"))
         assertNull(other.fromFile("not json"))
     }
+
+    @Test fun theRingsRunALittlePastTheLimits() {
+        // Left 340, right 040: from 330, across 80 degrees.
+        val arc = RangeCard().withLimits(340.0, 40.0).arc!!
+        assertEquals(330.0, arc.first, 1e-9)
+        assertEquals(80.0, arc.second, 1e-9)
+        // One direction: the half circle ahead. No sector: whole rings.
+        assertEquals(0.0 to 180.0, RangeCard().withFacing(90.0).arc)
+        assertNull(RangeCard().arc)
+        assertEquals(1600, RangeCard.LIMIT_REACH)
+    }
 }

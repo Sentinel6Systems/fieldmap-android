@@ -37,6 +37,8 @@ object RangeCardPdf {
     class Sheet(
         val title: String, val header: List<String>, val rows: List<Row>,
         val facing: Double?, val left: Double?, val right: Double?,
+        /** The part of each ring that is drawn: its start (a true bearing) and its run clockwise, degrees; null: whole rings. */
+        val arc: Pair<Double, Double>?,
         val far: Double, val rings: Int, val ringNames: List<String>, val unit: String, val metric: Boolean, val footer: String,
     )
 
@@ -66,9 +68,12 @@ object RangeCardPdf {
         // Without: whole rings around the position, north up.
         val half = s.facing != null
         val up = s.facing ?: 0.0
+        val limits = s.left != null && s.right != null
         val radius = if (half) minOf((w - 2 * margin) / 2 - 14f, 250f) else 150f
+        // The limits run a step past the last ring.
+        val reach = s.far * (s.rings + 1) / s.rings
         val cx = w / 2f
-        val cy = y + radius + 6f
+        val cy = y + (if (limits) radius * (s.rings + 1) / s.rings else radius) + 6f
         fun spot(bearing: Double, distance: Double): Pair<Float, Float> {
             val a = Math.toRadians(bearing - up)
             val r = (distance / s.far * radius).toFloat()
@@ -77,14 +82,23 @@ object RangeCardPdf {
         for (k in 1..s.rings) {
             val r = radius * k / s.rings
             val box = RectF(cx - r, cy - r, cx + r, cy + r)
-            if (half) c.drawArc(box, 180f, 180f, false, if (k == s.rings) thin else dashed) else c.drawOval(box, if (k == s.rings) thin else dashed)
-            // Each ring's distance, at its left end (on the base line), or to the left of north on whole rings.
+            val pen = if (k == s.rings) thin else dashed
+            // On the page an angle of 0 is to the right and "up" is at 270: a bearing b is at b - up - 90.
+            val arc = s.arc
+            if (arc != null) c.drawArc(box, (arc.first - up - 90).toFloat(), arc.second.toFloat(), false, pen) else c.drawOval(box, pen)
+            // Each ring's distance: beside the left limit; without limits at the ring's left end (on the base
+            // line), or beside north on whole rings.
             val name = s.ringNames.getOrElse(k - 1) { "" }
-            if (half) c.drawText(name, cx - r - small.measureText(name) / 2, cy + 11f, small) else c.drawText(name, cx + 2f, cy - r - 2f, small)
+            when {
+                limits -> spot(s.left!!, s.far * k / s.rings).let { (x, yy) -> c.drawText(name, x - small.measureText(name) - 4f, yy + 3f, small) }
+                half -> c.drawText(name, cx - r - small.measureText(name) / 2, cy + 11f, small)
+                else -> c.drawText(name, cx + 2f, cy - r - 2f, small)
+            }
         }
-        if (half) c.drawLine(cx - radius, cy, cx + radius, cy, thin)
-        c.drawText(s.unit, cx + radius + 4f, cy + (if (half) 11f else 3f), small)
-        for (limit in listOfNotNull(s.left, s.right)) spot(limit, s.far).let { (x, yy) -> c.drawLine(cx, cy, x, yy, line) }
+        if (half && !limits) c.drawLine(cx - radius, cy, cx + radius, cy, thin)
+        if (limits) spot(s.left!!, reach).let { (x, yy) -> c.drawText(s.unit, x - small.measureText(s.unit) - 4f, yy + 3f, small) }
+        else c.drawText(s.unit, cx + radius + 4f, cy + (if (half) 11f else 3f), small)
+        for (limit in listOfNotNull(s.left, s.right)) spot(limit, reach).let { (x, yy) -> c.drawLine(cx, cy, x, yy, line) }
         // The position: a small filled triangle.
         c.drawPath(android.graphics.Path().apply { moveTo(cx, cy - 6f); lineTo(cx - 5f, cy + 3f); lineTo(cx + 5f, cy + 3f); close() }, ink)
         // North: an arrow at the top right, turned as the drawing is.

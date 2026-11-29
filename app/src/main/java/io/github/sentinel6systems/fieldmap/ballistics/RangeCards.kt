@@ -66,6 +66,21 @@ data class RangeCard(
     /** Half of the sector's width in degrees; 90 without limits (the half circle of a paper card). */
     val halfWidth: Double get() = if (left != null && right != null) norm(right - left) / 2 else 90.0
 
+    /**
+     * The part of each ring that is drawn, as on a paper card: where it starts (a true bearing) and how
+     * many degrees it runs clockwise. With limits: from a little outside the left one to a little outside
+     * the right one. Looking one way without limits: the half circle ahead. Null: no sector, whole rings.
+     */
+    val arc: Pair<Double, Double>? get() {
+        val l = left
+        val r = right
+        return when {
+            l != null && r != null -> norm(r - l).let { width -> if (width + 2 * ARC_OVER >= 360) null else norm(l - ARC_OVER) to width + 2 * ARC_OVER }
+            facing != null -> norm(facing - 90) to 180.0
+            else -> null
+        }
+    }
+
     /** The card looking between two bearings: the limits and the middle between them. */
     fun withLimits(a: Double, b: Double): RangeCard = sector(a, b).let { (l, r, f) -> copy(left = l, right = r, facing = f) }
 
@@ -85,6 +100,10 @@ data class RangeCard(
         /** The rings of the card: every 200 (yards or metres) out to 1,400. */
         const val RING_STEP = 200
         const val RINGS = 7
+        /** The rings run this many degrees past each limit. */
+        const val ARC_OVER = 10.0
+        /** The limits are drawn out to here, a step past the last ring (where a 1,600 ring would be). */
+        const val LIMIT_REACH = (RINGS + 1) * RING_STEP
 
         fun norm(degrees: Double) = (degrees % 360 + 360) % 360
 

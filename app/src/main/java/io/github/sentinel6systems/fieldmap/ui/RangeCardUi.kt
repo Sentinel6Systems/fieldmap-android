@@ -596,16 +596,21 @@ class RangeCardUi(private val a: MainActivity) {
     }
 
     // The rings' lines around the position they were worked out for: they change only when it moves.
-    private var ringsAt: Triple<Double, Double, Boolean>? = null
+    private var ringsAt: List<Any?>? = null
     private var ringLines: List<LineString> = emptyList()
 
     private fun rings(from: Pair<Double, Double>): List<LineString> {
-        val key = Triple(from.first, from.second, f.metric)
+        // With a sector, only the part of each ring across it (and a little past each limit); the first
+        // limit tapped is not a sector yet, so the rings stay whole until the second.
+        val arc = store.card.arc
+        val key = listOf(from.first, from.second, f.metric, arc)
         if (ringsAt != key) {
             ringsAt = key
+            val (start, sweep) = arc ?: (0.0 to 360.0)
+            val steps = Math.ceil(sweep / 3).toInt().coerceAtLeast(1)
             ringLines = (1..RangeCard.RINGS).map { k ->
                 val d = f.distanceIn((k * RangeCard.RING_STEP).toDouble())
-                LineString.fromLngLats((0..72).map { i -> Geodesy.direct(from.first, from.second, i * 5.0, d).let { Point.fromLngLat(it.second, it.first) } })
+                LineString.fromLngLats((0..steps).map { i -> Geodesy.direct(from.first, from.second, start + sweep * i / steps, d).let { Point.fromLngLat(it.second, it.first) } })
             }
         }
         return ringLines
@@ -635,9 +640,10 @@ class RangeCardUi(private val a: MainActivity) {
                     addStringProperty("ring", image("fm-card-r-$text") { ringImage(text) }.also(used::add))
                 }
             }
-            // The first limit shows while the second is asked for.
+            // The limits run a step past the last ring. The first one shows while the second is asked for.
+            val reach = f.distanceIn(RangeCard.LIMIT_REACH.toDouble())
             for (limit in listOfNotNull(card.left ?: firstLimit, card.right))
-                out += Feature.fromGeometry(LineString.fromLngLats(listOf(at(from), at(Geodesy.direct(from.first, from.second, limit, far))))).apply { addStringProperty("part", "limit") }
+                out += Feature.fromGeometry(LineString.fromLngLats(listOf(at(from), at(Geodesy.direct(from.first, from.second, limit, reach))))).apply { addStringProperty("part", "limit") }
         }
         if (!active) {
             if (a.prefs.cardOnMap) {
@@ -887,7 +893,7 @@ class RangeCardUi(private val a: MainActivity) {
             "Wind ${windText(card)} · ${f.temperature(c.temperature)} · ${f.pressure(c.stationPressure)}",
         )
         val sheet = RangeCardPdf.Sheet(
-            card.name, header, rows, card.facing, card.left, card.right, far(), RangeCard.RINGS,
+            card.name, header, rows, card.facing, card.left, card.right, card.arc, far(), RangeCard.RINGS,
             (1..RangeCard.RINGS).map { (it * RangeCard.RING_STEP).toString() }, f.distanceUnit, f.metric,
             "Directions: M magnetic, G grid. * Range from a rangefinder.",
         )

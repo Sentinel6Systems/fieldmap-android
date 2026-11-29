@@ -493,7 +493,8 @@ puts the map in range card mode until you press another bar item:
 
 **The card's view.** As on a paper card, the map is drawn from your position:
 
-- **Rings** every 200 yd (200 m in metric) out to 1,400, faint and dashed, each with its distance.
+- **Rings** every 200 yd (200 m in metric) out to 1,400, faint and dashed, each with its distance. With a
+  sector they are arcs across it, a little past each limit; the limits run on a step past the last ring.
 - **Observation Position** (or **Lock Position**) then asks for the sector: **tap the left limit**, then **tap the
   right limit**. The limits are the two lines of the V from your position; they are drawn out to the last ring.
   The map turns so that the middle of the sector is up, with your position at the bottom just above the panel,
