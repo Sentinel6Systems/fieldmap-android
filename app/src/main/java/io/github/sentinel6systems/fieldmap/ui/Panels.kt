@@ -68,7 +68,7 @@ import java.util.Date
  * The parts of the app, one per item of the bar along the foot of the map. TASK: a panel opened
  * from the map (an item, a drawing, a route, a person): the bar steps aside while it is open.
  */
-enum class Section { NONE, NAVIGATE, COMMS, RANGE_CARD, BALLISTICS, MENU, TASK }
+enum class Section { NONE, NAVIGATE, COMMS, RANGE_CARD, BALLISTICS, MENU, TERRAIN, TASK }
 
 /** What the panel shows. `parent` is where its Back arrow leads, unless the panel was opened from another one (Panels.open). */
 enum class Screen(val title: String, val parent: Screen?, val section: Section) {
@@ -95,8 +95,8 @@ enum class Screen(val title: String, val parent: Screen?, val section: Section) 
     PEER("Shared Location", null, Section.TASK),
     SERVER("Server", MENU, Section.MENU),
     SETTINGS("Settings", MENU, Section.MENU),
-    // On the map, as a marker's panel: the point is tapped there. Back leads to the Menu.
-    TERRAIN("Terrain", MENU, Section.TASK),
+    // A part of its own under the Menu, on the map: the point is tapped there, with the bar in reach. Back leads to the Menu.
+    TERRAIN("Terrain", MENU, Section.TERRAIN),
     RANGE_CARD("Range Card", null, Section.RANGE_CARD),
     RC_TARGET("Target", RANGE_CARD, Section.RANGE_CARD),
     // Ballistics: the calculator (BAL_SHOOT); from it, Drop Table and Rifle and Load (BALLISTICS).

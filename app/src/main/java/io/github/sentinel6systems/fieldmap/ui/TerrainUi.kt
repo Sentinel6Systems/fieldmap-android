@@ -87,6 +87,8 @@ class TerrainUi(private val a: MainActivity) {
     private var shownRadius = 0.0
     private val shown get() = seen != null || reach != null
 
+    /** How much of the circle each colour of the legend covers, in percent: to compare one place with another. */
+    private var shares = IntArray(4)
     private var status = ""
     private var statusView: TextView? = null
     private var busy = false
@@ -195,7 +197,10 @@ class TerrainUi(private val a: MainActivity) {
             }
             shownFor = from
             shownRadius = r
-            done(String.format(Locale.US, "Done in %.1f s · grid %s", (System.currentTimeMillis() - started) / 1000.0, a.heightText(res)))
+            // Drawn first: the shares of the circle are counted with the colours.
+            draw()
+            val covered = if (what == Mode.RADIO) "Reached on ${shares[1] + shares[2] + shares[3]} % of the circle" else "Seen on ${shares[1] + shares[2]} % of the circle"
+            done(String.format(Locale.US, "%s · done in %.1f s · grid %s", covered, (System.currentTimeMillis() - started) / 1000.0, a.heightText(res)))
         }
     }
 
@@ -214,10 +219,35 @@ class TerrainUi(private val a: MainActivity) {
         add(LineLayer("fm-terrain-ring", SOURCE).withProperties(lineColor(MARK), lineWidth(1.6f), lineDasharray(arrayOf(3f, 2f))).withFilter(line))
     }
 
+    /** "Tx" or "Obs" beside the point: small dark letters with a white edge, readable on any map. */
+    private fun tag(text: String): Bitmap {
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD); textSize = a.dp(13f)
+        }
+        val edge = a.dp(2f)
+        val left = a.dp(10f)
+        return Bitmap.createBitmap((left + paint.measureText(text) + 2 * edge).toInt() + 1, (paint.descent() - paint.ascent() + 2 * edge).toInt() + 1, Bitmap.Config.ARGB_8888).also { b ->
+            val c = android.graphics.Canvas(b)
+            val y = edge - paint.ascent()
+            paint.style = android.graphics.Paint.Style.STROKE; paint.strokeWidth = edge * 1.4f; paint.strokeJoin = android.graphics.Paint.Join.ROUND; paint.color = Color.WHITE
+            c.drawText(text, left + edge, y, paint)
+            paint.style = android.graphics.Paint.Style.FILL; paint.color = 0xFF111111.toInt()
+            c.drawText(text, left + edge, y, paint)
+        }
+    }
+
     /** The point's mark, above the markers: added after them. */
     fun addPoint(add: (Layer) -> Unit) {
+        style?.addImage("fm-terrain-tx", tag("Tx"))
+        style?.addImage("fm-terrain-obs", tag("Obs"))
         add(CircleLayer("fm-terrain-point", SOURCE).withProperties(circleRadius(6f), circleColor(MARK), circleStrokeColor(Color.WHITE), circleStrokeWidth(2f))
             .withFilter(Expression.eq(Expression.geometryType(), Expression.literal("Point"))))
+        add(org.maplibre.android.style.layers.SymbolLayer("fm-terrain-tag", SOURCE).withProperties(
+            org.maplibre.android.style.layers.PropertyFactory.iconImage(Expression.get("tag")),
+            org.maplibre.android.style.layers.PropertyFactory.iconAnchor(Property.ICON_ANCHOR_LEFT),
+            org.maplibre.android.style.layers.PropertyFactory.iconAllowOverlap(true),
+            org.maplibre.android.style.layers.PropertyFactory.iconIgnorePlacement(true),
+        ).withFilter(Expression.has("tag")))
     }
 
     private fun draw() {
@@ -233,7 +263,9 @@ class TerrainUi(private val a: MainActivity) {
         if (from != null && shown) out += Feature.fromGeometry(LineString.fromLngLats((0..120).map { i ->
             Geodesy.direct(from.first, from.second, i * 3.0, shownRadius).let { Point.fromLngLat(it.second, it.first) }
         }))
-        (if (open) point ?: from else from)?.let { out += Feature.fromGeometry(Point.fromLngLat(it.second, it.first)) }
+        (if (open) point ?: from else from)?.let {
+            out += Feature.fromGeometry(Point.fromLngLat(it.second, it.first)).apply { addStringProperty("tag", if (mode == Mode.RADIO) "fm-terrain-tx" else "fm-terrain-obs") }
+        }
         return FeatureCollection.fromFeatures(out)
     }
 
@@ -253,10 +285,21 @@ class TerrainUi(private val a: MainActivity) {
         val v = seen
         val r = reach
         val b = if (budgetOn) budget else null
+        // Counted as they are coloured: [0] the pixels of the circle with data, then one for each colour.
+        val count = IntArray(4)
         val colors = IntArray(p.width * p.height) {
-            if (v != null) when (v.cells[it]) { Viewshed.GROUND -> GROUND; Viewshed.TARGET -> TARGET; else -> 0 }
-            else when (Radio.shade(r!!.cls[it], r.loss[it], b)) { Radio.CLEAR -> CLEAR; Radio.MARGINAL -> MARGINAL; Radio.DIFFRACTION -> DIFFRACTION; else -> 0 }
+            if (v != null) {
+                val cell = v.cells[it]
+                if (cell != Viewshed.NONE) count[0]++
+                when (cell) { Viewshed.GROUND -> { count[1]++; GROUND }; Viewshed.TARGET -> { count[2]++; TARGET }; else -> 0 }
+            } else {
+                if (r!!.cls[it] != Radio.NONE) count[0]++
+                when (Radio.shade(r.cls[it], r.loss[it], b)) {
+                    Radio.CLEAR -> { count[1]++; CLEAR }; Radio.MARGINAL -> { count[2]++; MARGINAL }; Radio.DIFFRACTION -> { count[3]++; DIFFRACTION }; else -> 0
+                }
+            }
         }
+        shares = IntArray(4) { i -> if (i == 0 || count[0] == 0) 0 else Math.round(100f * count[i] / count[0]) }
         return Bitmap.createBitmap(colors, p.width, p.height, Bitmap.Config.ARGB_8888)
     }
 
@@ -275,7 +318,7 @@ class TerrainUi(private val a: MainActivity) {
         // The point: tapped on the map, or one the app knows.
         val from = point
         add(a.label(if (radio) "Transmitter" else "Observer"))
-        add(a.body(if (from == null) "Tap the map to place it." else a.coords(from.first, from.second) + " · tap the map to move it", top = 2)
+        add(a.body(if (from == null) "Tap the map to place it." else a.coords(from.first, from.second) + " · tap anywhere on the map to try another place", top = 2)
             .apply { if (from == null) { setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 18f); typeface = android.graphics.Typeface.DEFAULT_BOLD } })
         val fix = a.fix()
         val card = a.rangeCard.store.card
@@ -345,7 +388,10 @@ class TerrainUi(private val a: MainActivity) {
         }
 
         statusView = a.body(status, muted = true, top = 10).also(add)
-        if (shown) for ((color, text) in legend()) add(a.row(text, null, dot = color?.let { it or OPAQUE }, icon = null).apply { minimumHeight = a.dp(40) })
+        // The legend, with how much of the circle each colour covers: one number to compare places by.
+        if (shown) legend().forEachIndexed { i, (color, text) ->
+            add(a.row(text, if (color != null) "${shares[i + 1]} % of the circle" else null, dot = color?.let { it or OPAQUE }, icon = null).apply { minimumHeight = a.dp(40) })
+        }
         add(a.buttons(a.button("Clear") { clear() }.apply { enable(shown || busy || point != null) }, top = 12))
         add(a.body((if (radio) "$LIMITS $HF_NOTE" else VIEW_LIMITS) + " The result stays on the map, also in Navigate and the Range Card, until Clear. " +
             "Without a connection it works where an offline area was downloaded.", muted = true, top = 12))

@@ -35,7 +35,8 @@ class PanelDrag(private val a: MainActivity) {
     private fun part() = a.panels.screen.let { if (it == Screen.CHAT) Section.COMMS else it.section }
     private fun mapless() = part() == Section.COMMS || part() == Section.BALLISTICS
     // The range card is on the map: its panel starts Low.
-    private fun size() = sizes[part()] ?: if (mapless()) Size.FULL else if (part() == Section.RANGE_CARD) Size.LOW else Size.NORMAL
+    // The terrain tools too: the point is tapped on the map, and the result is looked at there.
+    private fun size() = sizes[part()] ?: if (mapless()) Size.FULL else if (part() == Section.RANGE_CARD || part() == Section.TERRAIN) Size.LOW else Size.NORMAL
 
     /** The heading alone: the title and Close. */
     private fun bar() = a.b.panelHead.height.takeIf { it > 0 } ?: a.dp(56)

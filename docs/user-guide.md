@@ -644,6 +644,11 @@ the same elevation data, with the same settings and colors:
 
 The result is worked out as soon as a point is placed, and again after every change.
 
+**To find a good place**, for a radio or to watch from: keep the panel low or folded and tap one place after
+another. Each tap moves the point there (**Tx** for a transmitter, **Obs** for an observer) and colors the map from
+it. The line under the settings says how much of the circle is reached or seen, and the legend how much each color
+covers: compare the numbers from one place to the next.
+
 - **Viewshed**: purple is ground that is seen; orange is where the ground is hidden but the target shows; no
   color is not seen.
 - **Radio Coverage**: green is clear (line of sight, 60 % of the Fresnel zone clear); yellow is marginal (line of
