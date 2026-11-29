@@ -493,10 +493,13 @@ puts the map in range card mode until you press another bar item:
   right limit**. The limits are the two lines of the V from your position; they are drawn out to the last ring.
   The map turns so that the middle of the sector is up, with your position at the bottom, and zooms to the last
   ring. **Skip Limits**: one tap on what you are watching is enough. **Use Compass**: point the phone that way.
-- A small north arrow shows at the top left while the map is turned. Leave the Range Card and north is up again;
-  come back and the card's view returns.
-- **Card View** brings the view back after you moved the map. **Set Sector** asks for the limits again; **Clear
-  Sector** removes them. A target outside the limits says **Outside**.
+- A small north arrow shows at the top left while the map is turned. Leave the Range Card and north is up again.
+- **Lock** (the button on the map, under the zoom buttons) holds this view: your position stays at the bottom
+  center whatever the panel does and however you turn the phone. It is on after you set the position or the sector.
+  Move the map with a finger and it lets go: the map then stays exactly where you put it, also after you used
+  another part of the app and came back. Press **Lock** to return to the card's view.
+- **Set Sector** asks for the limits again; **Clear Sector** removes them. A target outside the limits says
+  **Outside**.
 
 **Targets and markers together.** The card's targets also show on Navigate's map, as numbered dots with their
 names; a tap on one opens it in the Range Card. Navigate's markers, routes and shapes show on the Range Card's map;

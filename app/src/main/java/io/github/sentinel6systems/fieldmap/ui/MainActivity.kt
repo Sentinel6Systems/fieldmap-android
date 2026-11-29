@@ -382,6 +382,12 @@ class MainActivity : AppCompatActivity() {
             saveCamera()
             panels.cameraIdle()
         }
+        // A finger moving the map lets go of the range card's locked view, as it lets go of the followed position.
+        m.addOnMoveListener(object : MapLibreMap.OnMoveListener {
+            override fun onMoveBegin(detector: org.maplibre.android.gestures.MoveGestureDetector) = rangeCard.mapMoved()
+            override fun onMove(detector: org.maplibre.android.gestures.MoveGestureDetector) {}
+            override fun onMoveEnd(detector: org.maplibre.android.gestures.MoveGestureDetector) {}
+        })
         m.addOnMapClickListener { tapped(it) }
         layoutMap()
         showStyle()
@@ -2168,6 +2174,8 @@ class MainActivity : AppCompatActivity() {
 
     /** One button: follow with north up, then with the direction of travel up, and back. */
     private fun positionPressed() {
+        // On a range card with a position or a sector, the button locks the card's view.
+        if (rangeCard.holdsButton) return rangeCard.lockPressed()
         if (!locationOn) {
             if (mayLocate()) style?.let(::startLocation)
             else { askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)); return }
@@ -2194,7 +2202,8 @@ class MainActivity : AppCompatActivity() {
         layoutMap()
     }
 
-    private fun followChanged() {
+    internal fun followChanged() {
+        if (rangeCard.holdsButton) return rangeCard.button()
         when (follow) {
             Follow.FREE -> b.position.set(R.drawable.ic_locate, getString(R.string.follow), false)
             Follow.NORTH -> b.position.set(R.drawable.ic_follow, getString(R.string.north_up), true)

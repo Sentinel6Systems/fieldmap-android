@@ -259,7 +259,10 @@ class Panels(private val a: MainActivity) {
         if (next.section == Section.NAVIGATE && next.parent == null) navigatePage = next
         a.b.panel.visibility = if (open) View.VISIBLE else View.GONE
         // With a panel open only the zoom buttons (and the bar) stay on the map.
-        for (v in listOf(a.b.position, a.b.foot)) v.visibility = if (open) View.GONE else View.VISIBLE
+        a.b.foot.visibility = if (open) View.GONE else View.VISIBLE
+        // The Range Card keeps the position button: there it locks the card's view.
+        a.b.position.visibility = if (open && !a.rangeCard.holdsButton) View.GONE else View.VISIBLE
+        a.followChanged()
         a.b.frame.visibility = if (next == Screen.SAVE) View.VISIBLE else View.GONE
         // A marker's panel is an arrow's and a route's too.
         val chosen = a.selected?.let { a.markers.get(it) }

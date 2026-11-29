@@ -110,6 +110,37 @@ class RangeCardUi(private val a: MainActivity) {
     /** The map is turned to the card's sector: north is not up, and the map does not turn back by itself. */
     var turned = false; private set
 
+    /**
+     * The map is locked to the card's view (the Lock button on the map, in range card mode): the
+     * position stays at the bottom centre, whatever the panel and the phone's turning do. Moving the
+     * map with a finger lets go; then the map stays where it was put, also after another part of the
+     * app was open in between.
+     */
+    private var viewLocked = true
+    /** Where the map was when the Range Card was left unlocked: it opens there again. */
+    private var kept: CameraPosition? = null
+
+    /** The map's position button is the card's Lock: in range card mode, once there is a position or a sector to lock to. */
+    val holdsButton get() = active && store.card.let { it.locked || it.facing != null }
+
+    fun lockPressed() {
+        viewLocked = !viewLocked
+        button()
+        if (viewLocked) viewNow()
+    }
+
+    /** A finger moved the map: the locked view lets go. */
+    fun mapMoved() {
+        if (holdsButton && viewLocked) { viewLocked = false; button() }
+    }
+
+    /** The position button as the card's Lock, shown beside an open panel; without a position or sector it is Navigate's again. */
+    fun button() {
+        if (!holdsButton) return
+        a.b.position.visibility = View.VISIBLE
+        a.b.position.set(if (viewLocked) R.drawable.ic_follow else R.drawable.ic_locate, "Lock", viewLocked)
+    }
+
     /** Range card mode: the card or one of its targets is open. */
     val active get() = a.panels.screen.section == Section.RANGE_CARD
 
@@ -124,6 +155,8 @@ class RangeCardUi(private val a: MainActivity) {
             if (wasActive) {
                 spot = null; selected = null; ask = null; job?.cancel(); wasActive = false
                 a.showNavigation(true)
+                // An unlocked map is found again as it was left.
+                kept = if (viewLocked) null else a.map?.cameraPosition
                 northUp()
                 draw()
             }
@@ -135,7 +168,7 @@ class RangeCardUi(private val a: MainActivity) {
             wasActive = true
             a.showNavigation(a.prefs.markersOnCard)
             measure()
-            view()
+            if (viewLocked) view() else back()
         }
         draw()
     }
@@ -213,11 +246,21 @@ class RangeCardUi(private val a: MainActivity) {
         results.clear()
         ask = Ask.LEFT
         firstLimit = null
+        viewLocked = true
         val was = active
         a.panels.show(Screen.RANGE_CARD)
         // A folded panel shows what it asks.
         a.panelDrag.unfold()
         if (was) { measure(); a.panels.rebuild(Screen.RANGE_CARD); view() }
+    }
+
+    /** Back in the Range Card with the view unlocked: the map as it was left, turned as it was. */
+    private fun back() {
+        val was = kept ?: return
+        kept = null
+        turned = was.bearing != 0.0
+        compass()
+        a.b.root.post { a.map?.moveCamera(CameraUpdateFactory.newCameraPosition(was)) }
     }
 
     /** Set Sector: the limits are tapped again. */
@@ -233,8 +276,10 @@ class RangeCardUi(private val a: MainActivity) {
         store.put(card)
         ask = null
         firstLimit = null
+        viewLocked = true
         draw()
         a.panels.rebuild(Screen.RANGE_CARD)
+        a.followChanged()
         if (card.facing != null || card.locked) view() else northUp()
     }
 
@@ -269,7 +314,7 @@ class RangeCardUi(private val a: MainActivity) {
 
     /** The panel was dragged, folded or unfolded: a turned map keeps the position at the bottom of what is in view. */
     fun roomChanged() {
-        if (wasActive && turned) a.b.root.post { if (active && turned) viewNow() }
+        if (wasActive && viewLocked && holdsButton) a.b.root.post { if (holdsButton && viewLocked) viewNow() }
     }
 
     private fun viewNow() {
@@ -644,16 +689,12 @@ class RangeCardUi(private val a: MainActivity) {
         for (t in card.targets.sortedBy { it.number }) add(a.row(t.title, line(t), dot = runCatching { Color.parseColor(t.color) }.getOrNull()) { open(t.id) })
         if (card.targets.isNotEmpty()) add(a.body("Tap the map for any other spot's range and correction.", muted = true, top = 10))
         add(a.buttons(
-            if (card.locked) a.button("Use GPS Position") { store.put(card.copy(lockLat = null, lockLon = null)); results.clear(); measure(); fill(); if (card.facing != null) view() else northUp() }
+            if (card.locked) a.button("Use GPS Position") { store.put(card.copy(lockLat = null, lockLon = null)); results.clear(); measure(); fill(); a.followChanged(); if (card.facing != null) view() else northUp() }
             else a.button("Lock Position") { fix?.let { lockAt(it.lat to it.lon) } }.apply { enable(fix != null) },
             a.button("Set Sector") { askSector() }.apply { enable(from != null) },
             top = 14,
         ))
-        if (card.facing != null) add(a.buttons(
-            a.button("Card View") { view() },
-            a.button("Clear Sector") { sectorSet(card.withFacing(null)) },
-            top = 8,
-        ))
+        if (card.facing != null) add(a.buttons(a.button("Clear Sector") { sectorSet(card.withFacing(null)) }, top = 8))
         add(a.body(listOfNotNull(
             if (card.locked) "Measured from the locked position (the blue dot), wherever the phone is." else "Lock Position once you are in place: the numbers then stay put while the GPS position wanders.",
             sectorText(card),
@@ -689,9 +730,11 @@ class RangeCardUi(private val a: MainActivity) {
         store.select(id)
         ask = null; firstLimit = null; spot = null; selected = null
         results.clear()
+        viewLocked = true
         measure()
         draw()
         a.panels.rebuild(Screen.RANGE_CARD)
+        a.followChanged()
         if (store.card.locked || store.card.facing != null) view() else northUp()
     }
 
