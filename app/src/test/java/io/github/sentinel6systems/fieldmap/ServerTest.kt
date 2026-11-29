@@ -2,12 +2,46 @@ package io.github.sentinel6systems.fieldmap
 
 import io.github.sentinel6systems.fieldmap.server.MapStyle
 import io.github.sentinel6systems.fieldmap.server.ServerAddress
+import io.github.sentinel6systems.fieldmap.server.StyleChoice
 import io.github.sentinel6systems.fieldmap.server.TileServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ServerTest {
+    private fun styles(vararg ids: String) = ids.map { MapStyle(it, it, "http://192.0.2.10/styles/$it/style.json") }
+
+    @Test
+    fun `without a choice the style follows the theme`() {
+        val all = styles("osm-bright", "topo-usgs", "topo-usgs-dark")
+        assertEquals("topo-usgs", StyleChoice.pick(all, null, night = false)?.id)
+        assertEquals("topo-usgs-dark", StyleChoice.pick(all, null, night = true)?.id)
+        // A style that is gone from the server is no choice any more.
+        assertEquals("topo-usgs-dark", StyleChoice.pick(all, "topo-dark", night = true)?.id)
+    }
+
+    @Test
+    fun `a chosen style is kept in both themes`() {
+        val all = styles("osm-bright", "topo-usgs", "topo-usgs-dark")
+        assertEquals("osm-bright", StyleChoice.pick(all, "osm-bright", night = true)?.id)
+        assertEquals("topo-usgs", StyleChoice.pick(all, "topo-usgs", night = true)?.id)
+    }
+
+    @Test
+    fun `away from the server automatic keeps to a style that is downloaded`() {
+        val all = styles("osm-bright", "topo-usgs", "topo-usgs-dark")
+        assertEquals("topo-usgs", StyleChoice.pick(all, null, night = true) { it.id == "topo-usgs" }?.id)
+        // Neither is downloaded: the theme's own, and the app says what is missing.
+        assertEquals("topo-usgs-dark", StyleChoice.pick(all, null, night = true) { false }?.id)
+    }
+
+    @Test
+    fun `an older or another server gets its day style or its first`() {
+        assertEquals("topo-light", StyleChoice.pick(styles("basic", "topo-dark", "topo-light"), null, night = true)?.id)
+        assertEquals("basic", StyleChoice.pick(styles("basic", "streets"), null, night = true)?.id)
+        assertNull(StyleChoice.pick(emptyList(), null, night = false))
+    }
+
     @Test
     fun `a name or number alone is tried in the three places a server can be`() {
         assertEquals(listOf("http://192.0.2.10/", "http://192.0.2.10/maps/", "http://192.0.2.10:8080/"), ServerAddress.candidates("192.0.2.10"))

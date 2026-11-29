@@ -7,6 +7,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import io.github.sentinel6systems.fieldmap.R
+import io.github.sentinel6systems.fieldmap.server.StyleChoice
 import io.github.sentinel6systems.fieldmap.data.Drawings
 import io.github.sentinel6systems.fieldmap.offline.Areas
 import io.github.sentinel6systems.fieldmap.offline.Estimate
@@ -79,10 +80,18 @@ class MapSheet(private val a: MainActivity, private val p: Panels) {
             return
         }
         val current = a.currentStyle()
+        val chosen = StyleChoice.chosen(all, a.prefs.styleId)
+        // Automatic, where the server has the two styles made for it: by day and by night.
+        val day = all.firstOrNull { it.id == StyleChoice.DAY }
+        val dark = all.firstOrNull { it.id == StyleChoice.NIGHT }
+        if (day != null && dark != null) add(a.row("Automatic", "${day.name} in the light theme, ${dark.name} in the dark theme" + (if (chosen == null && current != null) " · now ${current.name}" else ""),
+            icon = if (chosen == null) R.drawable.ic_check else null) { a.chooseAutomatic() })
         for (style in all) {
             val saved = a.areas.list.count { it.styleUrl == style.url }
             val detail = if (saved > 0) "$saved offline area${if (saved == 1) "" else "s"}" else if (!a.reachable) "Not downloaded" else null
-            add(a.row(style.name, detail, icon = if (style.id == current?.id) R.drawable.ic_check else null) { a.chooseStyle(style) }
+            // The tick is on what was chosen: with Automatic, on Automatic.
+            val ticked = if (day != null && dark != null) style.id == chosen?.id else style.id == current?.id
+            add(a.row(style.name, detail, icon = if (ticked) R.drawable.ic_check else null) { a.chooseStyle(style) }
                 .apply { if (style.id != current?.id && saved == 0 && !a.reachable) alpha = 0.55f })
         }
     }

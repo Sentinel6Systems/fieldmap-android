@@ -45,7 +45,10 @@ To update, download and install it again over the old one. Your offline areas an
 3. Press **Find Server**, or type the **Server Address** (for example `192.168.1.10`) and press **Connect**.
 
 The app remembers the server. The first time, the **Server** panel then shows **Next Step** with **Download
-Area**: see the next section. **Navigate** › **Map** › **Map Style** changes the style.
+Area**: see the next section. **Navigate** › **Map** › **Map Style** changes the style. Until you choose one, the style is **Automatic**: on a
+fieldmap-server, **Topo USGS** in the light theme and **Topo USGS Dark** in the dark theme. A style you choose
+stays in both themes; **Automatic** at the top of the list goes back. Away from the server, Automatic shows the one
+of the two that an offline area has, so download an area in both styles to have both in the field.
 
 ## Download offline areas
 

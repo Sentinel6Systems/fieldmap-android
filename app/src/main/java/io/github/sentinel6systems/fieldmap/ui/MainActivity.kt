@@ -90,6 +90,7 @@ import io.github.sentinel6systems.fieldmap.server.MapStyle
 import io.github.sentinel6systems.fieldmap.server.Net
 import io.github.sentinel6systems.fieldmap.server.Route
 import io.github.sentinel6systems.fieldmap.server.RouteService
+import io.github.sentinel6systems.fieldmap.server.StyleChoice
 import io.github.sentinel6systems.fieldmap.server.TileServer
 import io.github.sentinel6systems.fieldmap.share.Ageing
 import io.github.sentinel6systems.fieldmap.share.Fix
@@ -394,9 +395,20 @@ class MainActivity : AppCompatActivity() {
         probe()
     }
 
-    /** The style the person chose, else the screen style of fieldmap-server, else the first. */
-    internal fun currentStyle(): MapStyle? = prefs.styles.let { all ->
-        all.firstOrNull { it.id == prefs.styleId } ?: all.firstOrNull { it.id == "topo-light" } ?: all.firstOrNull()
+    /**
+     * The style the person chose; else (Automatic) fieldmap-server's Topo USGS, its dark one in the dark
+     * theme; else the first. Away from the server, Automatic keeps to what an offline area has.
+     */
+    internal fun currentStyle(): MapStyle? = StyleChoice.pick(prefs.styles, prefs.styleId, night()) { s -> reachable || areas.list.any { it.styleUrl == s.url } }
+
+    /** The dark theme is on. */
+    internal fun night() = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+
+    /** Map Style › Automatic: the style follows the theme again. */
+    internal fun chooseAutomatic() {
+        prefs.styleId = null
+        showStyle()
+        panels.refresh()
     }
 
     /** The name of the style on screen. */
