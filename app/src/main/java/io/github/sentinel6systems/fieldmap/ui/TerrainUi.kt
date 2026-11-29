@@ -45,7 +45,13 @@ import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.File
+import java.nio.ByteBuffer
 import java.util.Locale
+import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -57,7 +63,8 @@ import kotlin.math.roundToInt
  * settings, defaults, colours and maths as the server's tool, without its point-to-point profile.
  *
  * Worked out on the phone from the server's elevation tiles: those of the offline areas where
- * there is no connection. The result stays on the map, also in Navigate and the Range Card, until Clear.
+ * there is no connection. The result stays on the map, also in Navigate and the Range Card and after
+ * the app was closed, until Clear.
  */
 class TerrainUi(private val a: MainActivity) {
     private val elevation get() = a.ballistics.shot.elevation
@@ -79,7 +86,6 @@ class TerrainUi(private val a: MainActivity) {
     /** How strongly the colours lie on the map, 0 (not seen) to 0.5. */
     private var opacity = OPACITY
 
-    init { read() }
 
     /** The observer or the transmitter: where the analysis is from; null: not placed yet. */
     private var point: Pair<Double, Double>? = null
@@ -124,6 +130,55 @@ class TerrainUi(private val a: MainActivity) {
             .put("opacity", opacity).toString()
     }
 
+    /* ---------- the result on the phone ---------- */
+
+    // The result stays on the map until Clear, also when the app was closed in between: it is kept in a
+    // file as it was worked out, so it is back at once and without a connection.
+    private val kept = File(a.filesDir, "terrain-result.bin")
+
+    init { read(); restore() }
+
+    private fun keep() {
+        val from = shownFor ?: return
+        val v = seen; val r = reach; val text = status; val size = shownRadius
+        val frame = (v?.frame ?: r?.frame) ?: return
+        a.lifecycleScope.launch(Dispatchers.IO) {
+            runCatching {
+                val part = File(kept.path + ".part")
+                DataOutputStream(GZIPOutputStream(part.outputStream().buffered())).use { o ->
+                    o.writeInt(FILE_VERSION); o.writeBoolean(r != null)
+                    o.writeDouble(from.first); o.writeDouble(from.second); o.writeDouble(size); o.writeUTF(text)
+                    o.writeInt(frame.width); o.writeInt(frame.height)
+                    o.writeDouble(frame.west); o.writeDouble(frame.south); o.writeDouble(frame.east); o.writeDouble(frame.north)
+                    o.write(v?.cells ?: r!!.cls)
+                    if (r != null) o.write(ByteBuffer.allocate(r.loss.size * 4).apply { asFloatBuffer().put(r.loss) }.array())
+                }
+                part.renameTo(kept)
+            }
+        }
+    }
+
+    private fun restore() = runCatching {
+        if (!kept.isFile) return@runCatching
+        DataInputStream(GZIPInputStream(kept.inputStream().buffered())).use { i ->
+            if (i.readInt() != FILE_VERSION) return@runCatching
+            val radio = i.readBoolean()
+            val from = i.readDouble() to i.readDouble()
+            val size = i.readDouble()
+            val text = i.readUTF()
+            val w = i.readInt(); val h = i.readInt()
+            if (w <= 0 || h <= 0 || w.toLong() * h > MAX_PIXELS) return@runCatching
+            val frame = Viewshed.Frame(w, h, i.readDouble(), i.readDouble(), i.readDouble(), i.readDouble())
+            val cells = ByteArray(w * h).also(i::readFully)
+            if (radio) {
+                val loss = FloatArray(w * h)
+                ByteBuffer.wrap(ByteArray(w * h * 4).also(i::readFully)).asFloatBuffer().get(loss)
+                reach = Radio.Picture(frame, cells, loss); mode = Mode.RADIO
+            } else { seen = Viewshed.Picture(frame, cells); mode = Mode.VIEWSHED }
+            point = from; shownFor = from; shownRadius = size; status = text
+        }
+    }
+
     /* ---------- what happens ---------- */
 
     /** A tap on the map while the panel is open: the observer (the transmitter) is there. */
@@ -153,6 +208,7 @@ class TerrainUi(private val a: MainActivity) {
         busy = false
         seen = null; reach = null; shownFor = null; point = null
         status = ""
+        kept.delete()
         draw()
         a.panels.rebuild(Screen.TERRAIN)
     }
@@ -201,6 +257,7 @@ class TerrainUi(private val a: MainActivity) {
             }
             if (!ok) {
                 seen = null; reach = null; shownFor = null
+                kept.delete()
                 return@launch done("No elevation data at this point: it is outside the server's regions, or not downloaded for use without a connection.")
             }
             shownFor = from
@@ -209,6 +266,7 @@ class TerrainUi(private val a: MainActivity) {
             draw()
             val covered = if (what == Mode.RADIO) "Reached on ${shares[1] + shares[2] + shares[3]} % of the circle" else "Seen on ${shares[1] + shares[2]} % of the circle"
             done(String.format(Locale.US, "%s · done in %.1f s · grid %s", covered, (System.currentTimeMillis() - started) / 1000.0, a.heightText(res)))
+            keep()
         }
     }
 
@@ -494,6 +552,9 @@ class TerrainUi(private val a: MainActivity) {
         private const val MAX_RADIUS = 25000.0
         /** The most elevation tiles held at once when the finest ones stand in for coarser ones. */
         private const val MAX_TILES = 260
+        private const val FILE_VERSION = 1
+        /** More than any result has: a damaged file is not read. */
+        private const val MAX_PIXELS = 16_000_000L
         /** The receiver's sensitivity, dBm: 16 dB short of the server's -116, room for noise and clutter. */
         private const val SENSITIVITY = -100.0
         private const val OPACITY = 0.35
