@@ -503,8 +503,8 @@ puts the map in range card mode until you press another bar item:
 
 - **Rings** every 200 yd (200 m in metric) out to 1,400, faint and dashed, each with its distance. With a
   sector they are arcs across it, a little past each limit; the limits run on a step past the last ring.
-- **Observation Position** (or **Lock Position**) then asks for the sector: **tap the left limit**, then **tap the
-  right limit**. The limits are the two lines of the V from your position; they are drawn out to the last ring.
+- **Observation Position** (or **Lock Position**) then asks for the sector, on a card that has none yet: **tap the
+  left limit**, then **tap the right limit**. A card that has a sector keeps it; **Set Sector** asks again. The limits are the two lines of the V from your position; they are drawn out to the last ring.
   The map turns so that the middle of the sector is up, with your position at the bottom just above the panel,
   and zooms so that the last ring fits above it. **Skip Limits**: one tap on what you are watching is enough. **Use Compass**: point the phone that way.
 - A small north arrow shows at the top left while the map is turned. Leave the Range Card and north is up again.
@@ -528,7 +528,8 @@ The card's panel holds what all targets share:
 - **The rifle and load** (tap to switch), and where the card is measured from.
 - **Wind**: the speed with **−** and **+**, and the direction it comes from (N, NE, E…). Every target takes its own
   crosswind from it, so one change corrects them all.
-- **Weather**: tap to update the temperature; the pressure is read from the phone's barometer.
+- **Weather**: tap to update the temperature; the pressure is read from the phone's barometer. Weather
+  updated more than 3 hours ago is marked in amber.
 - **Lock Position**: by default the numbers follow your GPS position. Lock it once you are in place, so that the
   numbers stay put while the GPS position wanders. **Observation Position** in the Add menu locks the card to a spot on
   the map, to prepare a card before you are there. **Use GPS Position** goes back.
@@ -537,7 +538,7 @@ The card's panel holds what all targets share:
 
 - **New Card** and **Rename**; with more than one card, the list to switch between them. **Delete Card** removes
   the one in use with its targets.
-- **Export PDF**: the card as on paper. The sector is drawn from your position (rings, limits, each target's number
+- **Export PDF**: the card as on paper. Targets not measured yet are measured first. The sector is drawn from your position (rings, limits, each target's number
   where it lies), with the table under it: number, description, direction, range, elevation, wind and notes.
 - **Export File** and **Import File**: a card as a file, for another phone or as a copy. An imported card comes in
   as a new card; it never changes one you have.

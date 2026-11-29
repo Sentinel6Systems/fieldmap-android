@@ -88,6 +88,9 @@ class RangeCardUi(private val a: MainActivity) {
     private val results = HashMap<String, ShotMap.Result>()
     /** The position the results were measured from. */
     private var measuredFrom: Pair<Double, Double>? = null
+    /** The magnetic declination at the position (degrees, east positive), and the position it is for. */
+    private var declination: Double? = null
+    private var declinationAt: Pair<Double, Double>? = null
     private var job: Job? = null
 
     /** The spot tapped on the map and not kept yet. */
@@ -247,13 +250,14 @@ class RangeCardUi(private val a: MainActivity) {
 
     /**
      * Add menu > Observation Position, and Lock Position: the card is measured from there, not from
-     * the GPS position, until Use GPS Position. The sector is asked for next: the map turns to it.
+     * the GPS position, until Use GPS Position. A card without a sector asks for it next; one with a
+     * sector keeps it (Set Sector redoes it). The map turns to it.
      */
     fun lockAt(p: Pair<Double, Double>) {
         store.put(store.card.copy(lockLat = p.first, lockLon = p.second))
         // What was measured from the old position is not shown from the new one.
         results.clear()
-        ask = Ask.LEFT
+        ask = if (store.card.facing == null) Ask.LEFT else null
         firstLimit = null
         viewLocked = true
         viewZoom = null
@@ -439,6 +443,12 @@ class RangeCardUi(private val a: MainActivity) {
         // The position's own mark and the rings move at once, also on a card without targets.
         draw()
         job = a.lifecycleScope.launch {
+            // The declination at the position, for the sector's directions: also on a card without targets.
+            if (declinationAt != from) runCatching {
+                declination = bal.shot.elevation.magnetic(a.prefs.server).declination(from.first, from.second, 0.0, Magnetic.year(LocalDate.now()))
+                declinationAt = from
+                fill()
+            }
             for ((id, to) in all.filter { only == null || it.first == only || it.first !in results }) {
                 results[id] = bal.shot.compute(from, to)
                 draw()
@@ -465,8 +475,6 @@ class RangeCardUi(private val a: MainActivity) {
             lookAngle = if (r.shooterGround != null) g.angle else 0.0,
             windSpeed = card.windSpeed,
             windClock = card.windClock(g.bearing),
-            azimuth = Math.toRadians(g.bearing),
-            latitude = Math.toRadians(r.shooterLat),
             targetSpeed = 0.0,
         ), bal.store.settings)
     }
@@ -759,6 +767,8 @@ class RangeCardUi(private val a: MainActivity) {
         val c = bal.store.conditions
         add(a.row("Weather", "${f.temperature(c.temperature)} · ${f.pressure(c.stationPressure)} · " +
             if (card.weatherAt == 0L) "not updated for this card" else "updated " + DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(card.weatherAt))) { bal.weatherDialog() })
+        // Old weather is said in amber: the air may have changed since.
+        if (card.weatherAt > 0 && System.currentTimeMillis() - card.weatherAt > WEATHER_OLD) add(bal.warning("Weather is over 3 hours old. Tap Weather to update it."))
 
         add(a.label("Targets"))
         if (from == null) add(a.body("No GPS fix yet. Press Lock on the map, or touch and hold the map where you are and choose Observation Position.", top = 4))
@@ -795,8 +805,8 @@ class RangeCardUi(private val a: MainActivity) {
     /** "Sector 340° to 040° M (335° to 035° G), looking 010° M (005° G)."; null without one. */
     private fun sectorText(card: RangeCard): String? {
         val facing = card.facing ?: return null
-        // Magnetic, as every direction of the card; true until the first target was measured (the declination comes with it).
-        val declination = results.values.firstOrNull()?.declination
+        // Magnetic, as every direction of the card; true only while the declination is not known yet.
+        val declination = this.declination ?: results.values.firstOrNull()?.declination
         fun deg(b: Double) = String.format(Locale.US, "%03.0f°", RangeCard.norm(b - (declination ?: 0.0)) % 360)
         val north = if (declination != null) "M" else "T"
         // And on the map's grid, from the position.
@@ -860,15 +870,32 @@ class RangeCardUi(private val a: MainActivity) {
         if (active) use(card.id) else a.panels.show(Screen.RANGE_CARD)
     }
 
-    /** Export PDF: the card as on paper, the sector drawn from the position, and the targets' data in a table. */
+    /**
+     * Export PDF: the card as on paper, the sector drawn from the position, and the targets' data in a
+     * table. Targets not measured yet (just after an import, a card switch or a new position) are measured
+     * first, so that no row comes out empty.
+     */
     private fun exportPdf() {
+        if (position() != null && store.card.targets.any { it.id !in results }) {
+            a.toast("Measuring the targets first…")
+            measure()
+            a.lifecycleScope.launch {
+                // A newer measuring (the phone moved) may take over from this one: wait for that too.
+                while (true) { val running = job?.takeIf { it.isActive } ?: break; running.join() }
+                writePdf()
+            }
+            return
+        }
+        writePdf()
+    }
+
+    private fun writePdf() {
         val card = store.card
         val rifle = bal.store.rifle
         val load = bal.store.load
         val from = position()
         val turret = unit()
         val c = bal.store.conditions
-        val declination = results.values.firstOrNull()?.declination
         val rows = card.targets.sortedBy { it.number }.map { t ->
             val r = results[t.id]
             val s = r?.let { solution(it, t.measured) }
@@ -1003,7 +1030,9 @@ class RangeCardUi(private val a: MainActivity) {
                     override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                     override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
                     override fun afterTextChanged(s: android.text.Editable?) {
-                        store.card.targets.firstOrNull { it.id == t.id }?.let { store.putTarget(it.copy(name = s.toString().trim())) }
+                        // The panel's title and the name on Navigate's map follow as it is typed.
+                        store.card.targets.firstOrNull { it.id == t.id }?.copy(name = s.toString().trim())?.let { store.putTarget(it); title.text = it.title }
+                        draw()
                     }
                 })
             })
@@ -1091,6 +1120,8 @@ class RangeCardUi(private val a: MainActivity) {
         private const val SPOT = "spot"
         /** A phone that moved this far measures the card again, metres: more than a GPS position wanders at rest. */
         private const val MOVED = 10.0
+        /** Weather older than this is marked on the card, ms: 3 hours. */
+        private const val WEATHER_OLD = 3 * 3600_000L
         /** A target's dot on the map: its radius, dp. Small, to cover little of the map; the number still reads. */
         private const val DOT = 8f
         private const val SPOT_COLOR = "#5b5f66"

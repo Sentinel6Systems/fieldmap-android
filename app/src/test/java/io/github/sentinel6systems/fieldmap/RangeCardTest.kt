@@ -117,6 +117,19 @@ class RangeCardTest {
         assertEquals(second.id, s.card.id)
     }
 
+    @Test fun afterTheLastCardAnEmptyOneIsSaved() {
+        val f = file()
+        val s = RangeCardStore(f)
+        val only = s.card
+        s.addTarget(40.0, -75.0)
+        s.remove(only.id)
+        assertEquals(1, s.cards.size)
+        assertTrue(s.card.targets.isEmpty())
+        assertTrue(s.card.id != only.id)
+        // On the phone too, not only in memory.
+        assertEquals(s.card.id, RangeCardStore(f).card.id)
+    }
+
     @Test fun aCardFileComesInAsANewCard() {
         val s = RangeCardStore(file())
         val t = s.addTarget(40.0, -75.0)

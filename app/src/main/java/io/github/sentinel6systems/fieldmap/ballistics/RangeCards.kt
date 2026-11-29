@@ -151,10 +151,10 @@ class RangeCardStore(private val file: File?) {
     /** A new, empty card, in use at once. */
     fun add(name: String): RangeCard = RangeCard(name = name.ifBlank { "Range Card" }).also(::put)
 
-    /** A card goes, with its targets; the first of the others is then in use. */
+    /** A card goes, with its targets; the first of the others is then in use, or a new empty card after the last one. */
     fun remove(id: String) {
-        cards = cards.filter { it.id != id }
-        if (active == id) active = cards.firstOrNull()?.id
+        cards = cards.filter { it.id != id }.ifEmpty { listOf(RangeCard()) }
+        if (cards.none { it.id == active }) active = cards.first().id
         save()
     }
 
