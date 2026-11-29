@@ -24,8 +24,8 @@ data class Dial(val radians: Double) {
 /**
  * The answer for one shot.
  *
- * @property bracket windage for each wind speed of the bracket, full value from the right, without spin drift
- *   or Coriolis: what the wind alone needs.
+ * @property bracket windage for each wind speed of the bracket, full value from the right, without spin drift:
+ *   what the wind alone needs.
  * @property lead how far ahead of a target moving across at the given speed, as an angle; null without a speed.
  */
 data class Solution(
@@ -52,7 +52,7 @@ data class ZeroInfo(
 /** From the person's rifle, load and conditions to the numbers on the screen. */
 object Calculator {
     private fun solver(r: RifleProfile, l: LoadProfile, s: BallisticsSettings) =
-        Solver(r.rifle(), l.load(), Options(spinDrift = s.spinDrift, coriolis = s.coriolis))
+        Solver(r.rifle(), l.load(), Options(spinDrift = s.spinDrift))
 
     private fun shot(c: Conditions, windSpeed: Double = c.windSpeed, windFrom: Double = c.windFrom) =
         Shot(c.atmosphere, c.lookAngle, windSpeed, windFrom, c.azimuth, c.latitude)

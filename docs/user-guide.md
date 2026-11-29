@@ -596,7 +596,8 @@ Under it, top to bottom:
 - **Range**: tap the field and type it on the phone's keyboard. The correction follows every digit.
 - **Wind**: tap for **−** and **+** (the speed) and the clock (where it comes from: 12 from the target, 3 from the
   right, 9 from the left).
-- **Shot Angle**: tap for **Up**, **Down** and **Level**, a degree at a time.
+- **Shot Angle**: tap for **Up**, **Down** and **Level**, a degree at a time, or **Use Phone Tilt**: lay the phone on
+  the rifle along the barrel, its top toward the target, hold it still and press **Use**.
 - **Weather**: tap to update the temperature; the pressure is read from the phone's barometer.
 - **Details**: drop, wind drift, velocity, energy and time of flight; the **Wind Bracket** (5, 10 and 15 mph full
   value); the **Lead** for a moving target; warnings (below your minimum energy or velocity, near the speed of sound,
@@ -606,7 +607,7 @@ Under it, top to bottom:
 ### Rifle and Load
 
 **Rifles**, **Loads**, **Zero** and **Reticle**, then **Units** and **Correction Units**. **Advanced** (closed until
-you open it) holds what is seldom changed: **Spin Drift**, **Coriolis**, the **Wind Bracket**, **Target Speed**,
+you open it) holds what is seldom changed: **Spin Drift**, the **Wind Bracket**, **Target Speed**,
 **Humidity**, and the **Pressure Type** with the **Pressure** (**Station** is the pressure where you are; a weather
 report's is **Sea Level** and needs the **Altitude**).
 
@@ -685,8 +686,8 @@ and UHF line of sight, not CB or HF. The grid is as fine as the data, and coarse
 | Keep awake | For the few seconds it takes to send one location from the background. |
 | Network | To reach your server. Plain `http` is allowed because a server on a local network has no certificate. |
 
-Ballistics keeps your rifles, loads, reticle packs and the shot's positions on the device only. The phone's
-barometer is read only when you press **Use Phone Barometer**.
+Ballistics keeps your rifles, loads and reticle packs on the device only. The phone's barometer is read only when
+you press **Update** under **Weather**, and its tilt sensor only while **Use Phone Tilt** is open.
 
 There is no account, no advertising and no analytics. The app only connects to the server you set, and to the
 server's NetBird network if the owner set one up.

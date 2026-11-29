@@ -35,7 +35,7 @@ class BallisticsProfilesTest {
         s.putRifle(rifle)
         s.putLoad(load)
         s.setConditions(Conditions(range = 500 * Units.YARD, windSpeed = 4.0, windClock = 9.0, seaLevel = true, azimuth = 1.0))
-        s.setSettings(BallisticsSettings(metric = true, coriolis = true))
+        s.setSettings(BallisticsSettings(metric = true, spinDrift = false))
         val again = BallisticsStore(file)
         assertEquals(listOf(rifle), again.rifles)
         assertEquals(listOf(load), again.loads)

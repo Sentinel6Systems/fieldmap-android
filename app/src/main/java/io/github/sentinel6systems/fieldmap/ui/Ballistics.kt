@@ -34,6 +34,7 @@ import io.github.sentinel6systems.fieldmap.ballistics.LoadProfile
 import io.github.sentinel6systems.fieldmap.ballistics.Presets
 import io.github.sentinel6systems.fieldmap.ballistics.DropTable
 import io.github.sentinel6systems.fieldmap.ballistics.RifleProfile
+import io.github.sentinel6systems.fieldmap.ballistics.Tilt
 import io.github.sentinel6systems.fieldmap.ballistics.Solution
 import io.github.sentinel6systems.fieldmap.ballistics.Units
 import io.github.sentinel6systems.fieldmap.ballistics.Warning
@@ -99,6 +100,8 @@ class BallisticsUi(private val a: MainActivity) {
         details = null
         a.b.panelPinned.removeAllViews()
         a.b.panelPinned.visibility = View.GONE
+        // Set Up ends when its steps are left (another page, the bar, Back): later edits are plain edits.
+        if (screen !in SETUP_STEPS) setup = false
         when (screen) {
             Screen.BALLISTICS -> menu(add)
             Screen.BAL_SHOOT -> shoot(add)
@@ -412,12 +415,15 @@ class BallisticsUi(private val a: MainActivity) {
         add(a.row("Shot Angle", if (degrees == 0) "Level" else "${abs(degrees)}° ${if (degrees > 0) "up" else "down"}", icon = if (angleOpen) null else R.drawable.ic_next) {
             angleOpen = !angleOpen; a.panels.rebuild(Screen.BAL_SHOOT)
         })
-        if (angleOpen) add(a.buttons(
-            a.button("Down") { change { it.copy(lookAngle = ((degrees - 1).coerceAtLeast(-60)) * Units.DEGREE) } },
-            a.button("Up") { change { it.copy(lookAngle = ((degrees + 1).coerceAtMost(60)) * Units.DEGREE) } },
-            a.button("Level") { change { it.copy(lookAngle = 0.0) } },
-            top = 6,
-        ))
+        if (angleOpen) {
+            add(a.buttons(
+                a.button("Down") { change { it.copy(lookAngle = ((degrees - 1).coerceAtLeast(-60)) * Units.DEGREE) } },
+                a.button("Up") { change { it.copy(lookAngle = ((degrees + 1).coerceAtMost(60)) * Units.DEGREE) } },
+                a.button("Level") { change { it.copy(lookAngle = 0.0) } },
+                top = 6,
+            ))
+            add(a.button("Use Phone Tilt") { tiltDialog() }.apply { layoutParams = lp(top = a.dp(6)) })
+        }
         add(a.row("Weather", weatherText(c)) { weatherDialog() })
         // What the solution says besides the correction: drop, drift, velocity, the wind bracket, warnings, the hold.
         add(a.row(if (detailsOpen) "Hide Details" else "Details", null, icon = if (detailsOpen) null else R.drawable.ic_next) { detailsOpen = !detailsOpen; a.panels.rebuild(Screen.BAL_SHOOT) })
@@ -448,6 +454,39 @@ class BallisticsUi(private val a: MainActivity) {
                 a.rangeCard.weatherUpdated()
                 barometer?.invoke()
             }
+            .show()
+    }
+
+    /**
+     * Use Phone Tilt: the shot angle from the phone laid along the barrel, top toward the target. The angle
+     * shows as it is read; Use takes it, to the whole degree. The sensor runs only while the dialog is open.
+     */
+    private fun tiltDialog() {
+        val sensors = a.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        val sensor = sensors.getDefaultSensor(Sensor.TYPE_GRAVITY) ?: sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        if (sensor == null) { a.toast("This phone has no tilt sensor."); return }
+        val average = Tilt.Average()
+        var degrees: Int? = null
+        val readout = big("—", size = 34f).apply { gravity = Gravity.CENTER; setPadding(0, a.dp(8), 0, a.dp(4)) }
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(e: SensorEvent) {
+                average.add(e.values[0].toDouble(), e.values[1].toDouble(), e.values[2].toDouble())
+                val d = average.angle?.let { Math.round(it / Units.DEGREE).toInt().coerceIn(-60, 60) } ?: return
+                degrees = d
+                readout.text = if (d == 0) "Level" else "${abs(d)}° ${if (d > 0) "up" else "down"}"
+            }
+            override fun onAccuracyChanged(s: Sensor?, accuracy: Int) {}
+        }
+        sensors.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_GAME)
+        androidx.appcompat.app.AlertDialog.Builder(a)
+            .setTitle("Use Phone Tilt")
+            .setMessage("Lay the phone on the rifle along the barrel, its top toward the target, and hold it still.")
+            .setView(readout)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Use") { _, _ ->
+                degrees?.let { d -> store.setConditions(store.conditions.copy(lookAngle = d * Units.DEGREE)); a.panels.rebuild(Screen.BAL_SHOOT) }
+            }
+            .setOnDismissListener { sensors.unregisterListener(listener) }
             .show()
     }
 
@@ -838,17 +877,13 @@ class BallisticsUi(private val a: MainActivity) {
         fun set(v: io.github.sentinel6systems.fieldmap.ballistics.BallisticsSettings) { store.setSettings(v); changed() }
         add(choice("Units", listOf("Imperial", "Metric"), if (s.metric) 1 else 0) { i -> set(s.copy(metric = i == 1)) })
         add(choice("Correction Units", CorrectionUnits.entries.map { it.title }, s.correction.ordinal) { i -> set(s.copy(correction = CorrectionUnits.entries[i])) })
-        add(a.row(if (advancedOpen) "Hide Advanced" else "Advanced", "Spin drift, Coriolis, wind bracket, moving target, humidity, pressure", icon = if (advancedOpen) null else R.drawable.ic_next) {
+        add(a.row(if (advancedOpen) "Hide Advanced" else "Advanced", "Spin drift, wind bracket, moving target, humidity, pressure", icon = if (advancedOpen) null else R.drawable.ic_next) {
             advancedOpen = !advancedOpen; a.panels.rebuild(Screen.BALLISTICS)
         }.apply { layoutParams = lp(top = a.dp(8)) })
         if (!advancedOpen) return
         val c = store.conditions
         fun cond(change: (Conditions) -> Conditions) { store.setConditions(change(store.conditions)); a.rangeCard.changed() }
         add(a.check("Spin Drift", "Include the bullet's drift with the rifling (needs the bullet's length).", s.spinDrift) { set(s.copy(spinDrift = it)) })
-        add(a.check("Coriolis", "Include the Earth's rotation: a few inches at 1,000 yd. Needs the shot direction.", s.coriolis) { set(s.copy(coriolis = it)) })
-        if (s.coriolis) add(numberInput("Shot Direction", "° true", (c.azimuth ?: 0.0) / Units.DEGREE, 0, "For the calculator; the range card uses each target's direction.") { v ->
-            cond { it.copy(azimuth = v * Units.DEGREE, latitude = a.fix()?.lat?.times(Units.DEGREE) ?: it.latitude) }
-        })
         add(textInput("Wind Bracket (${f.speedUnit})", s.bracket.joinToString(", ") { f.field(f.speedOut(it), 1) }) { v ->
             val speeds = v.split(Regex("[,; ]+")).mapNotNull { Format.parse(it) }.filter { it > 0 }
             if (speeds.size == 3) store.setSettings(store.settings.copy(bracket = speeds.map(f::speedIn)))
@@ -932,5 +967,10 @@ class BallisticsUi(private val a: MainActivity) {
             }
         }
         addView(a.buttons(*buttons.toTypedArray(), top = 0))
+    }
+
+    private companion object {
+        /** The pages of Set Up: Rifle, Load (with the Load Library), Zero. */
+        val SETUP_STEPS = setOf(Screen.BAL_RIFLE, Screen.BAL_LOAD, Screen.BAL_PRESETS, Screen.BAL_ZERO)
     }
 }

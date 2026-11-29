@@ -104,7 +104,6 @@ data class BallisticsSettings(
     val correction: CorrectionUnits = CorrectionUnits.BOTH,
     val bracket: List<Double> = listOf(5.0, 10.0, 15.0).map { it * Units.MPH },
     val spinDrift: Boolean = true,
-    val coriolis: Boolean = false,
     val cardStep: Double = 50 * Units.YARD,
     val cardStart: Double = 100 * Units.YARD,
     val cardEnd: Double = 1000 * Units.YARD,
@@ -214,7 +213,7 @@ class BallisticsStore(private val file: File?) {
     )
 
     private fun settingsJson(s: BallisticsSettings) = JSONObject().put("metric", s.metric).put("correction", s.correction.name)
-        .put("bracket", JSONArray(s.bracket)).put("spinDrift", s.spinDrift).put("coriolis", s.coriolis)
+        .put("bracket", JSONArray(s.bracket)).put("spinDrift", s.spinDrift)
         .put("cardStep", s.cardStep).put("cardStart", s.cardStart).put("cardEnd", s.cardEnd).put("cardWind", s.cardWind)
 
     private fun settingsFrom(o: JSONObject): BallisticsSettings {
@@ -222,7 +221,7 @@ class BallisticsStore(private val file: File?) {
         return BallisticsSettings(
             o.optBoolean("metric", false), CorrectionUnits.valueOf(o.optString("correction", "BOTH")),
             o.optJSONArray("bracket")?.let { a -> (0 until a.length()).map { a.getDouble(it) } }?.takeIf { it.size == 3 } ?: d.bracket,
-            o.optBoolean("spinDrift", true), o.optBoolean("coriolis", false), o.optDouble("cardStep", d.cardStep),
+            o.optBoolean("spinDrift", true), o.optDouble("cardStep", d.cardStep),
             o.optDouble("cardStart", d.cardStart), o.optDouble("cardEnd", d.cardEnd), o.optDouble("cardWind", d.cardWind),
         )
     }

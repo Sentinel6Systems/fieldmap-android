@@ -1,8 +1,8 @@
 # Ballistics: how it works
 
 Fieldmap's ballistic calculator (**Ballistics** in the bar, its options under **Rifle and Load**) gives the scope
-correction for a rifle shot, and works out the shot's distance, angle and line of sight from the server's maps and
-elevation data. This page describes the model, its sources, how it was checked, and the reticle pack format. How
+correction for a rifle shot. The [Range card](user-guide.md#range-card) uses it for targets on the map, and works
+out each target's distance, angle and line of sight from the server's maps and elevation data. This page describes the model, its sources, how it was checked, and the reticle pack format. How
 to use it is in the [user guide](user-guide.md#ballistics).
 
 The calculator is a planning and field aid. Its numbers are only as good as the inputs: chronograph your rifle,
@@ -10,8 +10,7 @@ confirm the zero, and check the solution with live fire before relying on it.
 
 ## The trajectory
 
-- **Point mass, 3 degrees of freedom.** The bullet is a point acted on by drag, gravity, the wind and (optionally)
-  the Earth's rotation, integrated with the classical 4th-order Runge-Kutta method in time, 0.5 ms steps (halving
+- **Point mass, 3 degrees of freedom.** The bullet is a point acted on by drag, gravity and the wind, integrated with the classical 4th-order Runge-Kutta method in time, 0.5 ms steps (halving
   the step changes the elevation at 1,000 yd by much less than 0.01 MOA). The model is the one in R. L. McCoy,
   *Modern Exterior Ballistics* (1999), ch. 5.
 - **Drag**: the standard G1 and G7 drag functions (US Army Ballistic Research Laboratory tables), scaled by the
@@ -30,8 +29,10 @@ confirm the zero, and check the solution with live fire before relying on it.
 - **Spin drift**: B. Litz's published approximation, 1.25 · (SG + 1.2) · t^1.83 inches, with the gyroscopic
   stability SG from D. Miller's twist rule ("A New Rule for Estimating Rifling Twist", *Precision Shooting*, 2005).
   It needs the bullet's length and the twist; without them it is left out and the calculator's Details say so.
-- **Coriolis** (optional): the Earth's rotation from the latitude and the shot's direction, inside the integration
-  (sideways drift and the up/down Eötvös effect).
+- **Not included: Coriolis.** The Earth's rotation moves a bullet a few inches at 1,000 yd; the app leaves it out
+  to keep the inputs simple.
+- **Shot angle from the phone's tilt**: the angle of the phone's long edge to the horizontal, from its gravity
+  sensor (or accelerometer), averaged over half a second while the phone lies still along the barrel.
 - **Maximum point-blank range**: the farthest distance the path stays within half the kill zone of the line of
   sight, with the current zero, and the zero that gives the longest such range.
 
@@ -46,10 +47,10 @@ in velocity. One difference in the models is allowed for: py-ballisticcalc keeps
 on a slope, Fieldmap turns it with the rifle; that is sight height × (1 − cos angle), 0.11 MOA at 100 yd for a 2 in
 sight height at 20°.
 
-Other checks: the ICAO atmosphere tables, Buck's vapor pressure, the zero, spin drift and Coriolis directions, the
-point-blank range, and the time step.
+Other checks: the ICAO atmosphere tables, Buck's vapor pressure, the zero, spin drift's direction, the
+point-blank range, the time step, and the angle from the phone's tilt.
 
-## Shot geometry from the map
+## Shot geometry from the map (Range Card)
 
 - **Heights** come from the server's elevation tiles (`data/elevation.json`, Mapbox terrain-RGB or Terrarium),
   decoded on the device and interpolated between pixel centers at the finest zoom the server has. Tiles that were

@@ -434,7 +434,7 @@ class Panels(private val a: MainActivity) {
         option("Total Distance and Time", "In the route's panel.", p.routeTotals) { p.routeTotals = it }
         option("Leg Details", "Each leg's distance and bearing, in the route's panel.", p.routeLegs) { p.routeLegs = it }
         add(a.body("MGRS Grid Lines, Direction Indicators and Leg Distances on Map are under Navigate › Map › Layers. " +
-            "The calculator's units and options are under Ballistics › Setup.", muted = true, top = 10))
+            "The calculator's units and options are under Ballistics › Rifle and Load.", muted = true, top = 10))
     }
 
     /** A marker's group. */

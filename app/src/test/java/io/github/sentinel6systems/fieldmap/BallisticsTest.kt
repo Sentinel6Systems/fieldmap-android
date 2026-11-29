@@ -9,6 +9,7 @@ import io.github.sentinel6systems.fieldmap.ballistics.Pchip
 import io.github.sentinel6systems.fieldmap.ballistics.Rifle
 import io.github.sentinel6systems.fieldmap.ballistics.Shot
 import io.github.sentinel6systems.fieldmap.ballistics.Solver
+import io.github.sentinel6systems.fieldmap.ballistics.Tilt
 import io.github.sentinel6systems.fieldmap.ballistics.Units
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -134,6 +135,24 @@ class BallisticsTest {
         // Size: about 2ΩT·sin φ·R/2 sideways, a few inches at 1,000 yd.
         val side = s.solve(Shot(azimuth = 0.0, latitude = lat), zero, r)!!.windage
         assertEquals(Solver.EARTH_RATE * Math.sin(lat) * none.time * r, side, 0.3 * side)
+    }
+
+    @Test fun theShotAngleFromThePhonesTilt() {
+        val g = 9.81
+        val up = 10 * Units.DEGREE
+        // Flat on the rifle, screen up: level, then the top raised 10°.
+        assertEquals(0.0, Tilt.angle(0.0, 0.0, g), 1e-9)
+        assertEquals(up, Tilt.angle(0.0, g * Math.sin(up), g * Math.cos(up)), 1e-9)
+        // On its side against the stock, the same 10° down: turning the phone about the barrel changes nothing.
+        assertEquals(-up, Tilt.angle(g * Math.cos(up), -g * Math.sin(up), 0.0), 1e-9)
+        // The average waits for enough readings, then evens out the shake.
+        val avg = Tilt.Average(4)
+        avg.add(0.0, g * Math.sin(up) + 0.3, g * Math.cos(up))
+        assertNull(avg.angle)
+        avg.add(0.0, g * Math.sin(up) - 0.3, g * Math.cos(up))
+        avg.add(0.0, g * Math.sin(up) + 0.2, g * Math.cos(up))
+        avg.add(0.0, g * Math.sin(up) - 0.2, g * Math.cos(up))
+        assertEquals(up, avg.angle!!, 1e-9)
     }
 
     @Test fun armyStandardMetroBcIsCorrected() {

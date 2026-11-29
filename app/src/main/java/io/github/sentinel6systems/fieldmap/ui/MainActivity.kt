@@ -618,8 +618,6 @@ class MainActivity : AppCompatActivity() {
                 textColor("#111111"), textHaloColor(Color.WHITE), textHaloWidth(1.8f),
             ),
         )
-        // The ballistic shot (the bar's Ballistics): shooter, target and the line between them.
-        ballistics.shot.addLayers(st, ::add)
         // The range card's targets, in range card mode.
         rangeCard.addLayers(st, ::add)
         terrain.addPoint(::add)
