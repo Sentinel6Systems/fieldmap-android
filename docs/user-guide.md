@@ -89,7 +89,7 @@ scale and the map's credits are small outlined lettering in the corner, so that 
 
 | Button | What it does |
 |---|---|
-| **Follow** | Shows your location and keeps the map on it, **North Up**. Press again for **Heading Up** (direction of travel when driving, compass when walking). Move the map to stop following. |
+| **Lock** | Locks the map onto your location: shows it and keeps the map on it, **North Up**. Press again for **Heading Up** (direction of travel when driving, compass when walking). Move the map to stop following. |
 | **+** / **−** | Zoom. You can also pinch or double-tap. |
 
 The bar along the foot of the map (down the left side when the phone lies on its side) holds the app's parts. A tap
@@ -594,7 +594,7 @@ hold changes with it.
 
 | Permission | Why |
 |---|---|
-| Location | To show your location. Asked the first time you press **Follow**, "while the app is in use" only. Your location stays on the device unless you start sharing. |
+| Location | To show your location. Asked the first time you press **Lock**, "while the app is in use" only. Your location stays on the device unless you start sharing. |
 | Notifications | For the notification shown while sharing, and for new messages (Android 13 and newer). Sharing also works without it. |
 | Nearby Devices (Bluetooth) | To find, pair and talk to a Meshtastic radio. Asked when you press **Pair Radio** or **Connect** under Mesh Radio. |
 | Background location | To keep sharing when the app is not on screen, only while sharing. |

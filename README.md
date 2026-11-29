@@ -46,7 +46,7 @@ see [building](docs/building.md).
    press **Connect**).
 2. Press **Download Area** (the Server panel offers it after the first connection; later: **Navigate** › **Map** ›
    **Download Area**), frame the area you need, and press **Download**.
-3. Press **Follow** to show your position. Touch and hold the map to add a marker. Tap your position at the top
+3. Press **Lock** to show your position. Touch and hold the map to add a marker. Tap your position at the top
    to see and copy it in every coordinate format.
 
 ## Documentation

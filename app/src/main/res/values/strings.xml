@@ -4,7 +4,7 @@
     <string name="attribution">© OpenMapTiles © OpenStreetMap contributors</string>
     <string name="menu">Menu</string>
     <string name="shot">Shot</string>
-    <string name="follow">Follow</string>
+    <string name="follow">Lock</string>
     <string name="north_up">North Up</string>
     <string name="head_up">Heading Up</string>
     <string name="zoom_in">Zoom In</string>

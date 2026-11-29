@@ -2191,7 +2191,7 @@ class MainActivity : AppCompatActivity() {
         val here = lastLocation()
         if (here == null) {
             b.grid.text = "No GPS Fix"
-            b.latlon.text = if (locationOn) "Acquiring GPS…" else "Press Follow to show your location"
+            b.latlon.text = if (locationOn) "Acquiring GPS…" else "Press Lock to show your location"
             return
         }
         b.grid.text = coords(here.latitude, here.longitude)

@@ -342,7 +342,7 @@ class RangeCardUi(private val a: MainActivity) {
             if (card.weatherAt == 0L) "not updated for this card" else "updated " + DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(card.weatherAt))) { weatherDialog() })
 
         add(a.label("Targets"))
-        if (from == null) add(a.body("No GPS fix yet. Press Follow on the map, or touch and hold the map where you are and choose Observation Position.", top = 4))
+        if (from == null) add(a.body("No GPS fix yet. Press Lock on the map, or touch and hold the map where you are and choose Observation Position.", top = 4))
         if (card.targets.isEmpty()) add(a.body("None yet. Tap the map: the spot's range and correction show at once, and Keep as Target saves it with the next number.", muted = true, top = 4))
         for (t in card.targets.sortedBy { it.number }) add(a.row(t.title, line(t)) { open(t.id) })
         if (card.targets.isNotEmpty()) add(a.body("Tap the map for any other spot's range and correction.", muted = true, top = 10))
@@ -407,7 +407,7 @@ class RangeCardUi(private val a: MainActivity) {
         if (t == null) add(a.buttons(a.button("Keep as Target", Kind.PRIMARY) { keep() }, a.button("Clear") { a.panels.show(Screen.RANGE_CARD) }, top = 8))
         val r = results[id]
         when {
-            position() == null -> add(a.body("No GPS fix yet. Press Follow on the map, or touch and hold the map where you are and choose Observation Position.", top = 8))
+            position() == null -> add(a.body("No GPS fix yet. Press Lock on the map, or touch and hold the map where you are and choose Observation Position.", top = 8))
             r == null -> add(a.body("Measuring…", muted = true, top = 8))
             else -> {
                 val g = r.geometry
