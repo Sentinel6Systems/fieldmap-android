@@ -434,7 +434,7 @@ class Panels(private val a: MainActivity) {
     }
 
     /** The color swatches of an item's panel: `chosen` marked, `pick` for a tap. */
-    private fun swatches(chosen: String, pick: (String) -> Unit) {
+    internal fun swatches(chosen: String, add: (View) -> Unit = ::add, pick: (String) -> Unit) {
         val swatches = ArrayList<View>()
         fun mark(c: String) = swatches.forEachIndexed { i, v -> v.isSelected = Palette.COLORS[i].first == c }
         for (half in Palette.COLORS.chunked(6)) add(LinearLayout(a).apply {

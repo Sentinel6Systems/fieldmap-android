@@ -17,7 +17,14 @@ data class CardTarget(
     val lon: Double,
     /** The range a rangefinder gave, m: used for the correction instead of the map's; null: the map's. */
     val measured: Double? = null,
+    /** The colour of its dot on the map and of its title, "#rrggbb": one of the markers' colours. */
+    val color: String = DEFAULT_COLOR,
 ) {
+    companion object {
+        /** Red, as the markers' first colour. */
+        const val DEFAULT_COLOR = "#d7263d"
+    }
+
     val title get() = "$number · " + name.ifEmpty { "Target $number" }
 }
 
@@ -166,13 +173,14 @@ class RangeCardStore(private val file: File?) {
         .put("targets", JSONArray().apply {
             c.targets.forEach {
                 put(JSONObject().put("id", it.id).put("number", it.number).put("name", it.name).put("lat", it.lat).put("lon", it.lon)
-                    .put("measured", it.measured ?: JSONObject.NULL))
+                    .put("measured", it.measured ?: JSONObject.NULL).put("color", it.color))
             }
         })
 
     private fun cardFrom(o: JSONObject): RangeCard {
         val targets = o.optJSONArray("targets")?.let { a ->
-            (0 until a.length()).mapNotNull { i -> runCatching { a.getJSONObject(i).let { CardTarget(it.getString("id"), it.getInt("number"), it.optString("name"), it.getDouble("lat"), it.getDouble("lon"), num(it, "measured")) } }.getOrNull() }
+            (0 until a.length()).mapNotNull { i -> runCatching { a.getJSONObject(i).let { CardTarget(it.getString("id"), it.getInt("number"), it.optString("name"), it.getDouble("lat"), it.getDouble("lon"), num(it, "measured"),
+                    it.optString("color").takeIf { c -> COLOR.matches(c) } ?: CardTarget.DEFAULT_COLOR) } }.getOrNull() }
         }.orEmpty()
         return RangeCard(
             o.getString("id"), o.optString("name", "Range Card"), targets,
@@ -187,5 +195,6 @@ class RangeCardStore(private val file: File?) {
 
     companion object {
         const val FILE_TYPE = "fieldmap-rangecard"
+        private val COLOR = Regex("#[0-9a-fA-F]{6}")
     }
 }

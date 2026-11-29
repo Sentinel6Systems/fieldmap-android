@@ -90,11 +90,14 @@ class RangeCardTest {
         val f = file()
         val s = RangeCardStore(f)
         val t = s.addTarget(40.0, -75.0)
-        s.putTarget(t.copy(measured = 412.5))
+        s.putTarget(t.copy(measured = 412.5, color = "#1f5fa8"))
         s.put(s.card.withLimits(350.0, 30.0))
         val again = RangeCardStore(f)
         assertEquals(s.card, again.card)
         assertEquals(412.5, again.card.targets[0].measured!!, 1e-9)
+        assertEquals("#1f5fa8", again.card.targets[0].color)
+        // A new target is red, as a new marker.
+        assertEquals("#d7263d", s.addTarget(40.0, -75.0).color)
         assertEquals(10.0, again.card.facing!!, 1e-9)
     }
 

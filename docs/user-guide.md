@@ -482,6 +482,8 @@ puts the map in range card mode until you press another bar item:
 - **Measured Range**: type what a rangefinder reads for a target. Its correction then uses that range, not the
   map's. Empty the field to go back to the map's range.
 - **Move**: press it in a target's panel, then tap the target's new place.
+- **Color**: under **Details**, choose the target's color from the markers' twelve. Its dot on the map, its title
+  in the panel and its dot in the list take it. A new target is red.
 - **Touch and hold** the map for **Target** (kept at once) or **Observation Position**.
 
 **The card's view.** As on a paper card, the map is drawn from your position:

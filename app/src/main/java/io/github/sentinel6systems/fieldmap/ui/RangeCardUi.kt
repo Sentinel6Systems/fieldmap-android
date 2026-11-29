@@ -430,10 +430,27 @@ class RangeCardUi(private val a: MainActivity) {
         return name
     }
 
-    /** A target's number, white, to sit in its dot. */
-    private fun numberImage(n: String): Bitmap {
+    /** The image of a target's number for a dot of that colour. */
+    private fun number(n: String, color: String): String = light(color).let { dark -> image("fm-card-n-$n-$dark") { numberImage(n, dark) } }
+
+    /** A light colour (white, yellow): what is written on it is dark. */
+    private fun light(color: String) = runCatching { Color.luminance(Color.parseColor(color)) > 0.45f }.getOrDefault(false)
+
+    /**
+     * A target's colour for its title on the panel: its own, unless that would not show there (black on
+     * the dark panel, white on the light one), then the panel's ink.
+     */
+    private fun onPanel(color: String): Int {
+        val c = runCatching { Color.parseColor(color) }.getOrDefault(Color.parseColor(CardTarget.DEFAULT_COLOR))
+        val night = a.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val l = Color.luminance(c)
+        return if ((night && l < 0.06f) || (!night && l > 0.8f)) a.color(R.color.ink) else c
+    }
+
+    /** A target's number to sit in its dot: white, or dark on a light dot. */
+    private fun numberImage(n: String, dark: Boolean): Bitmap {
         val size = a.dp(2 * DOT.toInt())
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; typeface = Typeface.DEFAULT_BOLD; textAlign = Paint.Align.CENTER; textSize = a.dp(if (n.length > 2) 8 else 11).toFloat() }
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (dark) 0xFF111111.toInt() else Color.WHITE; typeface = Typeface.DEFAULT_BOLD; textAlign = Paint.Align.CENTER; textSize = a.dp(if (n.length > 2) 8 else 11).toFloat() }
         return Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { Canvas(it).drawText(n, size / 2f, size / 2f - (paint.ascent() + paint.descent()) / 2, paint) }
     }
 
@@ -502,8 +519,8 @@ class RangeCardUi(private val a: MainActivity) {
             if (a.prefs.cardOnMap) for (t in card.targets) out += Feature.fromGeometry(Point.fromLngLat(t.lon, t.lat)).apply {
                 addStringProperty("part", "target")
                 addStringProperty("id", t.id)
-                addStringProperty("color", TARGET)
-                addStringProperty("number", image("fm-card-n-${t.number}") { numberImage(t.number.toString()) }.also(used::add))
+                addStringProperty("color", t.color)
+                addStringProperty("number", number(t.number.toString(), t.color).also(used::add))
                 if (t.name.isNotEmpty()) addStringProperty("tag", image("fm-card-l-name-" + t.name) { labelImage(listOf(t.name), 0xFF111111.toInt()) }.also(used::add))
             }
             dropImages(used)
@@ -512,14 +529,15 @@ class RangeCardUi(private val a: MainActivity) {
         val from = position()
         val turret = unit()
         fun at(p: Pair<Double, Double>) = Point.fromLngLat(p.second, p.first)
-        fun point(id: String, n: String, lat: Double, lon: Double, part: String, measured: Double? = null) = Feature.fromGeometry(Point.fromLngLat(lon, lat)).apply {
+        fun point(id: String, n: String, lat: Double, lon: Double, part: String, measured: Double? = null, color: String = SPOT_COLOR) = Feature.fromGeometry(Point.fromLngLat(lon, lat)).apply {
             val r = results[id]
             val blocked = r?.sight?.clear == false
             val hold = r?.let { solution(it, measured) }?.let { s -> turret?.let { short(s.elevation, it, "U", "D") } }
             addStringProperty("part", part)
             addStringProperty("id", id)
-            addStringProperty("color", if (blocked) BLOCKED else if (part == "spot") SPOT_COLOR else TARGET)
-            if (n.isNotEmpty()) addStringProperty("number", image("fm-card-n-$n") { numberImage(n) }.also(used::add))
+            // The dot keeps the target's own colour; a blocked line of sight is said in its label.
+            addStringProperty("color", color)
+            if (n.isNotEmpty()) addStringProperty("number", number(n, color).also(used::add))
             if (r != null) {
                 val outside = !card.inSector(r.geometry.bearing)
                 val lines = listOfNotNull(f.distance(measured ?: r.geometry.lineOfSight), if (blocked) "No LOS" else hold, if (outside) "Outside" else null)
@@ -542,14 +560,14 @@ class RangeCardUi(private val a: MainActivity) {
             for (limit in listOfNotNull(card.left ?: firstLimit, card.right))
                 out += Feature.fromGeometry(LineString.fromLngLats(listOf(at(from), at(Geodesy.direct(from.first, from.second, limit, far))))).apply { addStringProperty("part", "limit") }
         }
-        for (t in card.targets) out += point(t.id, t.number.toString(), t.lat, t.lon, "target", t.measured)
+        for (t in card.targets) out += point(t.id, t.number.toString(), t.lat, t.lon, "target", t.measured, t.color)
         spot?.let { out += point(SPOT, "", it.first, it.second, "spot") }
         if (from != null) {
             // The line to the target whose panel is open.
             val to = selected?.let { id -> if (id == SPOT) spot else card.targets.firstOrNull { it.id == id }?.let { it.lat to it.lon } }
             if (to != null) out += Feature.fromGeometry(LineString.fromLngLats(listOf(at(from), at(to)))).apply {
                 addStringProperty("part", "line")
-                addStringProperty("color", if (results[selected]?.sight?.clear == false) BLOCKED else TARGET)
+                addStringProperty("color", if (results[selected]?.sight?.clear == false) BLOCKED else card.targets.firstOrNull { it.id == selected }?.color ?: SPOT_COLOR)
             }
             // A locked position is not where the phone's own mark is.
             if (card.locked) out += Feature.fromGeometry(at(from)).apply { addStringProperty("part", "position") }
@@ -623,7 +641,7 @@ class RangeCardUi(private val a: MainActivity) {
         add(a.label("Targets"))
         if (from == null) add(a.body("No GPS fix yet. Press Lock on the map, or touch and hold the map where you are and choose Observation Position.", top = 4))
         if (card.targets.isEmpty()) add(a.body("None yet. Tap the map: the spot's range and correction show at once, and Keep as Target saves it with the next number.", muted = true, top = 4))
-        for (t in card.targets.sortedBy { it.number }) add(a.row(t.title, line(t)) { open(t.id) })
+        for (t in card.targets.sortedBy { it.number }) add(a.row(t.title, line(t), dot = runCatching { Color.parseColor(t.color) }.getOrNull()) { open(t.id) })
         if (card.targets.isNotEmpty()) add(a.body("Tap the map for any other spot's range and correction.", muted = true, top = 10))
         add(a.buttons(
             if (card.locked) a.button("Use GPS Position") { store.put(card.copy(lockLat = null, lockLon = null)); results.clear(); measure(); fill(); if (card.facing != null) view() else northUp() }
@@ -783,7 +801,11 @@ class RangeCardUi(private val a: MainActivity) {
         if (t == null && id != SPOT) return
         val rifle = bal.store.rifle
         val load = bal.store.load
-        add(a.body(t?.title ?: spotName.ifEmpty { "Spot on the Map" }, top = 8).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f); typeface = Typeface.DEFAULT_BOLD })
+        // The title in the colour of the target's dot on the map.
+        add(a.body(t?.title ?: spotName.ifEmpty { "Spot on the Map" }, top = 8).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f); typeface = Typeface.DEFAULT_BOLD
+            if (t != null) setTextColor(onPanel(t.color))
+        })
         // A spot is kept or dropped first of all: the buttons are in reach with the panel Low.
         if (t == null) add(a.buttons(a.button("Keep as Target", Kind.PRIMARY) { keep() }, a.button("Clear") { a.panels.show(Screen.RANGE_CARD) }, top = 8))
         // Move: the next tap on the map is the target's new place.
@@ -823,7 +845,18 @@ class RangeCardUi(private val a: MainActivity) {
                 add(a.mono(lines.joinToString("\n"), 15f, muted = false).apply { setPadding(0, a.dp(10), 0, 0) }.fitWidth())
                 r.note?.let { add(a.body(it, muted = true, top = 6).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f) }) }
                 add(a.row(if (detailsOpen) "Hide Details" else "Details", null, icon = if (detailsOpen) null else R.drawable.ic_next) { detailsOpen = !detailsOpen; a.panels.rebuild(Screen.RC_TARGET) })
-                if (detailsOpen) details(add, r, s)
+                if (detailsOpen) {
+                    details(add, r, s)
+                    // The target's colour: its dot on both maps, and its title here.
+                    if (t != null) {
+                        add(a.label("Color"))
+                        a.panels.swatches(t.color, add) { hex ->
+                            store.card.targets.firstOrNull { it.id == t.id }?.let { store.putTarget(it.copy(color = hex)) }
+                            draw()
+                            a.b.root.post { a.panels.rebuild(Screen.RC_TARGET) }
+                        }
+                    }
+                }
             }
         }
         if (t != null) {
@@ -921,7 +954,6 @@ class RangeCardUi(private val a: MainActivity) {
         private const val MOVED = 10.0
         /** A target's dot on the map: its radius, dp. Small, to cover little of the map; the number still reads. */
         private const val DOT = 8f
-        private const val TARGET = "#c62f2f"
         private const val SPOT_COLOR = "#5b5f66"
         private const val BLOCKED = "#b36b00"
     }
