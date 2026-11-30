@@ -327,6 +327,7 @@ class Panels(private val a: MainActivity) {
             // A shape another device deleted: its panel goes. Otherwise only the words: the name may be being typed.
             Screen.SHAPE -> a.selectedShape?.let { a.shapes.get(it) }?.let { (shapeShare?.tag as? TextView)?.text = shapeShareDetail(it) } ?: back()
             Screen.RECORD -> build()
+            Screen.RANGE_CARD -> a.rangeCard.shareRefresh()
             Screen.SERVER -> if (!serverBusy) { serverText?.text = serverState(); if (a.remoteNow || !a.reachable) remoteSection(null) }
             else -> {}
         }

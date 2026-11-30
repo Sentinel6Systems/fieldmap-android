@@ -797,7 +797,7 @@ class RangeCardUi(private val a: MainActivity) {
             sectorText(card),
         ).joinToString(" "), muted = true, top = 6))
 
-        add(a.check("Share with All Devices", shareDetail(card), card.shared) { on -> share(on) })
+        add(a.check("Share with All Devices", shareDetail(card), card.shared) { on -> share(on) }.also { shareCheck = it })
         add(a.check("Navigation Markers", "Navigate's markers, routes and shapes on this map. A tap on a marker measures its place.", a.prefs.markersOnCard) {
             a.prefs.markersOnCard = it; a.showNavigation(it); a.panels.rebuild(Screen.RANGE_CARD)
         })
@@ -806,7 +806,7 @@ class RangeCardUi(private val a: MainActivity) {
         add(a.row(card.name, "${card.targets.size} target${if (card.targets.size == 1) "" else "s"}" + (if (store.cards.size > 1) " · ${store.cards.size} cards" else "") + " · PDF, file, other cards",
             icon = if (cardsOpen) null else R.drawable.ic_next) { cardsOpen = !cardsOpen; a.panels.rebuild(Screen.RANGE_CARD) })
         if (cardsOpen) {
-            if (store.cards.size > 1) for (c in store.cards) add(a.row(c.name, "${c.targets.size} target${if (c.targets.size == 1) "" else "s"}", icon = if (c.id == card.id) R.drawable.ic_check else R.drawable.ic_next) { use(c.id) })
+            if (store.cards.size > 1) for (c in store.cards) add(a.row(c.name, "${c.targets.size} target${if (c.targets.size == 1) "" else "s"}" + if (c.shared) " · shared" else "", icon = if (c.id == card.id) R.drawable.ic_check else R.drawable.ic_next) { use(c.id) })
             add(a.buttons(a.button("New Card") { name("New Range Card", "") { use(store.add(it).id) } }, a.button("Rename") { name("Rename Card", card.name) { n -> store.put(card.copy(name = n)); a.panels.rebuild(Screen.RANGE_CARD) } }, top = 8))
             add(a.buttons(a.button("Export PDF") { exportPdf() }, a.button("Export File") { exportFile() }, top = 8))
             add(a.buttons(a.button("Import File") { a.loadCard.launch(arrayOf("*/*")) }, a.button("Delete Card", Kind.DANGER) { confirmDeleteCard(card) }, top = 8))
@@ -900,6 +900,12 @@ class RangeCardUi(private val a: MainActivity) {
         a.panels.rebuild(Screen.RANGE_CARD)
     }
 
+    /** The card panel's Share with All Devices, whose words follow the sharing (`shareRefresh`). */
+    private var shareCheck: View? = null
+
+    /** A round with the server ended (Panels.refresh): only the words under Share with All Devices, as a marker's panel does. */
+    fun shareRefresh() { (shareCheck?.tag as? android.widget.TextView)?.text = shareDetail(store.card) }
+
     private fun shareDetail(card: RangeCard): String = when {
         !card.shared -> "Off. This card is only on this device."
         CardShare.items(card, head = true).any { a.sharing.waiting(it.id) } -> "Waiting to sync with the server."
@@ -912,9 +918,15 @@ class RangeCardUi(private val a: MainActivity) {
      */
     fun shared(list: List<Marker>) {
         val before = store.card
+        val had = store.cards.map { it.id }.toSet()
         store.takeShared(CardShare.cards(list, store.cards))
         val now = store.card
         if (before.shared && store.cards.none { it.id == before.id }) a.toast("Another device deleted the range card ${before.name}.")
+        // A card shared from another device joins the list of cards; the card in use stays, so it says so.
+        store.cards.filter { it.id !in had }.let { fresh ->
+            if (fresh.size == 1) a.toast("New shared range card: ${fresh[0].name}. Open it from the list of cards in Range Card.")
+            else if (fresh.size > 1) a.toast("${fresh.size} new shared range cards. Open them from the list of cards in Range Card.")
+        }
         if (now == before) return draw()
         // A target deleted elsewhere: its panel closes.
         if (selected != null && selected != SPOT && now.targets.none { it.id == selected }) {
