@@ -14,12 +14,12 @@ import io.github.sentinel6systems.fieldmap.voice.VoiceQuality
 /**
  * Sets up Comms as the person chose on the setup pages. `share`: location sharing starts (asking
  * for the location); `ptt`: push-to-talk is switched on (asking for the microphone). `quality`: the
- * team's Voice Quality ("high", "medium" or "low"), applied once; another or none leaves it as it
- * is. The permissions of both are asked together, in one go. Safe to call again (Run Setup Again).
+ * team's Voice Quality (the join answer's "voiceQuality", read with VoiceQuality.of), applied once;
+ * null leaves it as it is. The permissions of both are asked together, in one go. Safe to call again (Run Setup Again).
  */
-internal fun MainActivity.commsFirstRun(name: String, share: Boolean, ptt: Boolean, quality: String? = null) {
+internal fun MainActivity.commsFirstRun(name: String, share: Boolean, ptt: Boolean, quality: VoiceQuality?) {
     setDisplayName(name)
-    VoiceQuality.of(quality)?.let { Voice.quality = it }
+    quality?.let { Voice.quality = it }
     val wanted = buildList {
         if (share && !has(Manifest.permission.ACCESS_FINE_LOCATION) && !has(Manifest.permission.ACCESS_COARSE_LOCATION)) {
             add(Manifest.permission.ACCESS_FINE_LOCATION); add(Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -48,5 +48,8 @@ internal fun MainActivity.displayNameInUse(name: String): String? {
     val known = sharing.others().map { it.name } + Voice.people.filter { it.uid != prefs.uid }.map { it.name }
     return if (known.any { it.trim().equals(n, ignoreCase = true) }) "$n is already used on this server." else null
 }
+
+/** The same, while the name is typed: true when the warning should show. */
+internal fun MainActivity.nameInUse(name: String): Boolean = displayNameInUse(name) != null
 
 private fun MainActivity.has(permission: String) = ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
