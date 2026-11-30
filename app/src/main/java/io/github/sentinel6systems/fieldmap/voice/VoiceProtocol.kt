@@ -50,6 +50,9 @@ enum class VoiceQuality(val title: String, val codec: VoiceCodec, val detail: St
     companion object {
         /** Until one is chosen. */
         val DEFAULT = MEDIUM
+
+        /** A quality by the server's team default ("high", "medium", "low"); null for another or none. */
+        fun of(key: String?): VoiceQuality? = entries.firstOrNull { it.name.equals(key?.trim(), ignoreCase = true) }
     }
 }
 

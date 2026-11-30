@@ -28,6 +28,14 @@ class VoiceCodecTest {
         assertEquals(8, VoiceCodec.C2_700C.c2Mode)
     }
 
+    @Test fun theTeamDefaultForVoiceQuality() {
+        assertEquals(VoiceQuality.HIGH, VoiceQuality.of("high"))
+        assertEquals(VoiceQuality.MEDIUM, VoiceQuality.of(" Medium "))
+        assertEquals(VoiceQuality.LOW, VoiceQuality.of("LOW"))
+        assertNull("another value changes nothing", VoiceQuality.of("standard"))
+        assertNull(VoiceQuality.of(null))
+    }
+
     @Test fun lengthsOfCodec2Messages() {
         // 480 ms to a message: 24 frames of 20 ms (192 bytes) at 3200 bit/s, 12 of 40 ms at 1600 (96) and 700 (48).
         assertEquals(24, VoiceCodec.C2_3200.framesPerMessage)
