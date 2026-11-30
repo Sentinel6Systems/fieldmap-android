@@ -21,8 +21,8 @@ android {
         applicationId = "io.github.sentinel6systems.fieldmap"
         minSdk = 26
         targetSdk = 35
-        versionCode = 31
-        versionName = "0.9.13"
+        versionCode = 32
+        versionName = "0.9.14"
         // Push-to-talk's Codec2 (codec2/ below), built for the processor types the NetBird library has.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         externalNativeBuild { ndkBuild { arguments("CODEC2_DIR=" + layout.buildDirectory.dir("codec2").get().asFile.path) } }
