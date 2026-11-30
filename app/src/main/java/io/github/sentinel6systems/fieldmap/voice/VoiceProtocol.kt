@@ -1,0 +1,170 @@
+package io.github.sentinel6systems.fieldmap.voice
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+// Push-to-talk through a fieldmap-server (its /mapvoice/ service, contract version 1: the
+// server's docs/push-to-talk.md). This file is what travels and what is done with it; nothing
+// here talks to the network or to Android, so all of it is covered by unit tests.
+
+/** Everybody on the server: the Team Channel, as for messages. */
+const val TEAM = "*"
+
+/** Someone connected to push-to-talk now. */
+data class Talker(val uid: String, val name: String)
+
+/** What the server says about push-to-talk: on or off, the longest talk (s), and how long recordings are kept (days). */
+data class VoiceInfo(val version: Int, val enabled: Boolean, val maxTalk: Int, val keepDays: Int)
+
+/** A kept transmission, as the server lists it. `to`: TEAM or the uid it was for; `time`: UTC, ISO 8601; `ms`: its length. */
+data class Clip(val seq: Long, val id: String, val from: String, val name: String, val to: String, val time: String, val ms: Int, val bytes: Int)
+
+/** The recordings after `since`, and the `seq` to ask from next time. */
+class Clips(val seq: Long, val clips: List<Clip>)
+
+/** One message from the server, read. Unknown types and fields are ignored (Other), so either side can be newer. */
+sealed class VoiceEvent {
+    data class Welcome(val version: Int, val maxTalk: Int, val people: List<Talker>) : VoiceEvent()
+    data class People(val people: List<Talker>) : VoiceEvent()
+    data class Granted(val id: String, val to: String, val maxTalk: Int) : VoiceEvent()
+    /** `reason`: busy, offline, talking, often, bad; `text`: plain words to show as they are. */
+    data class Denied(val to: String, val reason: String, val by: Talker?, val text: String) : VoiceEvent()
+    /** This device's transmission is over. `reason`: released, time, silence, gone. */
+    data class Ended(val id: String, val ms: Int, val reason: String, val kept: Boolean) : VoiceEvent()
+    /** Somebody started talking to this device or to everybody. */
+    data class Start(val stream: Int, val id: String, val from: String, val name: String, val to: String) : VoiceEvent()
+    data class End(val stream: Int, val id: String) : VoiceEvent()
+    data class Kept(val clip: Clip) : VoiceEvent()
+    object Other : VoiceEvent()
+}
+
+/** What to do when the server closed the connection, by its close code. */
+enum class Closed {
+    /** Connect again in a few seconds. */
+    AGAIN,
+    /** Connect again at once (the device check from outside). */
+    NOW,
+    /** Wait a minute: the server is full. */
+    LATER,
+    /** Replaced by a newer connection of this device: nothing to do. */
+    REPLACED,
+    /** Push-to-talk was switched off on the server: ask /info now and then. */
+    OFF,
+    /** Another protocol version: the app or the server needs an update. */
+    VERSION;
+
+    companion object {
+        fun of(code: Int): Closed = when (code) {
+            4001 -> REPLACED
+            4002 -> NOW
+            4003 -> OFF
+            4004 -> VERSION
+            1013 -> LATER
+            else -> AGAIN
+        }
+    }
+}
+
+object VoiceJson {
+    const val VERSION = 1
+
+    fun hello(uid: String, name: String): String =
+        JSONObject().put("type", "hello").put("version", VERSION).put("uid", uid).put("name", name).toString()
+
+    fun talk(to: String): String = JSONObject().put("type", "talk").put("to", to).toString()
+
+    fun release(): String = JSONObject().put("type", "release").toString()
+
+    fun info(text: String): VoiceInfo? = try {
+        val o = JSONObject(text)
+        VoiceInfo(o.optInt("version", 0), o.optBoolean("enabled", false), o.optInt("maxTalk", 60), o.optInt("keepDays", 7))
+    } catch (e: Exception) { null }
+
+    private fun talker(o: JSONObject?): Talker? = o?.let { Talker(it.optString("uid"), it.optString("name")) }?.takeIf { it.uid.isNotEmpty() }
+
+    private fun people(a: JSONArray?): List<Talker> = if (a == null) emptyList() else (0 until a.length()).mapNotNull { talker(a.optJSONObject(it)) }
+
+    fun clip(o: JSONObject): Clip? = Clip(o.optLong("seq"), o.optString("id"), o.optString("from"), o.optString("name"), o.optString("to"),
+        o.optString("time"), o.optInt("ms"), o.optInt("bytes")).takeIf { it.id.isNotEmpty() }
+
+    fun clips(text: String): Clips? = try {
+        val o = JSONObject(text)
+        val a = o.optJSONArray("clips") ?: JSONArray()
+        Clips(o.optLong("seq"), (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let(::clip) })
+    } catch (e: Exception) { null }
+
+    /** A text message from the server; Other for one this app does not know or cannot read. */
+    fun event(text: String): VoiceEvent = try {
+        val o = JSONObject(text)
+        when (o.optString("type")) {
+            "welcome" -> VoiceEvent.Welcome(o.optInt("version"), o.optInt("maxTalk", 60), people(o.optJSONArray("people")))
+            "people" -> VoiceEvent.People(people(o.optJSONArray("people")))
+            "granted" -> VoiceEvent.Granted(o.optString("id"), o.optString("to"), o.optInt("maxTalk", 60))
+            "denied" -> VoiceEvent.Denied(o.optString("to"), o.optString("reason"), talker(o.optJSONObject("by")), o.optString("text"))
+            "ended" -> VoiceEvent.Ended(o.optString("id"), o.optInt("ms"), o.optString("reason"), o.optBoolean("kept"))
+            "start" -> VoiceEvent.Start(o.optInt("stream"), o.optString("id"), o.optString("from"), o.optString("name"), o.optString("to"))
+            "end" -> VoiceEvent.End(o.optInt("stream"), o.optString("id"))
+            "clip" -> o.optJSONObject("clip")?.let(::clip)?.let { VoiceEvent.Kept(it) } ?: VoiceEvent.Other
+            else -> VoiceEvent.Other
+        }
+    } catch (e: Exception) { VoiceEvent.Other }
+
+    /** Sound from the server: the stream number (1 to 255) and one Opus packet; null when it is not one. */
+    fun frame(bytes: ByteArray): Pair<Int, ByteArray>? =
+        if (bytes.size < 2) null else (bytes[0].toInt() and 0xff).takeIf { it in 1..255 }?.let { it to bytes.copyOfRange(1, bytes.size) }
+
+    /** Words for a transmission of this device that the server ended, other than by letting go; null when there is nothing to say. */
+    fun endedText(reason: String, maxTalk: Int): String? = when (reason) {
+        "time" -> "Transmission stopped: $maxTalk seconds is the limit."
+        "silence" -> "Transmission stopped: the connection stalled."
+        "gone" -> "Transmission stopped: the other device left."
+        else -> null
+    }
+}
+
+/**
+ * The streams being heard. Two at once happen: one to everybody, and one to this device alone.
+ * The one to this device plays, the other is muted (it stays in the recordings).
+ */
+class Streams {
+    private val open = LinkedHashMap<Int, VoiceEvent.Start>()
+
+    fun start(s: VoiceEvent.Start) { open[s.stream] = s }
+
+    fun end(stream: Int) { open.remove(stream) }
+
+    fun clear() = open.clear()
+
+    /** The stream to play now: one to this device first, otherwise the one to everybody. */
+    val playing: VoiceEvent.Start? get() = open.values.firstOrNull { it.to != TEAM } ?: open.values.firstOrNull()
+
+    fun plays(stream: Int) = playing?.stream == stream
+
+    val all: Collection<VoiceEvent.Start> get() = open.values
+}
+
+/**
+ * Opus in Android's decoder: the codec setup data it wants, as Ogg Opus has it (RFC 7845):
+ * the identification header, and the encoder delay and seek preroll in nanoseconds.
+ */
+object OpusSetup {
+    /** What libopus adds at the start, at 48 kHz (the server's recordings assume it too). */
+    const val PRE_SKIP = 312
+
+    fun head(channels: Int = 1, inputRate: Int = 16000): ByteArray {
+        val b = java.nio.ByteBuffer.allocate(19).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        b.put("OpusHead".toByteArray(Charsets.US_ASCII))
+        b.put(1)                                // version
+        b.put(channels.toByte())
+        b.putShort(PRE_SKIP.toShort())
+        b.putInt(inputRate)
+        b.putShort(0)                           // output gain
+        b.put(0)                                // channel mapping family: mono or stereo
+        return b.array()
+    }
+
+    fun nanos(n: Long): ByteArray = java.nio.ByteBuffer.allocate(8).order(java.nio.ByteOrder.LITTLE_ENDIAN).putLong(n).array()
+
+    val preSkipNanos: Long get() = PRE_SKIP * 1_000_000_000L / 48000
+    const val SEEK_PREROLL_NANOS = 80_000_000L
+}

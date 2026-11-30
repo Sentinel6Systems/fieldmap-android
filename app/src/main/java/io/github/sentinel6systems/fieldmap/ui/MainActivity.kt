@@ -100,6 +100,7 @@ import io.github.sentinel6systems.fieldmap.share.Messaging
 import io.github.sentinel6systems.fieldmap.share.ShareJson
 import io.github.sentinel6systems.fieldmap.share.ShareService
 import io.github.sentinel6systems.fieldmap.share.toFix
+import io.github.sentinel6systems.fieldmap.voice.Voice
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -196,6 +197,7 @@ class MainActivity : AppCompatActivity() {
     /** The bar's Range Card: the saved targets on the map. */
     internal val rangeCard by lazy { RangeCardUi(this) }
     internal val terrain by lazy { TerrainUi(this) }
+    internal val ptt by lazy { PushToTalkUi(this) }
     internal lateinit var routes: RouteEditor
         private set
     internal lateinit var drawer: Drawer
@@ -288,6 +290,7 @@ class MainActivity : AppCompatActivity() {
         MeshRadio.onChange = { panels.refresh(); nodesChanged(); updateStatus() }
         Messaging.init(this)
         Messaging.onChange = { panels.refresh(); updateStatus() }
+        ptt.screenChanged()
         MeshShare.markers = { markers.markers }
         MeshShare.onPeers = { peersChanged(); panels.refresh() }
         MeshShare.onMarker = { sharing.fromMesh(it) }
@@ -1079,7 +1082,8 @@ class MainActivity : AppCompatActivity() {
 
     // What the bar covers: its height at the foot (upright) or its width at the left (on its side); 0 while it is away.
     private var barBottom = 0
-    private var barLeft = 0
+    internal var barLeft = 0
+        private set
 
     /** Puts the strip, the bar, the buttons and the panel inside the screen's edges and cut-outs. */
     internal fun place() {
@@ -1451,6 +1455,7 @@ class MainActivity : AppCompatActivity() {
         val first = prefs.server != found.base
         if (first) sharing.serverChanged()
         prefs.server = found.base
+        if (first) Voice.serverChanged()
         if (first) loadMagnetic()
         prefs.styles = found.styles
         Http.route = Route.LAN
@@ -2345,6 +2350,8 @@ class MainActivity : AppCompatActivity() {
             // Messages that wait try again, by whatever way there is now.
             if (ticks % 15 == 7) Messaging.push()
             rangeCard.tick()
+            ptt.tick()
+            if (ticks % 15 == 3) Voice.kick()
             // The routing files: half a minute after opening, then every ten minutes (the server may have new ones).
             if (ticks % 60 == 30) syncRouting(notWithin = ROUTING_CHECK_MS)
             ticks++
@@ -2363,6 +2370,8 @@ class MainActivity : AppCompatActivity() {
         MeshRadio.use()
         // In view, new messages show in the app; out of it, in a notification.
         Messaging.shown = true
+        // Push-to-talk: the button is in reach.
+        Voice.use(Voice.SCREEN)
     }
 
     override fun onResume() {
@@ -2387,6 +2396,7 @@ class MainActivity : AppCompatActivity() {
         NetBirdLink.release(SCREEN, atOnce = isFinishing)
         MeshRadio.release()
         Messaging.shown = false
+        Voice.release(Voice.SCREEN)
         super.onStop()
     }
     override fun onLowMemory() { super.onLowMemory(); b.map.onLowMemory() }
@@ -2401,6 +2411,7 @@ class MainActivity : AppCompatActivity() {
         MeshShare.onMarker = null
         Recording.onChange = {}
         Messaging.onChange = {}
+        Voice.onChange = null
         areas.onChange = {}
         areas.onSaved = {}
         b.map.onDestroy()

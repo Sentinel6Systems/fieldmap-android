@@ -1,0 +1,225 @@
+package io.github.sentinel6systems.fieldmap.voice
+
+import android.annotation.SuppressLint
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.AudioTrack
+import android.media.MediaCodec
+import android.media.MediaCodecList
+import android.media.MediaFormat
+import android.media.MediaRecorder
+import android.os.Build
+import java.nio.ByteBuffer
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+
+// The sound of push-to-talk: the microphone into Opus packets, and Opus packets out of the
+// speaker. Android's own codecs do it: the Opus encoder is there from Android 10, the decoder
+// from Android 5. Nothing here talks to the network.
+
+private const val OPUS = MediaFormat.MIMETYPE_AUDIO_OPUS
+
+/** What the server asks for (its welcome's codec): 16 kHz mono in, about 16 kbit/s. */
+private const val MIC_RATE = 16000
+private const val BITRATE = 16000
+
+/** Opus decodes at its own rate. */
+private const val PLAY_RATE = 48000
+
+object Codec {
+    /** This device can talk: it has an Opus encoder (Android 10 and newer). Listening works on every device. */
+    val canTalk: Boolean by lazy {
+        Build.VERSION.SDK_INT >= 29 && try {
+            MediaCodecList(MediaCodecList.REGULAR_CODECS).findEncoderForFormat(MediaFormat.createAudioFormat(OPUS, MIC_RATE, 1).apply {
+                setInteger(MediaFormat.KEY_BIT_RATE, BITRATE)
+            }) != null
+        } catch (e: Exception) { false }
+    }
+}
+
+/**
+ * The microphone while the button is held: each Opus packet as it comes from the encoder goes
+ * to `packet`, on the microphone's own thread. Stopped with stop(); what was said up to then is
+ * sent first.
+ */
+class Mic(private val packet: (ByteArray) -> Unit) {
+    @Volatile private var running = false
+    private var worker: Thread? = null
+
+    /** False when the microphone or the encoder could not be had (the permission is the caller's). */
+    @SuppressLint("MissingPermission")
+    fun start(): Boolean {
+        val min = AudioRecord.getMinBufferSize(MIC_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        if (min <= 0) return false
+        val record = try {
+            // Voice communication: the device's echo cancelling and noise suppression, where it has them.
+            AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, MIC_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, FRAME_BYTES * 4))
+        } catch (e: Exception) { return false }
+        if (record.state != AudioRecord.STATE_INITIALIZED) { record.release(); return false }
+        val encoder = try {
+            MediaCodec.createEncoderByType(OPUS).apply {
+                configure(MediaFormat.createAudioFormat(OPUS, MIC_RATE, 1).apply { setInteger(MediaFormat.KEY_BIT_RATE, BITRATE) }, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                start()
+            }
+        } catch (e: Exception) { record.release(); return false }
+        try { record.startRecording() } catch (e: Exception) { record.release(); encoder.release(); return false }
+        running = true
+        worker = thread(name = "ptt-mic") {
+            val info = MediaCodec.BufferInfo()
+            var samples = 0L
+            try {
+                while (running) {
+                    val i = encoder.dequeueInputBuffer(10_000)
+                    if (i >= 0) {
+                        val buffer = encoder.getInputBuffer(i)!!
+                        buffer.clear()
+                        val n = record.read(buffer, minOf(buffer.capacity(), FRAME_BYTES))
+                        encoder.queueInputBuffer(i, 0, n.coerceAtLeast(0), samples * 1_000_000 / MIC_RATE, 0)
+                        samples += n.coerceAtLeast(0) / 2
+                    }
+                    drain(encoder, info)
+                }
+                // Let go: the last words through the encoder too.
+                val i = encoder.dequeueInputBuffer(10_000)
+                if (i >= 0) encoder.queueInputBuffer(i, 0, 0, samples * 1_000_000 / MIC_RATE, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                drain(encoder, info, untilEnd = true)
+            } catch (e: Exception) {
+                // The microphone or the encoder failed: what was sent is what there is.
+            } finally {
+                try { record.stop() } catch (e: Exception) {}
+                record.release()
+                try { encoder.stop() } catch (e: Exception) {}
+                encoder.release()
+            }
+        }
+        return true
+    }
+
+    /** The packets the encoder has ready; `untilEnd`: waits for the last one (at most a second). */
+    private fun drain(encoder: MediaCodec, info: MediaCodec.BufferInfo, untilEnd: Boolean = false) {
+        var waits = 0
+        while (true) {
+            val o = encoder.dequeueOutputBuffer(info, if (untilEnd) 20_000 else 0)
+            if (o == MediaCodec.INFO_TRY_AGAIN_LATER) { if (untilEnd && waits++ < 50) continue else return }
+            if (o < 0) continue                 // the output format: nothing to send
+            val config = info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0
+            if (!config && info.size > 0) {
+                val out = encoder.getOutputBuffer(o)!!
+                val bytes = ByteArray(info.size)
+                out.position(info.offset)
+                out.get(bytes)
+                // The codec's setup data (its OpusHead), on encoders that do not flag it as such.
+                if (!header(bytes)) packet(bytes)
+            }
+            encoder.releaseOutputBuffer(o, false)
+            if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return
+        }
+    }
+
+    private fun header(b: ByteArray) = b.size >= 8 && (String(b, 0, 8, Charsets.US_ASCII).let { it == "OpusHead" || it == "AOPUSHDR" })
+
+    fun stop() {
+        running = false
+        worker?.join(1500)
+        worker = null
+    }
+
+    private companion object {
+        /** 40 ms of sound at 16 kHz, 16 bits: what is read from the microphone at a time. */
+        const val FRAME_BYTES = MIC_RATE / 25 * 2
+    }
+}
+
+/**
+ * One voice being heard: its Opus packets in, sound out of the speaker. A little is held
+ * back before it starts (`HOLD_MS`), so that a packet late on the network does not make a gap
+ * at once. finish(): what is queued still plays, then it is gone.
+ */
+class Speaker {
+    private val queue = LinkedBlockingQueue<ByteArray>()
+    @Volatile private var done = false
+    @Volatile private var stopped = false
+    private val worker: Thread = thread(name = "ptt-speaker") { run() }
+
+    fun play(packet: ByteArray) { if (!done) queue.offer(packet) }
+
+    /** The voice ended: the rest plays out. */
+    fun finish() { done = true; queue.offer(END) }
+
+    /** At once, without the rest. */
+    fun stop() { stopped = true; finish() }
+
+    private fun run() {
+        val decoder = try {
+            MediaCodec.createDecoderByType(OPUS).apply {
+                configure(MediaFormat.createAudioFormat(OPUS, PLAY_RATE, 1).apply {
+                    setByteBuffer("csd-0", ByteBuffer.wrap(OpusSetup.head()))
+                    setByteBuffer("csd-1", ByteBuffer.wrap(OpusSetup.nanos(OpusSetup.preSkipNanos)))
+                    setByteBuffer("csd-2", ByteBuffer.wrap(OpusSetup.nanos(OpusSetup.SEEK_PREROLL_NANOS)))
+                }, null, null, 0)
+                start()
+            }
+        } catch (e: Exception) { return }
+        val min = AudioTrack.getMinBufferSize(PLAY_RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        val track = try {
+            AudioTrack.Builder()
+                .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                .setAudioFormat(AudioFormat.Builder().setSampleRate(PLAY_RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
+                .setBufferSizeInBytes(maxOf(min, PLAY_RATE / 5 * 2))
+                .setTransferMode(AudioTrack.MODE_STREAM)
+                .build()
+        } catch (e: Exception) { decoder.release(); return }
+        val info = MediaCodec.BufferInfo()
+        var pts = 0L
+        var playing = false
+        try {
+            // Held back a little before the first word.
+            val first = System.currentTimeMillis()
+            while (!stopped && queue.size < HOLD_PACKETS && !done && System.currentTimeMillis() - first < HOLD_MS) Thread.sleep(10)
+            while (!stopped) {
+                val p = queue.poll(LAST_MS, TimeUnit.MILLISECONDS) ?: break
+                if (p === END) break
+                val i = decoder.dequeueInputBuffer(20_000)
+                if (i >= 0) {
+                    decoder.getInputBuffer(i)!!.apply { clear(); put(p) }
+                    decoder.queueInputBuffer(i, 0, p.size, pts, 0)
+                    pts += 20_000
+                }
+                while (true) {
+                    val o = decoder.dequeueOutputBuffer(info, 0)
+                    if (o < 0) break
+                    if (info.size > 0) {
+                        val out = decoder.getOutputBuffer(o)!!
+                        val pcm = ByteArray(info.size)
+                        out.position(info.offset)
+                        out.get(pcm)
+                        track.write(pcm, 0, pcm.size)
+                        if (!playing) { track.play(); playing = true }
+                    }
+                    decoder.releaseOutputBuffer(o, false)
+                }
+            }
+            if (playing && !stopped) {
+                // What is in the track's buffer plays out.
+                track.stop()
+                Thread.sleep(250)
+            }
+        } catch (e: Exception) {
+            // The decoder or the speaker failed: this voice is not heard further.
+        } finally {
+            try { track.release() } catch (e: Exception) {}
+            try { decoder.stop() } catch (e: Exception) {}
+            decoder.release()
+        }
+    }
+
+    private companion object {
+        val END = ByteArray(0)
+        const val HOLD_PACKETS = 4
+        const val HOLD_MS = 160L
+        /** A voice that sends nothing for this long has ended (its end was lost with the connection). */
+        const val LAST_MS = 3000L
+    }
+}

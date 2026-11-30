@@ -19,12 +19,13 @@ the fieldmap-server machine, and the **local network** is the Wi-Fi or home netw
 11. [Location sharing](#location-sharing)
 12. [Messages](#messages)
 13. [Mesh radio](#mesh-radio)
-14. [NetBird VPN](#netbird-vpn)
-15. [Range card](#range-card)
-16. [Ballistics](#ballistics)
-17. [Terrain: viewshed and radio coverage](#terrain-viewshed-and-radio-coverage)
-18. [Permissions and privacy](#permissions-and-privacy)
-19. [Troubleshooting](#troubleshooting)
+14. [Push-to-talk](#push-to-talk)
+15. [NetBird VPN](#netbird-vpn)
+16. [Range card](#range-card)
+17. [Ballistics](#ballistics)
+18. [Terrain: viewshed and radio coverage](#terrain-viewshed-and-radio-coverage)
+19. [Permissions and privacy](#permissions-and-privacy)
+20. [Troubleshooting](#troubleshooting)
 
 ## Install the app
 
@@ -453,6 +454,33 @@ updates each time the radio reports it to the device by itself; the app asks the
 extra battery on the device or the radio. **Forget Radio**
 unpairs it.
 
+## Push-to-talk
+
+Talk to your team like a radio, through the server. The server owner must first enable **Push-to-Talk** on the
+server's **Admin** › **Services** page. It works on the server's network and, on a paired device, from outside.
+It does not go over the mesh radio.
+
+**Switch it on:**
+
+1. Go to **Comms** › **Push-to-Talk** and tick **Push-to-Talk**. Allow the **Microphone** when Android asks.
+2. If you have no **Display Name** yet (under **Comms** › **Team**), enter the name the others hear you under.
+3. Under **Talk To**, tick **Team Channel** (all devices of this server) or one person. The list shows who is
+   connected to push-to-talk now.
+
+While it's on, a round **PTT** button floats on the map, in **Navigate** and **Range Card**, at the lower left.
+It shows whom it talks to. Hold it to talk: after the beep, speak; let go to stop. One person talks at a time; if
+someone else is talking, you hear a low tone and the app says who. A transmission stops after 60 seconds.
+**Comms** › **Push-to-Talk** has a **Hold to Talk** button too.
+
+The button is red while you talk and amber with the speaker's name while you hear someone. Voices play by
+themselves, also with the app in the background or the screen off, until you **Exit**. A voice to you alone
+plays over one to the team (that one is in **Recordings**).
+
+**Recordings** lists every transmission to you, from you, and to the team, kept on the server for 7 days. Tap one
+to play it, again to stop.
+
+Android 8 and 9 have no built-in voice encoder: those devices can listen and play recordings, but can't talk.
+
 ## NetBird VPN
 
 Some internet connections, such as Starlink, don't let the server be reached through a router port. For those, the
@@ -674,6 +702,7 @@ and UHF line of sight, not CB or HF. The grid is as fine as the data, and coarse
 |---|---|
 | Location | To show your location. Asked the first time you press **Lock**, "while the app is in use" only. Your location stays on the device unless you start sharing. |
 | Notifications | For the notification shown while sharing, and for new messages (Android 13 and newer). Sharing also works without it. |
+| Microphone | For push-to-talk, only while you hold the **PTT** button. Asked when you switch Push-to-Talk on. |
 | Nearby Devices (Bluetooth) | To find, pair and talk to a Meshtastic radio. Asked when you press **Pair Radio** or **Connect** under Mesh Radio. |
 | Background location | To keep sharing when the app is not on screen, only while sharing. |
 | Keep awake | For the few seconds it takes to send one location from the background. |
@@ -681,6 +710,9 @@ and UHF line of sight, not CB or HF. The grid is as fine as the data, and coarse
 
 Ballistics keeps your rifles and loads on the device only. The phone's barometer is read only when
 you press **Update** under **Weather**, and its tilt sensor only while **Use Phone Tilt** is open.
+
+Push-to-talk sends your voice to the server, which keeps a recording for 7 days. Anyone on the server's network can
+play the recordings while push-to-talk is on there.
 
 There is no account, no advertising and no analytics. The app only connects to the server you set, and to the
 server's NetBird network if the owner set one up.

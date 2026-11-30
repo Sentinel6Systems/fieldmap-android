@@ -41,6 +41,7 @@ import io.github.sentinel6systems.fieldmap.ui.MainActivity
 import io.github.sentinel6systems.fieldmap.ui.OPEN_PANEL
 import io.github.sentinel6systems.fieldmap.ui.Screen
 import io.github.sentinel6systems.fieldmap.ui.Prefs
+import io.github.sentinel6systems.fieldmap.voice.Voice
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -103,6 +104,9 @@ class ShareService : Service() {
         MeshRadio.init(this)
         MeshRadio.use()
         Messaging.init(this)
+        // Push-to-talk: voices are heard with the app out of view too.
+        Voice.init(this)
+        Voice.use(Voice.SERVICE)
         // A track being recorded: positions come from here, on the screen or not.
         Recording.init(this)
         Recording.onState = {
@@ -181,6 +185,7 @@ class ShareService : Service() {
         // Sharing ended. If the app is also off the screen, nothing needs the NetBird client.
         NetBirdLink.release(SHARING, atOnce = true)
         MeshRadio.release()
+        Voice.release(Voice.SERVICE)
         listen(0)
         recordEvery = -1
         try { locations.removeUpdates(recorder) } catch (e: Exception) { /* was not listening */ }

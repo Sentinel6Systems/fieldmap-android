@@ -1,0 +1,260 @@
+package io.github.sentinel6systems.fieldmap.ui
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.pm.PackageManager
+import android.content.res.ColorStateList
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.SystemClock
+import android.text.format.DateUtils
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.core.view.updateLayoutParams
+import io.github.sentinel6systems.fieldmap.R
+import io.github.sentinel6systems.fieldmap.share.ShareJson
+import io.github.sentinel6systems.fieldmap.voice.Clip
+import io.github.sentinel6systems.fieldmap.voice.Codec
+import io.github.sentinel6systems.fieldmap.voice.TEAM
+import io.github.sentinel6systems.fieldmap.voice.Voice
+
+/**
+ * Push-to-talk on the screen: its page under Comms (on or off, whom the button talks to, the
+ * recordings), and the round PTT button that floats on the map of Navigate and the Range Card
+ * while push-to-talk is on. Held, it talks; let go, it stops. The voice itself is voice/Voice.kt.
+ */
+class PushToTalkUi(private val a: MainActivity) {
+    /** The floating button: built here, laid over the map, beside the bar. */
+    private val button = LinearLayout(a).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        elevation = a.dp(4).toFloat()
+        visibility = View.GONE
+        contentDescription = "Push-to-Talk"
+    }
+    private val icon = ImageView(a).apply { setImageResource(R.drawable.ic_mic) }
+    private val caption = TextView(a).apply {
+        typeface = Typeface.MONOSPACE
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
+        isAllCaps = true
+        gravity = Gravity.CENTER
+        maxLines = 1
+        androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 6, 9, 1, TypedValue.COMPLEX_UNIT_SP)
+    }
+    private var held = false
+
+    // The page's moving parts.
+    private var pageState: TextView? = null
+    private var pageNote: TextView? = null
+    private var pageTalk: TextView? = null
+    private var pageShown = ""
+
+    private val askMic = a.activityResultRegistry.register("ptt-mic", ActivityResultContracts.RequestPermission()) { allowed ->
+        if (!allowed) a.toast("Push-to-Talk needs the microphone to talk. You can still listen.")
+    }
+
+    init {
+        button.addView(icon, LinearLayout.LayoutParams(a.dp(26), a.dp(26)))
+        button.addView(caption, LinearLayout.LayoutParams(a.dp(58), a.dp(12)).apply { topMargin = a.dp(2) })
+        val size = a.dp(SIZE)
+        (a.b.root as FrameLayout).addView(button, FrameLayout.LayoutParams(size, size, Gravity.BOTTOM or Gravity.START))
+        hold(button)
+        // Placed with the map's buttons: at their height, on the other side.
+        a.b.controls.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> place() }
+        Voice.init(a)
+        Voice.onChange = { changed() }
+        look()
+    }
+
+    /** The button talks while it is held (a press that leaves it, or is taken by the system, ends it too). */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun hold(v: View) {
+        v.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                // A list scrolling under the finger must not take the press away.
+                MotionEvent.ACTION_DOWN -> { v.parent?.requestDisallowInterceptTouchEvent(true); press(); true }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { letGo(); true }
+                else -> true
+            }
+        }
+    }
+
+    private fun press() {
+        if (Codec.canTalk && ContextCompat.checkSelfPermission(a, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            askMic.launch(Manifest.permission.RECORD_AUDIO)
+            return
+        }
+        held = true
+        if (!Voice.press()) Voice.note?.let(a::toast)
+        look()
+    }
+
+    private fun letGo() {
+        if (!held) return
+        held = false
+        Voice.letGo()
+        look()
+    }
+
+    /** The bar's part changed, or a panel opened or closed: the button shows on Navigate's map and the Range Card's. */
+    fun screenChanged() {
+        if (held && !shown()) letGo()
+        button.visibility = if (shown()) View.VISIBLE else View.GONE
+        place()
+    }
+
+    private fun shown(): Boolean = Voice.on && a.panels.screen.section.let { it == Section.NONE || it == Section.NAVIGATE || it == Section.RANGE_CARD }
+
+    private fun place() {
+        if (!shown()) return
+        val controls = a.b.controls.layoutParams as FrameLayout.LayoutParams
+        // At the foot of the map buttons, on the left; on its side, beside the rail. Above the scale and the credits.
+        val left = a.barLeft + a.dp(12)
+        val foot = if (a.b.foot.visibility == View.VISIBLE && a.b.foot.top > 0) a.b.root.height - a.b.foot.top + a.dp(8) else 0
+        val bottom = maxOf(controls.bottomMargin, foot)
+        val lp = button.layoutParams as FrameLayout.LayoutParams
+        if (lp.leftMargin != left || lp.bottomMargin != bottom) button.updateLayoutParams<FrameLayout.LayoutParams> { leftMargin = left; bottomMargin = bottom }
+        button.visibility = if (a.b.controls.visibility == View.VISIBLE) View.VISIBLE else View.INVISIBLE
+    }
+
+    /** Push-to-talk changed: the button's look, and the page when it is open. */
+    private fun changed() {
+        look()
+        if (a.panels.screen == Screen.PTT) {
+            if (pageLook() != pageShown) a.panels.rebuild(Screen.PTT) else fill()
+        }
+        screenChanged()
+    }
+
+    /** Green edge when ready, red while talking, amber while a voice is heard, grey otherwise; the name it talks to under it. */
+    private fun look() {
+        val talking = Voice.talk != Voice.Talk.IDLE
+        val ready = Voice.status == Voice.Status.READY
+        val fill = a.color(when { talking -> R.color.warn; Voice.hearing != null -> R.color.amber; else -> R.color.glass })
+        val edge = a.color(if (ready) R.color.sig else R.color.edge)
+        button.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(fill); setStroke(a.dp(3), edge) }
+        val ink = a.color(if (talking || Voice.hearing != null) R.color.on_sig else R.color.ink)
+        icon.imageTintList = ColorStateList.valueOf(ink)
+        caption.setTextColor(ink)
+        caption.text = when {
+            talking -> "Talk"
+            Voice.hearing != null -> Voice.hearing!!.name
+            else -> Voice.targetName()
+        }
+        button.alpha = if (ready) 1f else 0.6f
+    }
+
+    /* ---------- the page: Comms › Push-to-Talk ---------- */
+
+    private fun pageLook(): String = listOf(Voice.on, Voice.status, Voice.target, Voice.people.joinToString { it.uid + it.name },
+        Voice.clips.joinToString { it.id }, Voice.playingClip, a.prefs.shareName.isEmpty()).joinToString("|")
+
+    fun page(add: (View) -> Unit) {
+        pageShown = pageLook()
+        add(a.body("Talk to the team, or to one person, like a radio. One person talks at a time. Hold the PTT button on the map " +
+            "or here to talk; voices play by themselves, also with the screen off.", muted = true, top = 12))
+        add(a.check("Push-to-Talk", if (Voice.on) "On" else "Off", Voice.on) { on ->
+            Voice.on = on
+            if (on && Codec.canTalk && ContextCompat.checkSelfPermission(a, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                askMic.launch(Manifest.permission.RECORD_AUDIO)
+            }
+            a.panels.rebuild(Screen.PTT)
+        }.apply { layoutParams = lp(top = a.dp(8)) })
+        if (!Voice.on) return
+        pageState = a.body("", top = 4).also(add)
+        if (!Codec.canTalk) add(a.body("This device runs Android 8 or 9: it can listen and play recordings, but cannot talk. Talking needs Android 10 or newer.",
+            top = 8).apply { setTextColor(a.color(R.color.amber)) })
+        if (Voice.status == Voice.Status.NO_NAME) {
+            add(a.label("Display Name"))
+            val name = a.field("Display Name", "", max = ShareJson.MAX_NAME)
+            add(name)
+            add(a.button("Save", Kind.PRIMARY) {
+                ShareJson.name(name.text.toString()).ifEmpty { null }?.let { a.prefs.shareName = it; a.panels.hideKeyboard(); Voice.kick(); Voice.on = true }
+            }.apply { layoutParams = lp(top = a.dp(8)) })
+        }
+        add(a.label("Talk To"))
+        add(a.body("The PTT button talks to the one ticked here.", muted = true))
+        add(a.check("Team Channel", "All devices of this server", Voice.target == TEAM) { Voice.choose(null) })
+        val others = Voice.people.filter { it.uid != a.prefs.uid }
+        for (p in others) add(a.check(p.name, "Only this person", Voice.target == p.uid) { on -> Voice.choose(if (on) p else null) })
+        if (Voice.target != TEAM && others.none { it.uid == Voice.target }) {
+            add(a.check(Voice.targetName(), "Not connected", true) { Voice.choose(null) })
+        }
+        if (Voice.status == Voice.Status.READY && others.isEmpty()) add(a.body("Nobody else is connected to Push-to-Talk now.", muted = true, top = 4))
+        pageTalk = a.button("Hold to Talk", Kind.PRIMARY) {}.apply { layoutParams = lp(top = a.dp(14)); minHeight = a.dp(64) }.also(add)
+        hold(pageTalk!!)
+        pageNote = a.body("", top = 6).apply { setTextColor(a.color(R.color.warn)) }.also(add)
+        add(a.label("Recordings"))
+        val days = 7
+        add(a.body("Every transmission to you or to the team is kept on the server for $days days. Tap one to play it, again to stop.", muted = true))
+        if (Voice.clips.isEmpty()) add(a.body(if (Voice.status == Voice.Status.READY) "No recordings." else "Recordings show when Push-to-Talk is connected.", muted = true, top = 6))
+        for (c in Voice.clips.take(MAX_ROWS)) add(a.row(clipTitle(c), clipDetail(c), icon = if (Voice.playingClip == c.id) R.drawable.ic_check else R.drawable.ic_next) { Voice.play(c) })
+        fill()
+    }
+
+    /** The words that change in place: the state, the note, the talk button. */
+    private fun fill() {
+        pageState?.text = state()
+        pageState?.setTextColor(a.color(when (Voice.status) {
+            Voice.Status.READY -> R.color.sig
+            Voice.Status.SERVER_OFF, Voice.Status.UPDATE, Voice.Status.NO_NAME -> R.color.warn
+            else -> R.color.muted
+        }))
+        pageNote?.text = Voice.note.orEmpty()
+        pageNote?.visibility = if (Voice.note == null) View.GONE else View.VISIBLE
+        pageTalk?.apply {
+            text = when (Voice.talk) {
+                Voice.Talk.ASKING -> "Waiting…"
+                Voice.Talk.TALKING -> "Talking to ${Voice.targetName()}"
+                Voice.Talk.IDLE -> if (Codec.canTalk) "Hold to Talk to ${Voice.targetName()}" else "Listen Only"
+            }
+            enable(Codec.canTalk && Voice.status == Voice.Status.READY)
+            setBackgroundResource(if (Voice.talk == Voice.Talk.TALKING) R.drawable.bg_control_active else R.drawable.bg_primary)
+        }
+    }
+
+    private fun state(): String = when (Voice.status) {
+        Voice.Status.OFF -> "Off"
+        Voice.Status.NO_SERVER -> "Connect to a server first, in Menu › Server."
+        Voice.Status.NO_NAME -> "Enter the name the others hear you under."
+        Voice.Status.CHECKING, Voice.Status.CONNECTING -> "Connecting…"
+        Voice.Status.SERVER_OFF -> "Push-to-Talk is disabled on the server. The server owner enables it under Admin › Services › Push-to-Talk."
+        Voice.Status.OFFLINE -> "No connection to the server. Fieldmap connects again by itself."
+        Voice.Status.UPDATE -> "The app and the server do not match. Update Fieldmap or the server."
+        Voice.Status.READY -> Voice.hearing?.let { h -> "Connected · ${h.name} is talking" + if (h.to == TEAM) " to the team" else " to you" }
+            ?: "Connected · ${Voice.people.size} on Push-to-Talk"
+    }
+
+    private fun clipTitle(c: Clip): String = when {
+        c.from == a.prefs.uid -> "You to " + if (c.to == TEAM) "Team" else (Voice.people.firstOrNull { it.uid == c.to }?.name ?: "one person")
+        c.to == TEAM -> "${c.name} to Team"
+        else -> "${c.name} to you"
+    }
+
+    private fun clipDetail(c: Clip): String {
+        val at = ShareJson.millis(c.time)
+        val ago = if (at == 0L) "" else DateUtils.getRelativeTimeSpanString(at, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString() + " · "
+        val playing = if (Voice.playingClip == c.id) " · Playing" else ""
+        return ago + "%d s".format(((c.ms + 500) / 1000).coerceAtLeast(1)) + playing
+    }
+
+    /** Once a second: the time talked, under the button. */
+    fun tick() {
+        if (Voice.talk != Voice.Talk.TALKING || a.panels.screen != Screen.PTT) return
+        val s = ((SystemClock.elapsedRealtime() - Voice.talkingSince) / 1000).toInt()
+        pageNote?.apply { visibility = View.VISIBLE; setTextColor(a.color(R.color.muted)); text = "$s s of ${Voice.maxTalk} s" }
+    }
+
+    private companion object {
+        const val SIZE = 64
+        const val MAX_ROWS = 40
+    }
+}

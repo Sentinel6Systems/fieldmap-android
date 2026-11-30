@@ -90,6 +90,7 @@ enum class Screen(val title: String, val parent: Screen?, val section: Section) 
     SHARING("Comms", null, Section.COMMS),
     MESSAGES("Comms", null, Section.COMMS),
     MESH("Comms", null, Section.COMMS),
+    PTT("Comms", null, Section.COMMS),
     CHAT("Conversation", MESSAGES, Section.TASK),
     NODE("Mesh Node", null, Section.TASK),
     PEER("Shared Location", null, Section.TASK),
@@ -118,7 +119,7 @@ enum class Screen(val title: String, val parent: Screen?, val section: Section) 
 class Panels(private val a: MainActivity) {
     private companion object {
         val NAVIGATE = listOf(Screen.MARKERS to "Markers", Screen.MAP to "Map")
-        val COMMS = listOf(Screen.MESSAGES to "Messages", Screen.SHARING to "Team", Screen.MESH to "Mesh Radio")
+        val COMMS = listOf(Screen.MESSAGES to "Messages", Screen.SHARING to "Team", Screen.MESH to "Mesh Radio", Screen.PTT to "Push-to-Talk")
     }
 
     var screen = Screen.NONE
@@ -263,6 +264,7 @@ class Panels(private val a: MainActivity) {
         screen = next
         a.rangeCard.screenChanged()
         a.terrain.screenChanged()
+        a.ptt.screenChanged()
         val open = next != Screen.NONE
         if (!open) origin.clear()
         if (next.section == Section.NAVIGATE && next.parent == null) navigatePage = next
@@ -349,6 +351,7 @@ class Panels(private val a: MainActivity) {
             Screen.MESH -> mesh()
             Screen.NODE -> node()
             Screen.MESSAGES -> messages()
+            Screen.PTT -> a.ptt.page(::add)
             Screen.CHAT -> chat()
             Screen.PEER -> peer()
             Screen.SERVER -> server()
