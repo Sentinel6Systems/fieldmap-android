@@ -609,7 +609,8 @@ The card's panel holds what all targets share:
 
 **Sharing a card.** Tick **Share with All Devices** in the card's panel. The card then goes to every device of your
 server, and over the mesh with a paired mesh radio, the way a shared marker does: everyone has it in their list of
-cards and can change it or delete it, and the last change wins. What is shared: the card's name, its observation
+cards, marked **shared**, and can change it or delete it, and the last change wins. A notice says when a card comes in
+from another device; the card you are using stays open. What is shared: the card's name, its observation
 position (when it is locked), its sector and wind, and each target with its number, name, color and measured range.
 Each device keeps its own rifle, load and weather, so the corrections are worked out on each phone for its own
 rifle. Untick to keep the card on your device only. **Delete Card** on a shared card deletes it on all devices.
