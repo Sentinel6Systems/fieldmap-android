@@ -49,7 +49,7 @@ data class Enrolment(
 
 /** What the box says about remote access, asked on its own network. */
 class RemoteInfo(
-    val ready: Boolean, val enabled: Boolean, val pin: Boolean, val pairingOpen: Boolean, val endpoints: List<Endpoint>, val reach: String, val reachStatus: String,
+    val ready: Boolean, val enabled: Boolean, val endpoints: List<Endpoint>, val reach: String, val reachStatus: String,
     /** Changes when the box's NetBird block changes; "" when the box has none; null from a box with older software. */
     val netbirdRev: String? = null,
     /** The port of the gateway on the box itself; 0 when the box did not say. */
@@ -67,7 +67,7 @@ fun endpointsTo(list: List<Endpoint>): org.json.JSONArray =
 
 /**
  * Remote access to a fieldmap-server box (its tools/remote-server.py). On the box's own
- * network the phone asks to be let in: it sends the public half of a key that it made in
+ * network the phone joins it with a join code (see Join.kt): it sends the public half of a key that it made in
  * the phone's key store, and gets a certificate for it from the box. The private half
  * cannot be read out of the key store, not even by this app. Away from that network, the
  * app connects to the box's gateway with that certificate, and trusts only the box's own
@@ -76,7 +76,7 @@ fun endpointsTo(list: List<Endpoint>): org.json.JSONArray =
 object RemoteAccess {
     private const val KEY = "fieldmap-device"
     private const val STORE = "AndroidKeyStore"
-    class Refused(message: String, val wantsCode: Boolean = false) : Exception(message)
+    class Refused(message: String) : Exception(message)
 
     /** The name this device pairs under: the box's owner sees it on the Devices page of the box. */
     val deviceName: String get() = "${Build.MANUFACTURER} ${Build.MODEL}".trim()
@@ -98,7 +98,7 @@ object RemoteAccess {
                     if (o?.optString("service") == "fieldmap-remote") {
                         val reach = o.optJSONObject("reach")
                         return@withContext RemoteInfo(
-                            o.optBoolean("ready"), o.optBoolean("enabled", true), o.optBoolean("pin"), o.optJSONObject("pairing")?.optBoolean("open") == true,
+                            o.optBoolean("ready"), o.optBoolean("enabled", true),
                             endpointsFrom(o.optJSONArray("endpoints")), reach?.optString("text").orEmpty(), reach?.optString("status").orEmpty(),
                             o.optJSONObject("netbird")?.let { if (it.optBoolean("on")) it.optString("rev") else "" },
                             o.optJSONObject("forwarding")?.optInt("port") ?: 0,
@@ -110,24 +110,24 @@ object RemoteAccess {
         null
     }
 
-    /** Asks the server to let this phone in. Throws Refused with the server's own words. */
-    suspend fun enrol(base: String, name: String, code: String?): Enrolment = withContext(Dispatchers.IO) {
-        val body = JSONObject().put("name", name).put("publicKey", publicKeyPem())
-        if (!code.isNullOrBlank()) body.put("pin", code.trim())
+    /**
+     * Joins the server with a join code: the code goes in the body, never in an address. The
+     * answer holds the pairing when the server's remote connectivity is on. Throws Refused with
+     * the server's own words.
+     */
+    suspend fun join(base: String, name: String, code: String): JoinAnswer = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("code", code).put("name", name).put("publicKey", publicKeyPem())
         var last: Refused? = null
-        for (address in addresses(base, "enrol")) {
+        for (address in addresses(base, "join")) {
             try {
                 Http.call(address, 15000, Route.LAN) { post(body.toString().toRequestBody("application/json".toMediaType())) }.use { r ->
                     val o = try { JSONObject(r.body?.string().orEmpty()) } catch (e: Exception) { JSONObject() }
-                    if (r.code == 200 && o.has("certificate")) {
-                        return@withContext Enrolment(base, o.optString("id"), o.getString("certificate"), o.getString("ca"),
-                            o.optString("gatewayName"), endpointsFrom(o.optJSONArray("endpoints")), netbird = netbirdFrom(o.optJSONObject("netbird")))
-                    }
-                    if (r.code != 404) last = Refused(o.optString("error").ifEmpty { "The server rejected the request (${r.code})." }, o.optBoolean("pin"))
+                    if (r.code == 200) JoinAnswer.from(base, o)?.let { return@withContext it }
+                    if (r.code != 404) last = Refused(o.optString("error").ifEmpty { "The server rejected the join code (${r.code})." })
                 }
             } catch (e: Exception) { /* try the next place */ }
         }
-        throw last ?: Refused("No response from the server. Pair this device while it is on the server's network.")
+        throw last ?: Refused("No response from the server. Join while this device is on the server's network.")
     }
 
     /**

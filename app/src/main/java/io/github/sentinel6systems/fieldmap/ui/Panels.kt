@@ -43,6 +43,7 @@ import io.github.sentinel6systems.fieldmap.mesh.RadioState
 import io.github.sentinel6systems.fieldmap.mesh.RadioSetup
 import io.github.sentinel6systems.fieldmap.offline.Areas
 import io.github.sentinel6systems.fieldmap.remote.RemoteAccess
+import io.github.sentinel6systems.fieldmap.remote.JoinCode
 import io.github.sentinel6systems.fieldmap.remote.RemoteInfo
 import io.github.sentinel6systems.fieldmap.offline.Estimate
 import io.github.sentinel6systems.fieldmap.offline.RoutingFiles
@@ -101,6 +102,8 @@ enum class Screen(val title: String, val parent: Screen?, val section: Section) 
     PEER("Shared Location", null, Section.TASK),
     SERVER("Server", MENU, Section.MENU),
     SETTINGS("Settings", MENU, Section.MENU),
+    // After a join (Enrollment.kt), and from Settings › Run Setup Again.
+    SETUP("Setup", null, Section.MENU),
     // A part of its own under the Menu, on the map: the point is tapped there, with the bar in reach. Back leads to the Menu.
     TERRAIN("Terrain", MENU, Section.TERRAIN),
     RANGE_CARD("Range Card", null, Section.RANGE_CARD),
@@ -366,6 +369,7 @@ class Panels(private val a: MainActivity) {
             Screen.PEER -> peer()
             Screen.SERVER -> server()
             Screen.SETTINGS -> settings()
+            Screen.SETUP -> a.setup.panel(::add)
             Screen.BALLISTICS, Screen.BAL_SHOOT, Screen.BAL_RIFLES, Screen.BAL_RIFLE, Screen.BAL_LOADS, Screen.BAL_LOAD,
             Screen.BAL_PRESETS, Screen.BAL_ZERO, Screen.BAL_CARD -> a.ballistics.build(screen, ::add)
             Screen.RECORD -> markersSheet.record()
@@ -451,6 +455,9 @@ class Panels(private val a: MainActivity) {
         option("Leg Details", "Each leg's distance and bearing, in the route's panel.", p.routeLegs) { p.routeLegs = it }
         add(a.body("MGRS Grid Lines, Direction Indicators and Leg Distances on Map are under Navigate › Map › Layers. " +
             "The calculator's units and options are under Ballistics › Rifle and Load.", muted = true, top = 10))
+
+        add(a.label("Setup"))
+        add(a.row("Run Setup Again", "Display Name, notifications, location sharing and push-to-talk, offline maps") { a.setup.again() })
 
         debugLog()
     }
@@ -1286,7 +1293,8 @@ class Panels(private val a: MainActivity) {
     private fun serverState(): String = when {
         a.prefs.server == null -> "Fieldmap shows the maps of a Fieldmap server.\n\n" +
             "1. Connect this device to the Wi-Fi of the server.\n" +
-            "2. Press Find Server, or enter the server address and press Connect.\n\n" +
+            "2. Open the join link from the server owner, or enter the server address and join code below and press Join Server. " +
+            "Without a join code: press Find Server, or enter the server address and press Connect.\n\n" +
             "Then download offline areas to use the maps without a connection."
         a.remoteNow -> "Connected (remote) · ${a.prefs.styles.size} map style${if (a.prefs.styles.size == 1) "" else "s"}"
         a.reachable -> "Connected · ${a.prefs.styles.size} map style${if (a.prefs.styles.size == 1) "" else "s"}"
@@ -1309,6 +1317,14 @@ class Panels(private val a: MainActivity) {
         add(address)
         add(a.buttons(a.button("Find Server") { find() }, a.button("Connect", Kind.PRIMARY) { go() }))
         serverFound = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; layoutParams = lp(top = a.dp(8)) }.also(::add)
+        // A join code from the server owner (Admin › Devices › Add Device): joins, and pairs when the server has remote connectivity on.
+        add(a.label("Join Code"))
+        val code = a.field("For example K7Q4-M2XD", "", max = 16) {}
+        val join = { joinNow(address.text.toString(), code.text.toString()) }
+        code.setOnEditorActionListener { _, _, _ -> join(); true }
+        add(code)
+        add(a.body("From the server owner. Joining also pairs this device for remote access when the server has it on.", muted = true, top = 8))
+        add(a.button("Join Server", Kind.PRIMARY) { join() }.apply { layoutParams = lp(top = a.dp(10)) })
         serverRemote = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; layoutParams = lp() }.also(::add)
         remoteSection(null)
         // On the server's own network, ask it whether it offers remote access.
@@ -1331,8 +1347,8 @@ class Panels(private val a: MainActivity) {
         if (mine == null && info?.ready != true) return
         box.addView(a.label("Remote Access"))
         if (info?.enabled == false || (info == null && a.remoteSwitchedOff)) {
-            box.addView(a.body("Remote connectivity is disabled on the server. To enable it, open Admin > Devices on the server in a browser (step 3). " +
-                (if (mine != null) "This device stays paired." else "You can then pair this device."), muted = true))
+            box.addView(a.body("Remote connectivity is disabled on the server. " +
+                (if (mine != null) "This device stays paired." else "Once the server owner enables it, join again with a new join code to pair this device."), muted = true))
             return
         }
         if (mine != null) {
@@ -1348,21 +1364,9 @@ class Panels(private val a: MainActivity) {
             box.addView(a.button("Unpair Device", Kind.DANGER) { a.removeRemote(); remoteSection(info) }.apply { layoutParams = lp(top = a.dp(10)) })
             return
         }
-        box.addView(a.body("Pair this device to connect to the server over the internet when you are away from its network. " +
-            (if (info?.pairingOpen == true) "Pairing mode is active on the server." else "First, open Admin > Devices on the server and press Start Pairing (step 3)."), muted = true))
-        val code = if (info?.pin == true) a.field("Access Code", "", max = 64) { hideKeyboard() }.apply { layoutParams = lp(top = a.dp(10)) }.also(box::addView) else null
-        val said = a.body("", top = 8).apply { setTextColor(a.color(R.color.warn)); visibility = View.GONE }
-        val button = a.button("Pair Device", Kind.PRIMARY) {}
-        button.setOnClickListener {
-            hideKeyboard()
-            button.enable(false)
-            a.setUpRemote(code?.text?.toString()) { wrong ->
-                if (screen != Screen.SERVER) return@setUpRemote
-                if (wrong == null) remoteSection(info) else { button.enable(true); said.text = wrong; said.visibility = View.VISIBLE }
-            }
-        }
-        box.addView(button.apply { layoutParams = lp(top = a.dp(10)) })
-        box.addView(said)
+        // Pairing comes with a join code only: no second way.
+        box.addView(a.body("Not paired. To connect over the internet when you are away from the server's network, " +
+            "ask the server owner for a join code and press Join Server.", muted = true))
     }
 
     private fun busy(message: String) {
@@ -1388,6 +1392,20 @@ class Panels(private val a: MainActivity) {
             if (screen != Screen.SERVER) return@launch
             if (found == null) failed("No server responded at this address. Check the address and make sure this device is on the server's network.")
             else { serverBusy = false; a.useServer(found) }
+        }
+    }
+
+    /** Joins with a join code: from the Join Server button, or from a join link (MainActivity.joinLink). Never logs the code. */
+    internal fun joinNow(server: String, typed: String) {
+        if (serverBusy) return
+        hideKeyboard()
+        if (ServerAddress.candidates(server).isEmpty()) return failed("Enter the server address, or press Find Server first.")
+        val code = JoinCode.normalize(typed) ?: return failed("Enter the 8-character join code, for example K7Q4-M2XD.")
+        busy("Joining server…")
+        a.scope.launch {
+            val wrong = a.join(server, code)
+            if (wrong != null && screen == Screen.SERVER) failed(wrong)
+            if (wrong == null) serverBusy = false
         }
     }
 

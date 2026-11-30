@@ -7,7 +7,7 @@ the fieldmap-server machine, and the **local network** is the Wi-Fi or home netw
 ## Contents
 
 1. [Install the app](#install-the-app)
-2. [Connect to the server](#connect-to-the-server)
+2. [Join the server](#join-the-server)
 3. [Download offline areas](#download-offline-areas)
 4. [Use the map offline](#use-the-map-offline)
 5. [Read and write MGRS coordinates](#read-and-write-mgrs-coordinates)
@@ -15,7 +15,7 @@ the fieldmap-server machine, and the **local network** is the Wi-Fi or home netw
 7. [Groups](#groups)
 8. [Routes](#routes)
 9. [Track recording](#track-recording)
-10. [Remote access: pair the device](#remote-access-pair-the-device)
+10. [Remote access](#remote-access)
 11. [Your Display Name](#your-display-name)
 12. [Location sharing](#location-sharing)
 13. [Messages](#messages)
@@ -30,22 +30,34 @@ the fieldmap-server machine, and the **local network** is the Wi-Fi or home netw
 
 ## Install the app
 
-The easiest way is from the server, with no app store or account:
+The easiest way is from the server, with no app store or account. Ask the server owner for a join code: they
+press **Add Device** on the server (**Admin** › **Devices**) and show you a QR code.
 
-1. Connect the device to the local network.
-2. In the device's browser, open the server and go to **Admin** › **Devices**.
-3. Under **Android App**, press **Download App** and open the file. Android asks once whether the browser may
-   install apps: allow it.
+1. Connect the device to the server's local network.
+2. Scan the QR code with the device's camera. The join page opens in the browser.
+3. Press **Download App** and open the file. Android asks once whether the browser may install apps: allow it.
+4. Back on the join page, press **Open in Fieldmap**. The app joins the server: see the next section.
 
-To update, download and install it again over the old one. Your offline areas and markers stay. You can also
-[build the app yourself](building.md). Fieldmap needs Android 8.0 or newer.
+The code works once, for one device, for 10 minutes. To update the app, download and install it again over the
+old one. Your offline areas and markers stay. You can also [build the app yourself](building.md). Fieldmap needs
+Android 8.0 or newer.
 
-## Connect to the server
+## Join the server
 
-1. Connect the device to the local network.
-2. Open the app. The first time, it opens the **Server** panel (later: **Menu** › **Server**, or tap the status at
-   the top).
-3. Press **Find Server**, or type the **Server Address** (for example `192.168.1.10`) and press **Connect**.
+**Open in Fieldmap** on the join page joins the server in one step. Without the QR code, type the join code:
+
+1. Connect the device to the server's local network and open the app. The first time, it opens the **Server**
+   panel (later: **Menu** › **Server**, or tap the status at the top).
+2. Press **Find Server**, or type the **Server Address** (for example `192.168.1.10`).
+3. Type the **Join Code** (for example `K7Q4-M2XD`) and press **Join Server**.
+
+Joining also pairs the device for [remote access](#remote-access) when the server has it on. Then **Setup** opens:
+your **Display Name**, the notifications, **Share My Location** and **Push-to-Talk** (the server owner may have
+switched them on for new devices; you choose), and a reminder to download offline areas. Press **Skip** on any
+page; change it all later in **Comms**, or with **Menu** › **Settings** › **Run Setup Again**.
+
+To use the maps without a join code, press **Find Server**, or type the **Server Address** and press **Connect**.
+The device is then not paired, and setup doesn't open.
 
 The app remembers the server. The first time, the **Server** panel then shows **Next Step** with **Download
 Area**: see the next section. **Navigate** › **Map** › **Map Style** changes the style. Until you choose one, the style is **Automatic**: on a
@@ -358,14 +370,12 @@ While recording, the top of the screen shows **Recording** (or **Paused**); tap 
 **Elevation** and when it was **Recorded**. **Export** sends it as a GPX file to another app. Tracks are not
 shared with other devices.
 
-## Remote access: pair the device
+## Remote access
 
-If the server owner has enabled **Remote Connectivity**, a paired device can use the server over the internet. Pair
-once, on the local network:
-
-1. The server owner enables **Remote Connectivity** on the server's **Admin** › **Devices** page (step 3), or
-   presses **Start Pairing** there. Pairing mode then stays active for 10 minutes.
-2. In the app, go to **Menu** › **Server** (or tap the status at the top) and press **Pair Device**.
+If the server owner has enabled **Remote Connectivity**, a paired device can use the server over the internet. A
+device is paired when it [joins the server](#join-the-server) with a join code on the local network. A device that
+joined while remote connectivity was off, or connected without a code, is not paired: **Menu** › **Server** says so.
+Ask the server owner for a new join code and join again.
 
 Away from the local network the app connects through the internet by itself. The top still shows **Connected**,
 and **Menu** › **Server** shows **Connected (remote)**. Maps load more slowly than on the local network. With no
@@ -373,7 +383,7 @@ internet, the app shows **Offline** and uses your offline areas.
 
 The connection is encrypted, and the server only lets in devices it paired. This is not a system VPN: there's no
 VPN icon, and other apps and VPNs aren't affected. If the server owner removes the device, the app tells you the
-next time it tries from the internet; pair again on the local network. **Unpair Device** removes the pairing from
+next time it tries from the internet; join again with a new code on the local network. **Unpair Device** removes the pairing from
 the device. If the owner disables remote connectivity, the app says so and the device stays paired.
 
 If a paired device can't reach the server from the internet, bring it to the local network once: the app then
@@ -781,9 +791,9 @@ and UHF line of sight, not CB or HF. The grid is as fine as the data, and coarse
 
 | Permission | Why |
 |---|---|
-| Location | To show your location. Asked the first time you press **Lock**, "while the app is in use" only. Your location stays on the device unless you start sharing. |
-| Notifications | For the notification shown while sharing, and for new messages (Android 13 and newer). Sharing also works without it. |
-| Microphone | For push-to-talk, only while you hold the **PTT** button. Asked when you switch Push-to-Talk on. |
+| Location | To show where you are, and to share it with your team when sharing is on. Asked in setup when **Share My Location** is on, or the first time you press **Lock**; "while the app is in use" only. Your location stays on the device unless you start sharing. |
+| Notifications | To tell you about new messages, and to show that sharing is on (Android 13 and newer). Asked in setup, with this reason first. Sharing also works without it. |
+| Microphone | To talk on push-to-talk, only while you hold the **PTT** button. Asked in setup when **Push-to-Talk** is on, or when you switch it on. |
 | Nearby Devices (Bluetooth) | To find, pair and talk to a Meshtastic radio. Asked when you press **Pair Radio** or **Connect** under Mesh Radio. |
 | Background location | To keep sharing when the app is not on screen, only while sharing. |
 | Keep awake | For the few seconds it takes to send one location from the background. |
@@ -795,7 +805,8 @@ you press **Update** under **Weather**, and its tilt sensor only while **Use Pho
 The [debug log](#debug-log) is off unless you turn it on, stays on the device, and leaves it only when you share it.
 
 There is no account, no advertising and no analytics. The app only connects to the server you set, and to the
-server's NetBird network if the owner set one up.
+server's NetBird network if the owner set one up. A join link only opens a server on a local network, and the join
+code is never written to a log.
 
 **Find Server** checks up to 254 neighboring addresses on the Wi-Fi network for a server, on the web port and then
 on port 8080. It only runs when you press the button, and only on a private network.
@@ -808,11 +819,13 @@ doesn't answer, the app reaches it over the Wi-Fi directly; there's nothing to s
 | Problem | What to do |
 |---|---|
 | The top shows **No Server**. | Tap it (or go to **Menu** › **Server**) and connect. |
-| **Find Server** finds nothing. | Check the device is on the local network, then type the **Server Address** and press **Connect**. |
+| **Find Server** finds nothing. | Check the device is on the local network, then type the **Server Address** and press **Connect** (or **Join Server** with a join code). |
+| **Join Server** says the code isn't valid or has expired. | A code works once, for 10 minutes. Ask the server owner to press **Add Device** again. After several wrong codes the server waits 10 minutes before it takes another from this device. |
+| **Open in Fieldmap** does nothing. | Install the app first (**Download App**), then press **Open in Fieldmap** again. Or type the code under **Menu** › **Server**. |
 | The top shows **Offline**. | There's no connection to the server. Go back to the local network, or (if paired) to a place with internet. Your offline areas still work. |
 | The map is blank offline. | That area isn't downloaded. Download offline areas on the local network before you go. |
 | An area shows **Incomplete**. | Open the app on the local network; the download carries on. |
-| **Pair Device** fails. | Ask the server owner to enable Remote Connectivity or press **Start Pairing**, then pair within 10 minutes. |
+| **Menu** › **Server** says **Not paired**. | Ask the server owner to enable Remote Connectivity and press **Add Device**, then join again with the new code. |
 | A paired device can't connect from the internet. | Bring it to the local network once so it learns the server's current addresses. |
 | The app says location sharing and messages are disabled on the server. | The server owner must enable **Location Sharing and Messages** on the server's **Admin** › **Devices** page (step 2). |
 | Nobody sees my location. | Check the **Sharing** tag is amber. The others must start sharing too. |

@@ -8,6 +8,7 @@ import io.github.sentinel6systems.fieldmap.offline.Tiles
 import io.github.sentinel6systems.fieldmap.remote.Enrolment
 import io.github.sentinel6systems.fieldmap.remote.NetBirdBlock
 import io.github.sentinel6systems.fieldmap.remote.Secret
+import io.github.sentinel6systems.fieldmap.remote.TeamDefaults
 import io.github.sentinel6systems.fieldmap.remote.endpointsFrom
 import io.github.sentinel6systems.fieldmap.remote.endpointsTo
 import org.json.JSONArray
@@ -228,6 +229,12 @@ class Prefs(context: Context) {
     /** Tells this phone from the others on a box. Made once, at random; not a secret, and it says nothing about the phone. */
     val uid: String
         get() = p.getString("share.uid", null) ?: UUID.randomUUID().toString().also { p.edit { putString("share.uid", it) } }
+
+    /** What new devices start with, as the server said at the last join; all off until then. Setup pre-sets its switches with it. */
+    var teamDefaults: TeamDefaults
+        get() = TeamDefaults.from(p.getString("join.defaults", null)?.let { try { JSONObject(it) } catch (e: Exception) { null } })
+        set(v) = p.edit { putString("join.defaults", JSONObject().put("sharing", v.sharing).put("pushToTalk", v.pushToTalk)
+            .put("voiceQuality", v.voiceQuality?.name?.lowercase().orEmpty()).toString()) }
 
     /** The name this phone's position is shared under. */
     var shareName: String

@@ -199,6 +199,7 @@ class MainActivity : AppCompatActivity() {
     /** The bar's Range Card: the saved targets on the map. */
     internal val rangeCard by lazy { RangeCardUi(this) }
     internal val terrain by lazy { TerrainUi(this) }
+    internal val setup by lazy { Setup(this) }
     internal val ptt by lazy { PushToTalkUi(this) }
     internal val routeFollow by lazy { RouteFollow(this) }
     internal lateinit var routes: RouteEditor
@@ -358,8 +359,9 @@ class MainActivity : AppCompatActivity() {
         opened(intent)
     }
 
-    /** A notification was pressed: its panel (a conversation, Location Sharing, Track Recording). */
+    /** A notification was pressed: its panel (a conversation, Location Sharing, Track Recording). Or a join link was opened. */
     private fun opened(intent: Intent?) {
+        if (joinLink(intent)) return
         val chat = intent?.getStringExtra(OPEN_CHAT)
         val panel = intent?.getStringExtra(OPEN_PANEL)?.let { name -> Screen.entries.firstOrNull { it.name == name } }
         intent?.removeExtra(OPEN_CHAT)
@@ -1453,21 +1455,6 @@ class MainActivity : AppCompatActivity() {
         panels.refresh()
     }
 
-    /** Asks the server to let this phone in. `done` gets null, or what went wrong in the server's words. */
-    internal fun setUpRemote(code: String?, done: (String?) -> Unit) {
-        val base = prefs.server ?: return done("Connect to the server first.")
-        scope.launch {
-            try {
-                val paired = RemoteAccess.enrol(base, RemoteAccess.deviceName, code)
-                prefs.enrolment = paired.copy(reach = RemoteAccess.info(base)?.reach.orEmpty())
-                applyRemote()
-                done(null)
-            } catch (e: RemoteAccess.Refused) {
-                done(e.message)
-            }
-        }
-    }
-
     /** Forgets the remote link on this phone. The server keeps the phone on its list until its owner removes it. */
     internal fun removeRemote() {
         // With it go the NetBird setup key and this device's membership of the NetBird network.
@@ -2022,8 +2009,16 @@ class MainActivity : AppCompatActivity() {
      * Android 13 and later ask before an app may show a notification. Sharing goes on either
      * way; once allowed, the notification that says so is put up again, to be seen.
      */
-    private val askNotify = registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed -> if (allowed) keepRunning() }
+    private val askNotify = registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed -> if (allowed) keepRunning(); notifyDone?.invoke(); notifyDone = null }
     private var notifyAsked = false
+    private var notifyDone: (() -> Unit)? = null
+
+    /** Setup's Notifications page: Android's question, after the reason was shown; `done` after the answer. */
+    internal fun askNotifications(done: () -> Unit) {
+        notifyAsked = true
+        notifyDone = done
+        askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
 
     /**
      * Has the position kept shared when the app leaves the screen. Only once the position
@@ -2038,7 +2033,8 @@ class MainActivity : AppCompatActivity() {
         ShareService.start(this)
         // Its notification, and those of new messages, need their own permission on newer
         // Androids. Asked while it is missing, once each time the app is opened.
-        if (!notifyAsked && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+        // Not before a server is set: a device that joins is asked in setup, with the reason first.
+        if (!notifyAsked && prefs.server != null && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             notifyAsked = true
             askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
