@@ -9,7 +9,7 @@ import java.io.File
  * or one made here for a talk recorded without a connection. `live`: the packets go to the server
  * as they come; until then they are only kept.
  */
-class Recording(var id: String, val to: String, val time: String) {
+class Recording(var id: String, val to: String, val time: String, val codec: VoiceCodec = VoiceCodec.OPUS) {
     private val packets = ArrayList<ByteArray>()
     var live = false
         private set
@@ -29,7 +29,7 @@ class Recording(var id: String, val to: String, val time: String) {
 
     @Synchronized fun packets(): List<ByteArray> = packets.toList()
 
-    val ms: Int get() = TalkFile.ms(packets())
+    val ms: Int get() = codec.ms(packets())
 }
 
 /**
@@ -38,14 +38,14 @@ class Recording(var id: String, val to: String, val time: String) {
  * most, as the server keeps its recordings.
  */
 class Outbox(private val dir: File) {
-    class Item(val id: String, val to: String, val time: String, val bytes: ByteArray, val ms: Int, val saved: Long)
+    class Item(val id: String, val to: String, val time: String, val bytes: ByteArray, val ms: Int, val saved: Long, val codec: VoiceCodec = VoiceCodec.OPUS)
 
     fun save(r: Recording) {
         dir.mkdirs()
         val packets = fit(r.packets())
         if (packets.isEmpty()) return
         File(dir, "${r.id}.fmptt").writeBytes(TalkFile.write(packets))
-        File(dir, "${r.id}.json").writeText(JSONObject().put("to", r.to).put("time", r.time).put("ms", TalkFile.ms(packets))
+        File(dir, "${r.id}.json").writeText(JSONObject().put("to", r.to).put("time", r.time).put("ms", r.codec.ms(packets)).put("codec", r.codec.wire)
             .put("saved", System.currentTimeMillis()).toString())
     }
 
@@ -54,7 +54,7 @@ class Outbox(private val dir: File) {
         val talk = File(dir, "$id.fmptt")
         try {
             val o = JSONObject(meta.readText())
-            Item(id, o.getString("to"), o.getString("time"), talk.readBytes(), o.optInt("ms"), o.optLong("saved"))
+            Item(id, o.getString("to"), o.getString("time"), talk.readBytes(), o.optInt("ms"), o.optLong("saved"), VoiceCodec.of(o.optString("codec").ifEmpty { null }))
         } catch (e: Exception) { remove(id); null }
     }.sortedBy { it.saved }
 

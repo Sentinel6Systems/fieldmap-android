@@ -83,6 +83,10 @@ see [building](docs/building.md).
   [py-ballisticcalc](https://github.com/o-murphy/py-ballisticcalc) (LGPL-3.0); the World Magnetic Model of NOAA NCEI
   and the British Geological Survey (public domain); factory load data from the makers' published pages (product
   names are their owners' trademarks). See [Ballistics](docs/ballistics.md#sources-and-credits).
+- Push-to-talk's Voice Quality Low and Minimum: [Codec 2](https://github.com/drowe67/codec2) by David Rowe
+  and its contributors (GNU LGPL 2.1). The build fetches its sources at the release pinned in
+  `app/build.gradle.kts`, checks them against their SHA-256, and builds only the speech codec into the app
+  (`libfmcodec2.so`). The repository holds no Codec 2 files; the APK carries its licence (`codec2/COPYING.txt`).
 - Meshtastic radios: the message definitions of [Meshtastic](https://github.com/meshtastic/protobufs) (GPL-3.0),
   downloaded by the build at a pinned release and made into Kotlin classes by [Wire](https://github.com/square/wire)
   (Apache License 2.0). The repository holds no Meshtastic files.

@@ -25,6 +25,7 @@ import io.github.sentinel6systems.fieldmap.voice.Clip
 import io.github.sentinel6systems.fieldmap.voice.Codec
 import io.github.sentinel6systems.fieldmap.voice.TEAM
 import io.github.sentinel6systems.fieldmap.voice.Voice
+import io.github.sentinel6systems.fieldmap.voice.VoiceQuality
 
 /**
  * Push-to-talk on the screen: its page under Comms (on or off, whom the button talks to, the
@@ -91,7 +92,7 @@ class PushToTalkUi(private val a: MainActivity) {
     }
 
     private fun press() {
-        if (Codec.canTalk && ContextCompat.checkSelfPermission(a, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+        if (Voice.canTalk() && ContextCompat.checkSelfPermission(a, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             askMic.launch(Manifest.permission.RECORD_AUDIO)
             return
         }
@@ -174,7 +175,7 @@ class PushToTalkUi(private val a: MainActivity) {
     /* ---------- the page: Comms › Push-to-Talk ---------- */
 
     private fun pageLook(): String = listOf(Voice.on, Voice.status, Voice.target, Voice.people.joinToString { it.uid + it.name },
-        Voice.clips.joinToString { it.id }, Voice.playingClip, Voice.unheardCount, Voice.waiting, a.prefs.shareName.isEmpty()).joinToString("|")
+        Voice.clips.joinToString { it.id }, Voice.playingClip, Voice.unheardCount, Voice.waiting, Voice.quality, Voice.codec, a.prefs.shareName.isEmpty()).joinToString("|")
 
     fun page(add: (View) -> Unit) {
         pageShown = pageLook()
@@ -182,14 +183,14 @@ class PushToTalkUi(private val a: MainActivity) {
             "or here to talk; voices play by themselves, also with the screen off.", muted = true, top = 12))
         add(a.check("Push-to-Talk", if (Voice.on) "On" else "Off", Voice.on) { on ->
             Voice.on = on
-            if (on && Codec.canTalk && ContextCompat.checkSelfPermission(a, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            if (on && Voice.canTalk() && ContextCompat.checkSelfPermission(a, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                 askMic.launch(Manifest.permission.RECORD_AUDIO)
             }
             a.panels.rebuild(Screen.PTT)
         }.apply { layoutParams = lp(top = a.dp(8)) })
         if (!Voice.on) return
         pageState = a.body("", top = 4).also(add)
-        if (!Codec.canTalk) add(a.body("This device runs Android 8 or 9: it can listen and play recordings, but cannot talk. Talking needs Android 10 or newer.",
+        if (!Codec.canTalk) add(a.body("This device runs Android 8 or 9: it talks with Voice Quality Low or Minimum only. Standard needs Android 10 or newer.",
             top = 8).apply { setTextColor(a.color(R.color.amber)) })
         if (Voice.status == Voice.Status.NO_NAME) {
             add(a.label("Display Name"))
@@ -213,6 +214,11 @@ class PushToTalkUi(private val a: MainActivity) {
         pageNote = a.body("", top = 6).apply { setTextColor(a.color(R.color.warn)) }.also(add)
         if (Voice.waiting > 0) add(a.body("${Voice.waiting} recording${if (Voice.waiting == 1) "" else "s"} waiting to send. " +
             "Fieldmap sends them when the server can be reached.", top = 10).apply { setTextColor(a.color(R.color.amber)) })
+        add(a.label("Voice Quality"))
+        add(a.body("What this device talks with. Lower quality sends less data, for weak links; every device plays all of them.", muted = true))
+        for (q in VoiceQuality.entries) add(a.check(q.title, q.detail, Voice.quality == q) { Voice.quality = q })
+        if (Voice.quality.codec != Voice.codec) add(a.body("The server needs an update for ${Voice.quality.title}: Standard is used until then.", top = 6)
+            .apply { setTextColor(a.color(R.color.amber)) })
         add(a.label("Recordings"))
         val days = 7
         add(a.body("Every transmission to you or to the team is kept on the server for $days days. Tap one to play it, again to stop.", muted = true))
@@ -236,10 +242,10 @@ class PushToTalkUi(private val a: MainActivity) {
                 Voice.Talk.ASKING -> "Waiting…"
                 Voice.Talk.TALKING -> "Talking to ${Voice.targetName()}"
                 Voice.Talk.RECORDING -> "Recording to Send Later"
-                Voice.Talk.IDLE -> if (Codec.canTalk) "Hold to Talk to ${Voice.targetName()}" else "Listen Only"
+                Voice.Talk.IDLE -> if (Voice.canTalk()) "Hold to Talk to ${Voice.targetName()}" else "Listen Only"
             }
             // Without a connection it still records, to send when the connection is back.
-            enable(Codec.canTalk && Voice.status in listOf(Voice.Status.READY, Voice.Status.OFFLINE, Voice.Status.CHECKING, Voice.Status.CONNECTING))
+            enable(Voice.canTalk() && Voice.status in listOf(Voice.Status.READY, Voice.Status.OFFLINE, Voice.Status.CHECKING, Voice.Status.CONNECTING))
             setBackgroundResource(if (Voice.talk == Voice.Talk.TALKING || Voice.talk == Voice.Talk.RECORDING) R.drawable.bg_control_active else R.drawable.bg_primary)
         }
     }

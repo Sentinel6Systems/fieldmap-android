@@ -506,10 +506,23 @@ you say is never lost:
   many recordings are waiting to send. They are kept on the device for 7 days.
 - A recording that didn't download completely continues where it stopped the next time you play it.
 
+**Voice Quality** (under **Comms** › **Push-to-Talk**) sets what your device talks with:
+
+| Voice Quality | Codec | Data per second of speech | Sound |
+|---|---|---|---|
+| **Standard** | Opus, 8 kbit/s | about 1.7 kB | the clearest |
+| **Low** | Codec 2, 1600 bit/s | about 0.4 kB | clear, with a robotic edge |
+| **Minimum** | Codec 2, 700 bit/s | about 0.3 kB | the least data; takes getting used to |
+
+Each device plays all three, so two devices may use different settings: try them side by side. Low and
+Minimum send half a second of speech at a time, so the others hear you about half a second later. They need
+an updated server; until then the app says so and uses Standard. On Android 8 and 9, Low and Minimum are the
+only ones that can talk.
+
 Your voice goes to the server, which keeps each recording for 7 days. Anyone on the server's network can play the
 recordings while push-to-talk is on there.
 
-Android 8 and 9 have no built-in voice encoder: those devices can listen and play recordings, but can't talk.
+Android 8 and 9 have no built-in Opus encoder: those devices talk with Voice Quality Low or Minimum only.
 
 ## NetBird VPN
 

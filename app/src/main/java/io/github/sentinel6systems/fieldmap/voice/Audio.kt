@@ -1,10 +1,8 @@
 package io.github.sentinel6systems.fieldmap.voice
 
 import android.annotation.SuppressLint
-import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioRecord
-import android.media.AudioTrack
 import android.media.MediaCodec
 import android.media.MediaCodecList
 import android.media.MediaFormat
@@ -44,13 +42,20 @@ object Codec {
  * to `packet`, on the microphone's own thread. Stopped with stop(); what was said up to then is
  * sent first.
  */
-class Mic(private val packet: (ByteArray) -> Unit) {
+/** A microphone that codes what is said: Opus (Mic) or Codec 2 (Codec2Mic). */
+interface Microphone {
+    /** False when the microphone or the encoder could not be had (the permission is the caller's). */
+    fun start(): Boolean
+    /** Stops; what was said up to then goes out first. */
+    fun stop()
+}
+
+class Mic(private val packet: (ByteArray) -> Unit) : Microphone {
     @Volatile private var running = false
     private var worker: Thread? = null
 
-    /** False when the microphone or the encoder could not be had (the permission is the caller's). */
     @SuppressLint("MissingPermission")
-    fun start(): Boolean {
+    override fun start(): Boolean {
         val min = AudioRecord.getMinBufferSize(MIC_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         if (min <= 0) return false
         val record = try {
@@ -120,7 +125,7 @@ class Mic(private val packet: (ByteArray) -> Unit) {
 
     private fun header(b: ByteArray) = b.size >= 8 && (String(b, 0, 8, Charsets.US_ASCII).let { it == "OpusHead" || it == "AOPUSHDR" })
 
-    fun stop() {
+    override fun stop() {
         running = false
         worker?.join(1500)
         worker = null
@@ -138,7 +143,7 @@ class Mic(private val packet: (ByteArray) -> Unit) {
  * 0.3 s, up to 1.5 s after the queue ran dry, and back down after voices that played without a gap
  * (push-to-talk can wait a little; a word cut in two is worse). finish(): what is queued still plays.
  */
-class Speaker {
+class Speaker(private val codec: VoiceCodec = VoiceCodec.OPUS) {
     private val queue = LinkedBlockingQueue<ByteArray>()
     /** The sound queued and not yet decoded, in tenths of a millisecond. */
     private val queued = java.util.concurrent.atomic.AtomicInteger()
@@ -148,7 +153,7 @@ class Speaker {
 
     fun play(packet: ByteArray) {
         if (done) return
-        queued.addAndGet(Opus.tenthsMs(packet))
+        queued.addAndGet(codec.ms(packet) * 10)
         queue.offer(packet)
     }
 
@@ -164,28 +169,65 @@ class Speaker {
         while (!stopped && !done && queued.get() < hold * 10 && System.currentTimeMillis() - start < hold + LAST_MS) Thread.sleep(10)
     }
 
-    private fun run() {
-        val decoder = try {
-            MediaCodec.createDecoderByType(OPUS).apply {
-                configure(MediaFormat.createAudioFormat(OPUS, PLAY_RATE, 1).apply {
-                    setByteBuffer("csd-0", ByteBuffer.wrap(OpusSetup.head()))
-                    setByteBuffer("csd-1", ByteBuffer.wrap(OpusSetup.nanos(OpusSetup.preSkipNanos)))
-                    setByteBuffer("csd-2", ByteBuffer.wrap(OpusSetup.nanos(OpusSetup.SEEK_PREROLL_NANOS)))
-                }, null, null, 0)
-                start()
+    /** Turns one message into sound: Opus through Android's decoder, Codec 2 through the native one. */
+    private interface Decoder {
+        val rate: Int
+        fun decode(p: ByteArray, write: (ShortArray) -> Unit)
+        fun release()
+    }
+
+    private class OpusDecoder : Decoder {
+        override val rate = PLAY_RATE
+        private val info = MediaCodec.BufferInfo()
+        private var pts = 0L
+        private val codec = MediaCodec.createDecoderByType(OPUS).apply {
+            configure(MediaFormat.createAudioFormat(OPUS, PLAY_RATE, 1).apply {
+                setByteBuffer("csd-0", ByteBuffer.wrap(OpusSetup.head()))
+                setByteBuffer("csd-1", ByteBuffer.wrap(OpusSetup.nanos(OpusSetup.preSkipNanos)))
+                setByteBuffer("csd-2", ByteBuffer.wrap(OpusSetup.nanos(OpusSetup.SEEK_PREROLL_NANOS)))
+            }, null, null, 0)
+            start()
+        }
+
+        override fun decode(p: ByteArray, write: (ShortArray) -> Unit) {
+            val i = codec.dequeueInputBuffer(20_000)
+            if (i >= 0) {
+                codec.getInputBuffer(i)!!.apply { clear(); put(p) }
+                codec.queueInputBuffer(i, 0, p.size, pts, 0)
+                pts += Opus.tenthsMs(p) * 100L
             }
-        } catch (e: Exception) { return }
-        val min = AudioTrack.getMinBufferSize(PLAY_RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        val track = try {
-            AudioTrack.Builder()
-                .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-                .setAudioFormat(AudioFormat.Builder().setSampleRate(PLAY_RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
-                .setBufferSizeInBytes(maxOf(min, PLAY_RATE / 5 * 2))
-                .setTransferMode(AudioTrack.MODE_STREAM)
-                .build()
-        } catch (e: Exception) { decoder.release(); return }
-        val info = MediaCodec.BufferInfo()
-        var pts = 0L
+            while (true) {
+                val o = codec.dequeueOutputBuffer(info, 0)
+                if (o < 0) break
+                if (info.size > 0) {
+                    val out = codec.getOutputBuffer(o)!!
+                    out.position(info.offset)
+                    val pcm = ShortArray(info.size / 2)
+                    out.order(java.nio.ByteOrder.nativeOrder()).asShortBuffer().get(pcm)
+                    write(pcm)
+                }
+                codec.releaseOutputBuffer(o, false)
+            }
+        }
+
+        override fun release() { try { codec.stop() } catch (e: Exception) {}; codec.release() }
+    }
+
+    private class C2Decoder(private val c: VoiceCodec) : Decoder {
+        override val rate = Codec2.RATE
+        private val handle = Codec2.create(c.c2Mode).also { require(it != 0L) }
+
+        override fun decode(p: ByteArray, write: (ShortArray) -> Unit) {
+            var i = 0
+            while (i + c.frameBytes <= p.size) { Codec2.decode(handle, p, i)?.let(write); i += c.frameBytes }
+        }
+
+        override fun release() = Codec2.destroy(handle)
+    }
+
+    private fun run() {
+        val decoder: Decoder = try { if (codec == VoiceCodec.OPUS) OpusDecoder() else C2Decoder(codec) } catch (e: Throwable) { return }
+        val track = speakerTrack(decoder.rate) ?: run { decoder.release(); return }
         var playing = false
         var dry = 0
         try {
@@ -199,26 +241,10 @@ class Speaker {
                 }
                 val p = queue.poll(LAST_MS, TimeUnit.MILLISECONDS) ?: break
                 if (p === END) break
-                val tenths = Opus.tenthsMs(p)
-                queued.addAndGet(-tenths)
-                val i = decoder.dequeueInputBuffer(20_000)
-                if (i >= 0) {
-                    decoder.getInputBuffer(i)!!.apply { clear(); put(p) }
-                    decoder.queueInputBuffer(i, 0, p.size, pts, 0)
-                    pts += tenths * 100L
-                }
-                while (true) {
-                    val o = decoder.dequeueOutputBuffer(info, 0)
-                    if (o < 0) break
-                    if (info.size > 0) {
-                        val out = decoder.getOutputBuffer(o)!!
-                        val pcm = ByteArray(info.size)
-                        out.position(info.offset)
-                        out.get(pcm)
-                        track.write(pcm, 0, pcm.size)
-                        if (!playing) { track.play(); playing = true }
-                    }
-                    decoder.releaseOutputBuffer(o, false)
+                queued.addAndGet(-codec.ms(p) * 10)
+                decoder.decode(p) { pcm ->
+                    track.write(pcm, 0, pcm.size)
+                    if (!playing) { track.play(); playing = true }
                 }
             }
             if (playing && !stopped) {
@@ -232,7 +258,6 @@ class Speaker {
             // The decoder or the speaker failed: this voice is not heard further.
         } finally {
             try { track.release() } catch (e: Exception) {}
-            try { decoder.stop() } catch (e: Exception) {}
             decoder.release()
         }
     }

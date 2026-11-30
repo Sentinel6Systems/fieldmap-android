@@ -74,6 +74,19 @@ makes Kotlin classes of them (package `org.meshtastic.proto`). The first build n
 To use a newer release, change `meshtasticVersion` and `meshtasticSha256` (`sha256sum` of the release's
 `.tar.gz`), build, run the unit tests, and test with a real radio.
 
+## Codec 2
+
+Push-to-talk's Voice Quality Low and Minimum use [Codec 2](https://github.com/drowe67/codec2) (LGPL-2.1). The
+repository does not contain it. The Gradle task `codec2Get` downloads the release named in `app/build.gradle.kts`
+(`codec2Version`), checks its SHA-256 (`codec2Sha256`), and keeps it in `~/.gradle/fieldmap/`, so that later builds
+work without internet access. `codec2Unpack` takes its C sources and codebooks. `codec2Generate` makes the
+codebook tables (in Gradle; Codec 2's own build compiles a small program for that) and `codec2/version.h`. The
+NDK (`app/src/main/cpp/Android.mk`) then builds only the speech codec, with the JNI wrapper `codec2_jni.c`, into
+`libfmcodec2.so` for arm64-v8a, armeabi-v7a and x86_64. `codec2Assets` puts its licence into the APK.
+
+To use a newer release, change `codec2Version` and `codec2Sha256`, build, run the unit tests, and try Low and
+Minimum on two devices.
+
 ## Release builds
 
 A release build is signed with your own key, which never goes into the repository. Keep the keystore and a

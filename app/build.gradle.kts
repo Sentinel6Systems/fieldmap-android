@@ -1,4 +1,5 @@
 import java.security.MessageDigest
+import java.util.Locale
 import java.util.Properties
 
 plugins {
@@ -22,7 +23,13 @@ android {
         targetSdk = 35
         versionCode = 29
         versionName = "0.9.11"
+        // Push-to-talk's Codec2 (codec2/ below), built for the processor types the NetBird library has.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+        externalNativeBuild { ndkBuild { arguments("CODEC2_DIR=" + layout.buildDirectory.dir("codec2").get().asFile.path) } }
     }
+
+    ndkVersion = "28.2.13676358"
+    externalNativeBuild { ndkBuild { path = file("src/main/cpp/Android.mk") } }
 
     signingConfigs {
         if (signing.isNotEmpty()) create("release") {
@@ -172,6 +179,102 @@ android.sourceSets.getByName("main") {
     assets.srcDir(brouterAssets)
 }
 tasks.named("preBuild") { dependsOn(brouterUnpack, brouterAssetsUnpack) }
+
+// Push-to-talk's low-bitrate voice (voice/Codec2.kt): Codec 2 (LGPL-2.1), its C sources at the release
+// pinned here and checked against its SHA-256, built for the app by the NDK (src/main/cpp/Android.mk).
+// Only the speech codec is built, not FreeDV or the modems. The repository holds none of Codec 2's files.
+// The archive is kept in Gradle's own folder, so that a build after the first works without a network.
+val codec2Version = "1.2.0"
+val codec2Sha256 = "cbccae52b2c2ecc5d2757e407da567eb681241ff8dadce39d779a7219dbcf449"
+val codec2Archive = File(gradle.gradleUserHomeDir, "fieldmap/codec2-$codec2Version.tar.gz")
+val codec2Get = tasks.register("codec2Get") {
+    outputs.file(codec2Archive)
+    doLast {
+        fun sha256(f: File) = MessageDigest.getInstance("SHA-256").digest(f.readBytes()).joinToString("") { "%02x".format(it) }
+        if (codec2Archive.isFile && sha256(codec2Archive) == codec2Sha256) return@doLast
+        codec2Archive.parentFile.mkdirs()
+        uri("https://github.com/drowe67/codec2/archive/refs/tags/$codec2Version.tar.gz").toURL().openStream().use { input ->
+            codec2Archive.outputStream().use { input.copyTo(it) }
+        }
+        val got = sha256(codec2Archive)
+        if (got != codec2Sha256) {
+            codec2Archive.delete()
+            throw GradleException("Codec 2 $codec2Version: SHA-256 is $got, expected $codec2Sha256")
+        }
+    }
+}
+val codec2Dir = layout.buildDirectory.dir("codec2")
+val codec2Unpack = tasks.register<Sync>("codec2Unpack") {
+    dependsOn(codec2Get)
+    from(tarTree(resources.gzip(codec2Archive))) {
+        include("*/src/*.c", "*/src/*.h", "*/src/codebook/*.txt", "*/COPYING")
+        eachFile { path = path.substringAfter("/") }
+    }
+    includeEmptyDirs = false
+    into(codec2Dir)
+}
+// Codec 2's build makes C tables from its codebook files with a small program of its own; the same is
+// done here, in Gradle, so that the build needs no compiler for this computer. The tables, as in
+// Codec 2's src/CMakeLists.txt: (file made, table name, codebook files).
+val codec2Tables = listOf(
+    Triple("codebook.c", "lsp_cb", (1..10).map { "lsp$it.txt" }),
+    Triple("codebookd.c", "lsp_cbd", (1..10).map { "dlsp$it.txt" }),
+    Triple("codebookjmv.c", "lsp_cbjmv", (1..3).map { "lspjmv$it.txt" }),
+    Triple("codebookge.c", "ge_cb", listOf("gecb.txt")),
+    Triple("codebooknewamp1.c", "newamp1vq_cb", listOf("train_120_1.txt", "train_120_2.txt")),
+    Triple("codebooknewamp1_energy.c", "newamp1_energy_cb", listOf("newamp1_energy_q.txt")),
+    Triple("codebooknewamp2.c", "newamp2vq_cb", listOf("codes_450.txt")),
+    Triple("codebooknewamp2_energy.c", "newamp2_energy_cb", listOf("newamp2_energy_q.txt")),
+)
+val codec2Generate = tasks.register("codec2Generate") {
+    dependsOn(codec2Unpack)
+    val dir = codec2Dir
+    inputs.dir(dir.map { it.dir("src/codebook") })
+    outputs.dir(layout.buildDirectory.dir("codec2/gen"))
+    doLast {
+        val src = dir.get().dir("src").asFile
+        val gen = dir.get().dir("gen").asFile.apply { mkdirs() }
+        // A number as Codec 2's generator reads it (strtod), "#" to the end of a line being a comment.
+        val number = Regex("-?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?")
+        for ((out, table, files) in codec2Tables) {
+            val text = StringBuilder("/* Made by Fieldmap's build from Codec 2's codebook files (LGPL-2.1, see COPYING). */\n\n#include \"defines.h\"\n\n")
+            val books = files.map { name ->
+                val values = File(src, "codebook/$name").readLines().flatMap { line -> number.findAll(line.substringBefore('#')).map { it.value }.toList() }
+                val k = values[0].toDouble().toInt()
+                val m = values[1].toDouble().toInt()
+                Triple(k, m, values.drop(2).take(k * m).map { it.toFloat() }.also { check(it.size == k * m) { "$name: $k x $m values expected" } })
+            }
+            books.forEachIndexed { i, (k, _, cb) ->
+                text.append("static float codes$i[] = {\n")
+                cb.chunked(k).forEachIndexed { r, row -> text.append(row.joinToString(",") { "  %.6g".format(Locale.ROOT, it.toDouble()) }).append(if ((r + 1) * k < cb.size) ",\n" else "\n") }
+                text.append("};\n")
+            }
+            text.append("\nconst struct lsp_codebook $table[] = {\n")
+            books.forEachIndexed { i, (k, m, _) -> text.append("  { $k, ${Math.round(Math.log(m.toDouble()) / Math.log(2.0))}, $m, codes$i },\n") }
+            text.append("  { 0, 0, 0, 0 }\n};\n")
+            File(gen, out).writeText(text.toString())
+        }
+        // codec2.h includes <codec2/version.h>, which Codec 2's own build makes.
+        File(gen, "codec2").mkdirs()
+        File(gen, "codec2/version.h").writeText("#ifndef CODEC2_HAVE_VERSION\n#define CODEC2_HAVE_VERSION\n" +
+            "#define CODEC2_VERSION_MAJOR 1\n#define CODEC2_VERSION_MINOR 2\n#define CODEC2_VERSION_PATCH 0\n#define CODEC2_VERSION \"$codec2Version\"\n#endif\n")
+    }
+}
+// Codec 2's licence goes into the APK with it.
+val codec2Assets = layout.buildDirectory.dir("codec2-assets")
+val codec2AssetsUnpack = tasks.register<Sync>("codec2Assets") {
+    dependsOn(codec2Get)
+    from(tarTree(resources.gzip(codec2Archive))) {
+        include("*/COPYING")
+        eachFile { path = "codec2/COPYING.txt" }
+    }
+    includeEmptyDirs = false
+    into(codec2Assets)
+}
+android.sourceSets.getByName("main") { assets.srcDir(codec2Assets) }
+tasks.named("preBuild") { dependsOn(codec2AssetsUnpack) }
+// The NDK build reads the sources when it is set up: they must be there before.
+tasks.configureEach { if (name.startsWith("configureNdkBuild") || name.startsWith("buildNdkBuild")) dependsOn(codec2Generate) }
 
 dependencies {
     implementation(files("libs/nblink.aar").builtBy(nblink))
