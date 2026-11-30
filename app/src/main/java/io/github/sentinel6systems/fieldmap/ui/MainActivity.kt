@@ -982,6 +982,22 @@ class MainActivity : AppCompatActivity() {
         val n = routeLines.working
         b.routeStatus.text = "Working out routes: $n leg${if (n == 1) "" else "s"} to go"
         b.routeStatus.visibility = if (n > 0) View.VISIBLE else View.GONE
+        if (n > 0) placeRouteStatus()
+    }
+
+    /** How far up from the foot of the map the route status sits: above the panel, else above the scale and credits. */
+    private var routeStatusBase = 0
+
+    /** The push-to-talk button over the map (Comms, PushToTalk.kt), found by its description once it is there. */
+    private var pttButton: View? = null
+
+    /** The route status, above what is at the foot of the map, and above the push-to-talk button while it shows (it is at the same height). */
+    private fun placeRouteStatus() {
+        val ptt = pttButton ?: ArrayList<View>().also { b.root.findViewsWithText(it, "Push-to-Talk", View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION) }
+            .firstOrNull { it.parent === b.root }
+            ?.also { pttButton = it; it.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> placeRouteStatus() } }
+        val above = if (ptt != null && ptt.visibility == View.VISIBLE && ptt.height > 0) maxOf(routeStatusBase, b.root.height - ptt.top) else routeStatusBase
+        b.routeStatus.translationY = -above.toFloat() - dp(10)
     }
 
     /* ---------- shared shapes, groups, the grid ---------- */
@@ -1190,8 +1206,9 @@ class MainActivity : AppCompatActivity() {
         b.progress.translationY = top.toFloat()
         b.toast.translationY = top + dp(10).toFloat()
         b.toast.translationX = dx
-        // Above the panel, else above the buttons at the foot of the map.
-        b.routeStatus.translationY = -(if (open && !sideways) bottom else h - b.foot.top).toFloat() - dp(10)
+        // Above the panel, else above the buttons at the foot of the map; and above the push-to-talk button.
+        routeStatusBase = if (open && !sideways) bottom else h - b.foot.top
+        placeRouteStatus()
         b.routeStatus.translationX = dx
         // The zoom buttons stay on the map beside or above an open panel, when there is room.
         val gap = dp(12)
