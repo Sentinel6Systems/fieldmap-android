@@ -584,7 +584,7 @@ puts the map in range card mode until you press another bar item:
 **Targets and markers together.** The Range Card shows only the card in use. Navigate's map shows all your cards:
 their targets as numbered dots with their names, the card in use with its locked observation position as a blue
 dot with its rings and limits, and every other card's observation position as a gray square with the card's name
-(no rings or limits). A tap on a target opens it in the Range Card; a tap on a gray square opens that card. Either
+(no rings or limits); the names of their targets show from zoom 13 in, where they leave room for other labels. A tap on a target opens it in the Range Card; a tap on a gray square opens that card. Either
 way that card becomes the one in use. Navigate's markers, routes and shapes show on the Range Card's map;
 a tap on a marker there measures the marker's own place, and **Keep as Target** takes its name. A marker's panel
 has **Add to Range Card**. Each side can hide the other: **Navigation Markers** in the Range Card's panel, and

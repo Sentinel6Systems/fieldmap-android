@@ -565,6 +565,9 @@ class RangeCardUi(private val a: MainActivity) {
             .withFilter(Expression.has("number")))
         add(SymbolLayer("fm-card-label", SOURCE).withProperties(iconImage(Expression.get("tag")), iconAnchor(Property.ICON_ANCHOR_LEFT), iconAllowOverlap(true), iconIgnorePlacement(true))
             .withFilter(Expression.has("tag")))
+        // The names of the other cards' targets (Navigate's map): only from zoom 13 in, and never over other labels.
+        add(SymbolLayer("fm-card-other-label", SOURCE).withProperties(iconImage(Expression.get("name")), iconAnchor(Property.ICON_ANCHOR_LEFT), iconAllowOverlap(false), iconIgnorePlacement(false))
+            .withFilter(Expression.has("name")).apply { minZoom = 13f })
     }
 
     /** The image of that name in the style, made the first time it is asked for. */
@@ -721,7 +724,7 @@ class RangeCardUi(private val a: MainActivity) {
                         addStringProperty("id", t.id)
                         addStringProperty("color", t.color)
                         addStringProperty("number", number(t.number.toString(), t.color).also(used::add))
-                        if (t.name.isNotEmpty()) addStringProperty("tag", image("fm-card-l-name-" + t.name) { labelImage(listOf(t.name), 0xFF111111.toInt()) }.also(used::add))
+                        if (t.name.isNotEmpty()) addStringProperty(if (c.id == card.id) "tag" else "name", image("fm-card-l-name-" + t.name) { labelImage(listOf(t.name), 0xFF111111.toInt()) }.also(used::add))
                     }
                 }
             }
