@@ -1,9 +1,11 @@
 package io.github.sentinel6systems.fieldmap.mesh
 
+import io.github.sentinel6systems.fieldmap.data.CardLink
 import io.github.sentinel6systems.fieldmap.data.Drawings
 import io.github.sentinel6systems.fieldmap.data.Marker
 import io.github.sentinel6systems.fieldmap.data.Message
 import io.github.sentinel6systems.fieldmap.data.MessageStatus
+import io.github.sentinel6systems.fieldmap.mesh.proto.MeshCardItem
 import io.github.sentinel6systems.fieldmap.mesh.proto.MeshDelivered
 import io.github.sentinel6systems.fieldmap.mesh.proto.MeshMarker
 import io.github.sentinel6systems.fieldmap.mesh.proto.MeshMessage
@@ -58,6 +60,7 @@ object MeshCodec {
      */
     fun marker(m: Marker): ByteArray? {
         if (m.route != null) return route(m, m.route)
+        if (m.card != null) return cardItem(m, m.card)
         val body = MeshMarker(
             id = m.id, lat = degrees(m.lat), lon = degrees(m.lon), label = m.label, color = rgb(m.color),
             updated = (ShareJson.millis(m.updated) / 1000).toInt(), by_ = if (m.by.isEmpty()) ByteString.EMPTY else uidBytes(m.by),
@@ -90,6 +93,45 @@ object MeshCodec {
             options = options, alternative = r.alternative.takeIf { it in 1..3 } ?: 0, avoid = avoid,
         )))
         return listOf(m.label to r.avoid, m.label to "", "" to "").firstNotNullOfOrNull { (label, avoid) -> encode(label, avoid).takeIf { it.size <= MAX_PAYLOAD } }
+    }
+
+    /**
+     * A range card's item (Marker.card) as `card_item`, which apps from before it skip. Never more than one
+     * packet: its name is cut, letter by letter, until it fits (a name of many emoji); null when even no name does not fit.
+     */
+    private fun cardItem(m: Marker, c: CardLink): ByteArray? {
+        fun tenths(v: Double?) = v?.let { Math.round(((it % 360 + 360) % 360) * 10).toInt() % 3600 }
+        fun encode(label: String) = MeshMessage.ADAPTER.encode(MeshMessage(card_item = MeshCardItem(
+            id = uidBytes(m.id), card = uidBytes(c.card), lat = degrees(m.lat), lon = degrees(m.lon), label = label, color = rgb(m.color),
+            updated = (ShareJson.millis(m.updated) / 1000).toInt(), by_ = if (m.by.isEmpty()) ByteString.EMPTY else uidBytes(m.by),
+            number = c.number, measured = c.measured?.let { Math.round(it * 10).toInt().coerceAtLeast(1) }, located = c.located,
+            left = tenths(c.left), right = tenths(c.right), facing = tenths(c.facing),
+            wind_speed = Math.round(c.windSpeed * 100).toInt().coerceAtLeast(0), wind_from = Math.round((c.windFrom % 360 + 360) % 360).toInt() % 360,
+            last_number = c.lastNumber,
+        )))
+        var label = m.label
+        while (true) {
+            encode(label).takeIf { it.size <= MAX_PAYLOAD }?.let { return it }
+            if (label.isEmpty()) return null
+            // One letter less, never half of an emoji.
+            label = label.dropLast(if (label.length >= 2 && label[label.length - 1].isLowSurrogate()) 2 else 1)
+        }
+    }
+
+    /** A range card's item heard over the mesh. */
+    fun change(i: MeshCardItem): MeshMarkerChange? {
+        val id = uidText(i.id) ?: return null
+        val card = uidText(i.card) ?: return null
+        val lat = i.lat / 1e7
+        val lon = i.lon / 1e7
+        if (abs(lat) > 90 || abs(lon) > 180) return null
+        val at = ShareJson.time((i.updated.toLong() and 0xffffffffL) * 1000)
+        fun bearing(v: Int?) = v?.takeIf { it in 0 until 3600 }?.div(10.0)
+        val link = CardLink(card, i.number.coerceIn(0, 9999), i.measured?.takeIf { it > 0 }?.div(10.0), i.located,
+            bearing(i.left), bearing(i.right), bearing(i.facing), (i.wind_speed / 100.0).coerceIn(0.0, 100.0), Math.floorMod(i.wind_from, 360).toDouble(),
+            i.last_number.coerceIn(0, 9999))
+        return MeshMarkerChange(id, Marker(id, lat, lon, i.label.filterNot { it.isISOControl() }.trim().take(Drawings.MAX_LABEL),
+            "#%06x".format(i.color and 0xffffff), shared = true, updated = at, by = uidText(i.by_).orEmpty(), card = link), at)
     }
 
     /** A route's type as a number on the mesh: its place here (a number not known here: straight). */

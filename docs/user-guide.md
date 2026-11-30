@@ -406,7 +406,8 @@ sending. Tap one to see its **Shared Location**: name, last update, position, di
 server's map) then has it and can change or delete it; the last change wins. Untick to keep it on your device only.
 Deleting a shared item asks first and removes it everywhere. Shared items stay on the device when you're offline,
 and changes you make offline are sent when the connection returns. With a paired mesh radio, markers, arrows and
-routes also go over the mesh (shapes do not).
+routes also go over the mesh (shapes do not). A range card is shared the same way, from its own panel (see
+[Range card](#range-card)).
 
 **Battery:** in the background the app sends your location about three times a minute when you move and once a
 minute when you don't, and turns the GPS off in between.
@@ -543,7 +544,8 @@ puts the map in range card mode until you press another bar item:
   **Delete Target** removes it (its number is not used again).
 - **Measured Range**: type what a rangefinder reads for a target. Its correction then uses that range, not the
   map's. Empty the field to go back to the map's range.
-- **Move**: press it in a target's panel, then tap the target's new place.
+- **Move**: press it in a target's panel, then tap the target's new place. A **Measured Range** it had is cleared:
+  it was for the old place.
 - **Color**: under **Details**, choose the target's color from the markers' twelve. Its dot on the map, its title
   in the panel and its dot in the list take it. A new target is red.
 - **Touch and hold** the map for **Target** (kept at once) or **Observation Position**.
@@ -591,6 +593,16 @@ The card's panel holds what all targets share:
   where it lies), with the table under it: number, description, direction, range, elevation, wind and notes.
 - **Export File** and **Import File**: a card as a file, for another phone or as a copy. An imported card comes in
   as a new card; it never changes one you have.
+
+**Sharing a card.** Tick **Share with All Devices** in the card's panel. The card then goes to every device of your
+server, and over the mesh with a paired mesh radio, the way a shared marker does: everyone has it in their list of
+cards and can change it or delete it, and the last change wins. What is shared: the card's name, its observation
+position (when it is locked), its sector and wind, and each target with its number, name, color and measured range.
+Each device keeps its own rifle, load and weather, so the corrections are worked out on each phone for its own
+rifle. Untick to keep the card on your device only. **Delete Card** on a shared card deletes it on all devices.
+Two people adding a target at the same moment can give two targets the same number. Over the mesh each target
+is one message, sent about every 15 seconds, so a big card takes a few minutes to reach everyone. Older versions of
+the app show shared targets as plain markers; editing one there can drop it from the card.
 
 Without a rifle and load the card shows ranges and directions only. Without terrain heights for the area (an
 offline area brings them), a target says **Level ground assumed**. The cards and their targets are saved on the phone. The line of sight is checked from an eye 1 ft above the ground to a point 2 ft

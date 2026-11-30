@@ -20,6 +20,7 @@ message MeshMessage {
     MeshMarker arrow = 5;
     // A route, apart for the same reason. Deleting one goes as a deleted `marker`.
     MeshRoute route = 6;
+    MeshCardItem card_item = 7;  // apps from before range card sharing skip it
   }
 }
 
@@ -96,4 +97,26 @@ message MeshDelivered {
   bytes to = 1;              // the uid of the device that sent them
   repeated string ids = 2;
   bytes by = 3;              // the uid of the device that has them (empty: the one they were for)
+}
+
+// An item of a shared range card: the card itself (number 0) or one of its targets. Deleted, it goes
+// as a MeshMarker with deleted set, by its id, as any shared marker.
+message MeshCardItem {
+  bytes id = 1;              // the item's id: 16 bytes for a UUID, else its text (as uid in MeshPosition)
+  bytes card = 2;            // the card's id, the same way
+  sfixed32 lat = 3;          // degrees * 1e7: the target, or the card's observation position
+  sfixed32 lon = 4;
+  string label = 5;          // the target's or the card's name
+  uint32 color = 6;          // 0xRRGGBB: the target's dot
+  uint32 updated = 7;        // seconds since 1970
+  bytes by = 8;              // the uid of the device that changed it last (as in MeshPosition)
+  uint32 number = 9;         // the target's number; 0: the card itself
+  optional uint32 measured = 10;  // a target's range from a rangefinder, decimeters
+  bool located = 11;         // the card: lat and lon are its observation position
+  optional uint32 left = 12;      // the card's sector, true bearings in tenths of a degree
+  optional uint32 right = 13;
+  optional uint32 facing = 14;
+  uint32 wind_speed = 15;    // the card's wind, cm/s
+  uint32 wind_from = 16;     // degrees true
+  uint32 last_number = 17;   // the highest target number given on the card
 }

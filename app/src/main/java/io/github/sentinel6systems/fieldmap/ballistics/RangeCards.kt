@@ -1,5 +1,7 @@
 package io.github.sentinel6systems.fieldmap.ballistics
 
+import io.github.sentinel6systems.fieldmap.data.CardLink
+import io.github.sentinel6systems.fieldmap.data.Marker
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -19,6 +21,9 @@ data class CardTarget(
     val measured: Double? = null,
     /** The colour of its dot on the map and of its title, "#rrggbb": one of the markers' colours. */
     val color: String = DEFAULT_COLOR,
+    /** On a shared card: when it was last changed (UTC, ISO 8601) and by which device; "" otherwise. */
+    val updated: String = "",
+    val by: String = "",
 ) {
     companion object {
         /** Red, as the markers' first colour. */
@@ -39,6 +44,8 @@ data class CardTarget(
  * @property left the sector's left limit, a true bearing from the observation position; null: no limits.
  * @property right the sector's right limit.
  * @property facing where the position looks, the middle of the sector: "up" on the card. Null: not set, north is up.
+ * @property shared shared with the other devices of the server (and the mesh), as a shared marker is.
+ * @property updated on a shared card: when its own values were last changed, and `by` which device; "" while not known.
  */
 data class RangeCard(
     val id: String = UUID.randomUUID().toString(),
@@ -53,6 +60,9 @@ data class RangeCard(
     val left: Double? = null,
     val right: Double? = null,
     val facing: Double? = null,
+    val shared: Boolean = false,
+    val updated: String = "",
+    val by: String = "",
 ) {
     val locked get() = lockLat != null && lockLon != null
 
@@ -131,9 +141,49 @@ class RangeCardStore(private val file: File?) {
     /** The card in use; the first one is made when it is asked for. */
     val card: RangeCard get() = cards.firstOrNull { it.id == active } ?: cards.firstOrNull() ?: RangeCard().also { cards = listOf(it); active = it.id }
 
+    /**
+     * A card changed here (or deleted: `after` null), as it was before: for a shared card, the other
+     * devices are to hear of it. Not called for what came from them (`takeShared`) or for `stamp`.
+     */
+    var onChange: ((before: RangeCard, after: RangeCard?) -> Unit)? = null
+
     fun put(c: RangeCard) {
-        cards = if (cards.any { it.id == c.id }) cards.map { if (it.id == c.id) c else it } else cards + c
+        val before = cards.firstOrNull { it.id == c.id }
+        cards = if (before != null) cards.map { if (it.id == c.id) c else it } else cards + c
         active = c.id
+        save()
+        if (before != null && before != c) onChange?.invoke(before, c)
+    }
+
+    /** A card as the sharing left it (its items' times and devices): the card in use stays, nobody is told. */
+    fun stamp(c: RangeCard) {
+        if (cards.none { it.id == c.id }) return
+        cards = cards.map { if (it.id == c.id) c else it }
+        save()
+    }
+
+    /**
+     * The shared cards as the server and the mesh have them now: every shared card here is replaced
+     * by these (one not among them was deleted elsewhere). What is this phone's own about a card stays:
+     * when its weather was updated. The card in use stays when it is still here.
+     */
+    fun takeShared(shared: List<RangeCard>) {
+        val byId = shared.associateBy { it.id }
+        val out = ArrayList<RangeCard>()
+        for (c in cards) {
+            if (!c.shared) { out += c; continue }
+            byId[c.id]?.let { out += it.copy(weatherAt = c.weatherAt) }
+        }
+        for (c in shared) if (out.none { it.id == c.id }) out += c
+        if (out == cards) return
+        cards = out
+        save()
+    }
+
+    /** Another server: a shared card stays here as this phone's own. */
+    fun unshareAll() {
+        if (cards.none { it.shared }) return
+        cards = cards.map { if (it.shared) CardShare.unshared(it) else it }
         save()
     }
 
@@ -153,13 +203,15 @@ class RangeCardStore(private val file: File?) {
 
     /** A card goes, with its targets; the first of the others is then in use, or a new empty card after the last one. */
     fun remove(id: String) {
+        val before = cards.firstOrNull { it.id == id }
         cards = cards.filter { it.id != id }.ifEmpty { listOf(RangeCard()) }
         if (cards.none { it.id == active }) active = cards.first().id
         save()
+        before?.let { onChange?.invoke(it, null) }
     }
 
     /** One card as a file: for another phone, or as a copy to keep. */
-    fun export(c: RangeCard): String = JSONObject().put("type", FILE_TYPE).put("version", 1).put("card", cardJson(c)).toString(1)
+    fun export(c: RangeCard): String = JSONObject().put("type", FILE_TYPE).put("version", 1).put("card", cardJson(CardShare.unshared(c))).toString(1)
 
     /**
      * A card from a file, as a new card in use: it gets ids of its own, so the same file read twice gives
@@ -169,7 +221,7 @@ class RangeCardStore(private val file: File?) {
         val o = JSONObject(text)
         if (o.optString("type") != FILE_TYPE) return null
         val c = cardFrom(o.getJSONObject("card"))
-        c.copy(id = UUID.randomUUID().toString(), targets = c.targets.map { it.copy(id = UUID.randomUUID().toString()) }).also(::put)
+        CardShare.unshared(c).let { u -> u.copy(id = UUID.randomUUID().toString(), targets = u.targets.map { it.copy(id = UUID.randomUUID().toString()) }) }.also(::put)
     }.getOrNull()
 
     fun putTarget(t: CardTarget) { val c = card; put(c.copy(targets = c.targets.map { if (it.id == t.id) t else it })) }
@@ -189,17 +241,18 @@ class RangeCardStore(private val file: File?) {
         .put("lockLat", c.lockLat ?: JSONObject.NULL).put("lockLon", c.lockLon ?: JSONObject.NULL)
         .put("windSpeed", c.windSpeed).put("windFrom", c.windFrom).put("weatherAt", c.weatherAt).put("lastNumber", c.lastNumber)
         .put("left", c.left ?: JSONObject.NULL).put("right", c.right ?: JSONObject.NULL).put("facing", c.facing ?: JSONObject.NULL)
+        .put("shared", c.shared).put("updated", c.updated).put("by", c.by)
         .put("targets", JSONArray().apply {
             c.targets.forEach {
                 put(JSONObject().put("id", it.id).put("number", it.number).put("name", it.name).put("lat", it.lat).put("lon", it.lon)
-                    .put("measured", it.measured ?: JSONObject.NULL).put("color", it.color))
+                    .put("measured", it.measured ?: JSONObject.NULL).put("color", it.color).put("updated", it.updated).put("by", it.by))
             }
         })
 
     private fun cardFrom(o: JSONObject): RangeCard {
         val targets = o.optJSONArray("targets")?.let { a ->
             (0 until a.length()).mapNotNull { i -> runCatching { a.getJSONObject(i).let { CardTarget(it.getString("id"), it.getInt("number"), it.optString("name"), it.getDouble("lat"), it.getDouble("lon"), num(it, "measured"),
-                    it.optString("color").takeIf { c -> COLOR.matches(c) } ?: CardTarget.DEFAULT_COLOR) } }.getOrNull() }
+                    it.optString("color").takeIf { c -> COLOR.matches(c) } ?: CardTarget.DEFAULT_COLOR, it.optString("updated"), it.optString("by")) } }.getOrNull() }
         }.orEmpty()
         return RangeCard(
             o.getString("id"), o.optString("name", "Range Card"), targets,
@@ -207,6 +260,7 @@ class RangeCardStore(private val file: File?) {
             o.optDouble("windSpeed", 0.0), o.optDouble("windFrom", 270.0), o.optLong("weatherAt", 0),
             maxOf(o.optInt("lastNumber", 0), targets.maxOfOrNull { it.number } ?: 0),
             num(o, "left"), num(o, "right"), num(o, "facing"),
+            o.optBoolean("shared"), o.optString("updated"), o.optString("by"),
         )
     }
 
@@ -215,5 +269,71 @@ class RangeCardStore(private val file: File?) {
     companion object {
         const val FILE_TYPE = "fieldmap-rangecard"
         private val COLOR = Regex("#[0-9a-fA-F]{6}")
+    }
+}
+
+/**
+ * A shared range card as shared markers (Marker.card), so that it travels the markers' own way, through
+ * the server and the mesh (ui/Sharing.kt, mesh/MeshShare.kt): one item for the card itself (its name,
+ * observation position, sector and wind), with the card's id, and one for each target, with the target's.
+ */
+object CardShare {
+    /**
+     * A card's items. The card's own item only once its values are known here (`updated` set), or when
+     * `head`: a card heard of only by its targets so far does not send a card item made up here.
+     */
+    fun items(c: RangeCard, head: Boolean = c.updated.isNotEmpty()): List<Marker> {
+        val out = ArrayList<Marker>()
+        if (head) {
+            // Without a locked position the card item sits at a target, so that the map in the browser has it near the card.
+            val at = if (c.locked) c.lockLat!! to c.lockLon!! else c.targets.minByOrNull { it.number }?.let { it.lat to it.lon } ?: (0.0 to 0.0)
+            out += Marker(c.id, at.first, at.second, c.name, CardTarget.DEFAULT_COLOR, c.shared, c.updated, c.by,
+                card = CardLink(c.id, 0, null, c.locked, c.left, c.right, c.facing, c.windSpeed, c.windFrom, c.lastNumber))
+        }
+        for (t in c.targets) out += Marker(t.id, t.lat, t.lon, t.name, t.color, c.shared, t.updated, t.by, card = CardLink(c.id, t.number, t.measured))
+        return out
+    }
+
+    /** What an item says changed here, apart from when and by whom. */
+    fun same(a: Marker, b: Marker) = a.copy(updated = "", by = "") == b.copy(updated = "", by = "")
+
+    /** The card with an item as the sharing left it: when it was changed and by whom. */
+    fun stamp(c: RangeCard, item: Marker): RangeCard =
+        if (item.id == c.id) c.copy(updated = item.updated, by = item.by)
+        else c.copy(targets = c.targets.map { if (it.id == item.id) it.copy(updated = item.updated, by = item.by) else it })
+
+    /**
+     * A target that moved keeps no range from a rangefinder: that was for the old place. This app clears it
+     * on Move; an app from before range cards moves the item and leaves the card's values as they were.
+     * Moved: more than MOVED metres (the mesh rounds a place to about 1 cm, the server not at all).
+     */
+    fun stale(before: CardTarget, now: CardTarget): CardTarget =
+        if (now.measured != null && now.measured == before.measured && Geodesy.inverse(before.lat, before.lon, now.lat, now.lon).distance > MOVED) now.copy(measured = null) else now
+
+    private const val MOVED = 2.0
+
+    /** The card as this phone's own: not shared, no times. */
+    fun unshared(c: RangeCard) = c.copy(shared = false, updated = "", by = "", targets = c.targets.map { it.copy(updated = "", by = "") })
+
+    /**
+     * The shared cards from the items the server and the mesh have now, with what `have` (the cards
+     * here) knows of a card whose own item has not come yet. A card some of whose items were refused
+     * (no longer shared) is this phone's own from then on.
+     */
+    fun cards(items: List<Marker>, have: List<RangeCard>): List<RangeCard> = items.filter { it.card != null }.groupBy { it.card!!.card }.map { (id, list) ->
+        val head = list.firstOrNull { it.card!!.isCard }
+        val link = head?.card
+        val before = have.firstOrNull { it.id == id }
+        val targets = list.filter { !it.card!!.isCard }.map { CardTarget(it.id, it.card!!.number, it.label, it.lat, it.lon, it.card.measured, it.color, it.updated, it.by) }
+            .map { t -> before?.targets?.firstOrNull { it.id == t.id }?.let { b -> stale(b, t) } ?: t }
+            .sortedBy { it.number }
+        val base = before ?: RangeCard(id = id, name = "Shared Card")
+        val c = if (head != null && link != null) base.copy(
+            name = head.label.ifEmpty { "Shared Card" }, lockLat = head.lat.takeIf { link.located }, lockLon = head.lon.takeIf { link.located },
+            left = link.left, right = link.right, facing = link.facing, windSpeed = link.windSpeed, windFrom = link.windFrom,
+            updated = head.updated, by = head.by,
+        ) else base
+        val card = c.copy(targets = targets, lastNumber = maxOf(link?.lastNumber ?: 0, c.lastNumber, targets.maxOfOrNull { it.number } ?: 0), shared = true)
+        if (list.all { it.shared }) card else unshared(card)
     }
 }

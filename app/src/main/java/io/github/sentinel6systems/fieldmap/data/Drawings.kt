@@ -23,6 +23,8 @@ data class Marker(
     val route: PlannedRoute? = null,
     val track: RecordedTrack? = null,
     val group: String = "",
+    /** A shared range card's item (ui/RangeCardUi.kt): kept with the range cards, never among the markers. */
+    val card: CardLink? = null,
 ) {
     val isArrow get() = endLat != null && endLon != null
     val isRoute get() = route != null
@@ -37,6 +39,27 @@ data class Marker(
     /** This route with other points (at least one); its `lat`/`lon` go with the first. */
     fun withPoints(points: List<Pair<Double, Double>>) =
         copy(lat = points[0].first, lon = points[0].second, route = route?.copy(points = points) ?: PlannedRoute(points))
+}
+
+/**
+ * What makes a shared marker an item of a range card: the card itself (`number` 0, at its observation
+ * position when `located`, else at a target or 0, 0), or one of its targets. Shared through the server
+ * and the mesh as markers are; the marker's label is the card's or the target's name, its color the target's.
+ * Directions are true bearings in degrees, `measured` and `windSpeed` metres and m/s.
+ */
+data class CardLink(
+    val card: String,
+    val number: Int = 0,
+    val measured: Double? = null,
+    val located: Boolean = false,
+    val left: Double? = null,
+    val right: Double? = null,
+    val facing: Double? = null,
+    val windSpeed: Double = 0.0,
+    val windFrom: Double = 270.0,
+    val lastNumber: Int = 0,
+) {
+    val isCard get() = number == 0
 }
 
 /**
@@ -114,13 +137,19 @@ object Drawings {
      * line: a route's line as it is drawn (for other software); without it, its points.
      */
     fun feature(m: Marker, sharing: Boolean = false, line: List<Pair<Double, Double>>? = null): JSONObject {
-        val kind = when { m.isTrack -> "track"; m.isRoute -> "route"; m.isArrow -> "arrow"; else -> "marker" }
+        val kind = when { m.isTrack -> "track"; m.isRoute -> "route"; m.isArrow -> "arrow"; m.card != null -> if (m.card.isCard) "range-card" else "range-target"; else -> "marker" }
         val fieldmap = JSONObject().put("kind", kind).put("label", m.label).put("color", m.color).put("id", m.id)
         if (m.group.isNotEmpty()) fieldmap.put("group", m.group)
         val properties = JSONObject().put("name", m.label).put("stroke", m.color).put("marker-color", m.color).put("fieldmap", fieldmap)
         if (sharing && m.shared) {
             fieldmap.put("shared", true)
             properties.put("by", m.by).put("updated", m.updated)
+        }
+        // A range card's own values, beside "fieldmap", flat: the server takes one level of objects of plain values there.
+        m.card?.let { c ->
+            properties.put("card", JSONObject().put("card", c.card).put("number", c.number).put("measured", c.measured ?: JSONObject.NULL)
+                .put("located", c.located).put("left", c.left ?: JSONObject.NULL).put("right", c.right ?: JSONObject.NULL).put("facing", c.facing ?: JSONObject.NULL)
+                .put("windSpeed", c.windSpeed).put("windFrom", c.windFrom).put("lastNumber", c.lastNumber))
         }
         fun positions(points: List<Pair<Double, Double>>) = JSONArray().apply { for ((lat, lon) in points) put(JSONArray().put(lon).put(lat)) }
         // An arrow is a line of two points, from its start to its head, as the print tool writes it.
@@ -196,7 +225,8 @@ object Drawings {
             val shared = fm?.optBoolean("shared") == true
             when (g?.optString("type")) {
                 "Point" -> point(coords)?.let {
-                    markers += Marker(id ?: newId(), it.first, it.second, name, color, shared, if (shared) p.optString("updated") else "", if (shared) p.optString("by") else "")
+                    markers += Marker(id ?: newId(), it.first, it.second, name, color, shared, if (shared) p.optString("updated") else "", if (shared) p.optString("by") else "",
+                        card = cardLink(p.optJSONObject("card")))
                 } ?: skipped++
                 "MultiPoint" -> for (i in 0 until (coords?.length() ?: 0)) {
                     point(coords?.optJSONArray(i))?.let { markers += Marker(newId(), it.first, it.second, name, color) } ?: skipped++
@@ -217,6 +247,18 @@ object Drawings {
             if (group.isNotEmpty()) for (i in before until markers.size) markers[i] = markers[i].copy(group = group)
         }
         return Loaded(markers, skipped, data.optJSONObject("fieldmap")?.optString("format") == FORMAT)
+    }
+
+    /** A range card's values from a feature's "card"; null when there is none, or it names no card. */
+    private fun cardLink(o: JSONObject?): CardLink? {
+        o ?: return null
+        val card = (o.opt("card") as? String)?.takeIf { Regex("^[A-Za-z0-9-]{8,64}$").matches(it) } ?: return null
+        fun num(key: String) = if (o.isNull(key)) null else o.optDouble(key).takeIf { !it.isNaN() && !it.isInfinite() }
+        // Turned into 0 to 360 only when it is not already: the turning itself changes the last digits.
+        fun bearing(key: String) = num(key)?.takeIf { it in -360.0..720.0 }?.let { if (it >= 0 && it < 360) it else (it % 360 + 360) % 360 }
+        return CardLink(card, o.optInt("number", 0).coerceIn(0, 9999), num("measured")?.takeIf { it > 0 }, o.optBoolean("located"),
+            bearing("left"), bearing("right"), bearing("facing"), num("windSpeed")?.coerceIn(0.0, 100.0) ?: 0.0, bearing("windFrom") ?: 270.0,
+            o.optInt("lastNumber", 0).coerceIn(0, 9999))
     }
 
     /** A group's name as the map in the browser keeps it: one space for any run of spaces, trimmed, cut to MAX_GROUP; "" for none. */

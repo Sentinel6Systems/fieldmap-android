@@ -159,7 +159,7 @@ object MeshShare {
             if ((last == null || now() - last > NEW_AFTER_MS) && Messaging.shown) announceLater()
             onPeers()
         }
-        ((message.marker ?: message.arrow)?.let(MeshCodec::change) ?: message.route?.let(MeshCodec::change))?.let { change ->
+        ((message.marker ?: message.arrow)?.let(MeshCodec::change) ?: message.route?.let(MeshCodec::change) ?: message.card_item?.let(MeshCodec::change))?.let { change ->
             if (change.marker?.by == prefs.uid) return@let
             markersHeard[change.id] = now()
             onMarker?.invoke(change) ?: inbox.add(change)

@@ -16,6 +16,7 @@ import androidx.lifecycle.lifecycleScope
 import io.github.sentinel6systems.fieldmap.R
 import io.github.sentinel6systems.fieldmap.ballistics.AngleUnit
 import io.github.sentinel6systems.fieldmap.ballistics.Calculator
+import io.github.sentinel6systems.fieldmap.ballistics.CardShare
 import io.github.sentinel6systems.fieldmap.ballistics.CardTarget
 import io.github.sentinel6systems.fieldmap.ballistics.CorrectionUnits
 import io.github.sentinel6systems.fieldmap.ballistics.Dial
@@ -26,6 +27,7 @@ import io.github.sentinel6systems.fieldmap.ballistics.RangeCard
 import io.github.sentinel6systems.fieldmap.ballistics.RangeCardStore
 import io.github.sentinel6systems.fieldmap.ballistics.Solution
 import io.github.sentinel6systems.fieldmap.ballistics.Warning
+import io.github.sentinel6systems.fieldmap.data.Marker
 import io.github.sentinel6systems.fieldmap.geo.Utm
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -80,7 +82,7 @@ import kotlin.math.min
  * The targets also show on Navigate's map (Navigate › Map › Layers), and Navigate's markers on this one.
  */
 class RangeCardUi(private val a: MainActivity) {
-    val store = RangeCardStore(File(a.filesDir, "rangecards.json"))
+    val store = RangeCardStore(File(a.filesDir, "rangecards.json")).also { it.onChange = ::changedHere }
     private val bal get() = a.ballistics
     private val f get() = bal.f
 
@@ -202,7 +204,8 @@ class RangeCardUi(private val a: MainActivity) {
             Ask.MOVE -> {
                 val t = store.card.targets.firstOrNull { it.id == selected }
                 ask = null
-                if (t != null) { store.putTarget(t.copy(lat = at.latitude, lon = at.longitude)); results.remove(t.id); measure(t.id) }
+                // A range from a rangefinder was for the old place.
+                if (t != null) { store.putTarget(t.copy(lat = at.latitude, lon = at.longitude, measured = null)); results.remove(t.id); measure(t.id) }
                 a.panels.rebuild(Screen.RC_TARGET)
                 return draw()
             }
@@ -432,8 +435,11 @@ class RangeCardUi(private val a: MainActivity) {
         draw()
     }
 
-    /** Measures every target again from the position now, or only `only`; in the background, one after the other. */
-    private fun measure(only: String? = null) {
+    /**
+     * Measures every target again from the position now, or only `only`; in the background, one after the
+     * other. Those not measured yet are measured in any case; `again` false: only they.
+     */
+    private fun measure(only: String? = null, again: Boolean = true) {
         val from = position()
         job?.cancel()
         measuredFrom = from
@@ -449,7 +455,7 @@ class RangeCardUi(private val a: MainActivity) {
                 declinationAt = from
                 fill()
             }
-            for ((id, to) in all.filter { only == null || it.first == only || it.first !in results }) {
+            for ((id, to) in all.filter { (again && only == null) || it.first == only || it.first !in results }) {
                 results[id] = bal.shot.compute(from, to)
                 draw()
                 fill()
@@ -791,6 +797,7 @@ class RangeCardUi(private val a: MainActivity) {
             sectorText(card),
         ).joinToString(" "), muted = true, top = 6))
 
+        add(a.check("Share with All Devices", shareDetail(card), card.shared) { on -> share(on) })
         add(a.check("Navigation Markers", "Navigate's markers, routes and shapes on this map. A tap on a marker measures its place.", a.prefs.markersOnCard) {
             a.prefs.markersOnCard = it; a.showNavigation(it); a.panels.rebuild(Screen.RANGE_CARD)
         })
@@ -849,12 +856,84 @@ class RangeCardUi(private val a: MainActivity) {
 
     private fun confirmDeleteCard(card: RangeCard) {
         AlertDialog.Builder(a)
-            .setTitle("Delete Card?")
-            .setMessage("${card.name} and its ${card.targets.size} target${if (card.targets.size == 1) "" else "s"} go from this phone. Export File first to keep a copy.")
+            .setTitle(if (card.shared) "Delete Shared Card?" else "Delete Card?")
+            .setMessage("${card.name} and its ${card.targets.size} target${if (card.targets.size == 1) "" else "s"} go from " +
+                (if (card.shared) "all devices on this server." else "this phone.") + " Export File first to keep a copy.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Delete") { _, _ -> store.remove(card.id); use(store.card.id) }
             .show()
     }
+
+    /* ---------- sharing ---------- */
+
+    /** The shared cards as shared markers, for the sharing's merge and sending (MarkerStore.cardItems). */
+    fun items(): List<Marker> = store.cards.filter { it.shared }.flatMap { CardShare.items(it) }
+
+    /**
+     * A shared card was changed here: what changed of it goes to the other devices (the server and the
+     * mesh), item by item, as a shared marker's change does; a target or the card deleted goes from them.
+     */
+    private fun changedHere(before: RangeCard, after: RangeCard?) {
+        if (!before.shared) return
+        val was = CardShare.items(before, head = true).associateBy { it.id }
+        var c = after?.takeIf { it.shared }
+        if (c != null) for (m in CardShare.items(c, head = true)) {
+            val old = was[m.id]
+            if (old == null || !CardShare.same(old, m)) c = CardShare.stamp(c!!, a.sharing.edited(m))
+        }
+        val now = c?.let { CardShare.items(it, head = true).map { m -> m.id }.toSet() }.orEmpty()
+        for (id in was.keys - now) a.sharing.removed(id)
+        if (c != null && c != after) store.stamp(c)
+    }
+
+    /** Share with All Devices on the card in use, or take it back: it then goes from the others and stays here. */
+    private fun share(on: Boolean) {
+        val card = store.card
+        if (on) {
+            var c = card.copy(shared = true)
+            for (m in CardShare.items(c, head = true)) c = CardShare.stamp(c, a.sharing.edited(m))
+            store.stamp(c)
+        } else {
+            for (m in CardShare.items(card, head = true)) a.sharing.removed(m.id)
+            store.stamp(CardShare.unshared(card))
+        }
+        a.panels.rebuild(Screen.RANGE_CARD)
+    }
+
+    private fun shareDetail(card: RangeCard): String = when {
+        !card.shared -> "Off. This card is only on this device."
+        CardShare.items(card, head = true).any { a.sharing.waiting(it.id) } -> "Waiting to sync with the server."
+        else -> "All devices on this server see this card and its targets and can edit or delete them. Uncheck to keep it on this device only."
+    }
+
+    /**
+     * The shared cards' items as the server and the mesh have them now (MainActivity.sharedMarkers): the
+     * shared cards here follow. What moved is measured again, and the map and the panels show it.
+     */
+    fun shared(list: List<Marker>) {
+        val before = store.card
+        store.takeShared(CardShare.cards(list, store.cards))
+        val now = store.card
+        if (before.shared && store.cards.none { it.id == before.id }) a.toast("Another device deleted the range card ${before.name}.")
+        if (now == before) return draw()
+        // A target deleted elsewhere: its panel closes.
+        if (selected != null && selected != SPOT && now.targets.none { it.id == selected }) {
+            selected = null
+            if (a.panels.screen == Screen.RC_TARGET) a.panels.show(Screen.RANGE_CARD)
+        }
+        val moved = now.id != before.id || now.lockLat != before.lockLat || now.lockLon != before.lockLon
+        if (moved) results.clear()
+        else for (t in now.targets) before.targets.firstOrNull { it.id == t.id }.let { b -> if (b == null || b.lat != t.lat || b.lon != t.lon) results.remove(t.id) }
+        if (active) {
+            measure(again = moved)
+            if (moved || now.facing != before.facing) { a.followChanged(); if (now.locked || now.facing != null) view() else northUp() }
+        }
+        draw()
+        fill()
+    }
+
+    /** Another server: the shared cards stay here, as this phone's own. */
+    fun serverChanged() { store.unshareAll(); if (active) fill() }
 
     /* ---------- the card as a document ---------- */
 

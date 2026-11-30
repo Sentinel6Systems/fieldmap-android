@@ -295,7 +295,9 @@ class MainActivity : AppCompatActivity() {
         Messaging.onChange = { panels.refresh(); updateStatus() }
         ptt.screenChanged()
         routeFollow.screenChanged()
-        MeshShare.markers = { markers.markers }
+        // The shared range cards travel as shared markers: their items are made from the cards when asked for.
+        markers.cardItems = { rangeCard.items() }
+        MeshShare.markers = { markers.all }
         MeshShare.onPeers = { peersChanged(); panels.refresh() }
         MeshShare.onMarker = { sharing.fromMesh(it) }
         MeshShare.inbox.toList().also { MeshShare.inbox.clear() }.forEach { sharing.fromMesh(it) }
@@ -1963,7 +1965,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** The markers after a round with the box: other phones' changes are in, deleted ones are out. */
-    internal fun sharedMarkers(list: List<Marker>) {
+    internal fun sharedMarkers(all: List<Marker>) {
+        // The range cards' items go to the range cards; the rest are the markers.
+        val (cardItems, list) = all.partition { it.card != null }
+        rangeCard.shared(cardItems)
         val open = selected?.let(markers::get)
         markers.replaceAll(list)
         markersChanged()

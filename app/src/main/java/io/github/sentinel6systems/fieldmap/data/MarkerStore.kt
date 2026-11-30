@@ -8,9 +8,18 @@ class MarkerStore(private val file: File) {
     var markers: List<Marker> = emptyList()
         private set
 
+    /**
+     * The shared range cards' items (Marker.card), as ui/RangeCardUi.kt makes them from its cards: they
+     * travel with the shared markers but are kept with the range cards, never among the markers here.
+     */
+    var cardItems: () -> List<Marker> = { emptyList() }
+
+    /** The markers and the range cards' items: what the sharing merges and sends. */
+    val all: List<Marker> get() = markers + cardItems()
+
     init {
         markers = try {
-            if (file.isFile) Drawings.fromGeoJson(file.readText(), Palette.DEFAULT, ::newId).markers else emptyList()
+            if (file.isFile) Drawings.fromGeoJson(file.readText(), Palette.DEFAULT, ::newId).markers.filter { it.card == null } else emptyList()
         } catch (e: Exception) {
             // An unreadable file is kept beside the new one, not written over.
             file.renameTo(File(file.parentFile, file.name + ".unreadable"))
@@ -21,6 +30,9 @@ class MarkerStore(private val file: File) {
     fun newId(): String = java.lang.Long.toString(System.currentTimeMillis(), 36) + Random.nextInt(36 * 36 * 36).toString(36)
 
     fun get(id: String): Marker? = markers.firstOrNull { it.id == id }
+
+    /** A marker or a range card's item: for the sharing, which sends both. Navigate's panels use `get`. */
+    fun item(id: String): Marker? = get(id) ?: cardItems().firstOrNull { it.id == id }
 
     fun add(lat: Double, lon: Double, color: String): Marker {
         val m = Marker(newId(), lat, lon, Drawings.nextName(markers), color)
@@ -68,8 +80,10 @@ class MarkerStore(private val file: File) {
 
     /** The whole list at once: what a round with the box left of it. */
     fun replaceAll(list: List<Marker>) {
-        if (list == markers) return
-        markers = list
+        // A range card's item never becomes a marker (MainActivity.sharedMarkers gives them to the range cards).
+        val plain = list.filter { it.card == null }
+        if (plain == markers) return
+        markers = plain
         save()
     }
 
@@ -78,7 +92,8 @@ class MarkerStore(private val file: File) {
         val have = markers.map { listOf(it.lat, it.lon, it.label, it.endLat, it.endLon, it.route, it.track) }.toMutableSet()
         val ids = markers.map { it.id }.toMutableSet()
         val fresh = ArrayList<Marker>()
-        for (m in loaded) {
+        // A range card's item in a file is not a marker.
+        for (m in loaded.filter { it.card == null }) {
             if (!have.add(listOf(m.lat, m.lon, m.label, m.endLat, m.endLon, m.route, m.track))) continue
             // What comes from a file is this phone's own until the person shares it.
             val own = m.copy(shared = false, updated = "", by = "")

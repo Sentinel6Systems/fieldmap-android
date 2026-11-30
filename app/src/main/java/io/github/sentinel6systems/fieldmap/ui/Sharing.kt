@@ -126,6 +126,8 @@ class Sharing(private val a: MainActivity) {
     fun serverChanged() {
         if (on) leave()
         a.markers.replaceAll(a.markers.markers.map { if (it.shared) it.copy(shared = false, updated = "", by = "") else it })
+        // The same for the range cards: a shared card stays here as this phone's own.
+        a.rangeCard.serverChanged()
         // The old server's shapes go with it; those this phone made stay, as its own.
         a.shapes.serverChanged(a.prefs.uid)
         a.prefs.pending = Pending()
@@ -166,15 +168,16 @@ class Sharing(private val a: MainActivity) {
      * wins here, the server is told too (so that the devices on the server have it as well).
      */
     fun fromMesh(heard: MeshMarkerChange) {
-        val before = a.markers.get(heard.id)
-        // The mesh does not carry groups: a marker keeps the one it has here.
-        val change = if (before != null && heard.marker != null) heard.copy(marker = heard.marker.copy(group = before.group)) else heard
+        val before = a.markers.item(heard.id)
+        // The mesh does not carry groups: a marker keeps the one it has here. A range card's item changed by an
+        // app from before range cards comes without its card: it keeps the one it has here too.
+        val change = if (before != null && heard.marker != null) heard.copy(marker = heard.marker.copy(group = before.group, card = heard.marker.card ?: before.card)) else heard
         val state = ShareState(0, false, emptyList(), listOfNotNull(change.marker), if (change.marker == null) listOf(change.id) else emptyList())
         // Over the mesh a change can come late, or again: one that is not newer than what is here changes nothing.
         if (before != null && before.shared && ShareJson.millis(before.updated) >= ShareJson.millis(change.at)) return
         // A plain marker for an arrow (an arrow for a route) comes from an app that does not know them: ours stays.
         if (before != null && change.marker != null && before.rank > change.marker.rank) return
-        val merged = ShareMerge.merge(a.markers.markers, state, a.prefs.pending)
+        val merged = ShareMerge.merge(a.markers.all, state, a.prefs.pending)
         val after = merged.markers.firstOrNull { it.id == change.id }
         var pending = merged.pending
         if (change.marker != null && after == change.marker) pending = pending.copy(put = pending.put + change.id, deleted = pending.deleted - change.id)
@@ -185,7 +188,7 @@ class Sharing(private val a: MainActivity) {
     }
 
     /** The merge of markers knows no shapes: a shape still to be sent stays so. */
-    private fun withShapes(p: Pending) = p.copy(put = p.put + a.prefs.pending.put.filter { a.markers.get(it) == null && a.shapes.get(it) != null })
+    private fun withShapes(p: Pending) = p.copy(put = p.put + a.prefs.pending.put.filter { a.markers.item(it) == null && a.shapes.get(it) != null })
 
     /** Still to be sent to the box. */
     fun waiting(id: String) = id in a.prefs.pending.put
@@ -316,7 +319,7 @@ class Sharing(private val a: MainActivity) {
         if (state.full || state.markers.isNotEmpty() || state.removed.isNotEmpty() || state.shapes.isNotEmpty()) {
             // The shapes first: they and the routes that avoid them are drawn again with the markers.
             a.shapes.take(state, a.prefs.pending)
-            val merged = ShareMerge.merge(a.markers.markers, state, a.prefs.pending)
+            val merged = ShareMerge.merge(a.markers.all, state, a.prefs.pending)
             a.prefs.pending = withShapes(merged.pending)
             a.sharedMarkers(merged.markers)
         }
@@ -331,7 +334,7 @@ class Sharing(private val a: MainActivity) {
     private suspend fun send(to: String): Long? {
         for (id in a.prefs.pending.put) {
             // A shared shape changed or shared here: its feature as the server keeps it.
-            val shape = if (a.markers.get(id) == null) a.shapes.get(id)?.takeIf { it.shared && it.feature.isNotEmpty() } else null
+            val shape = if (a.markers.item(id) == null) a.shapes.get(id)?.takeIf { it.shared && it.feature.isNotEmpty() } else null
             if (shape != null) {
                 val r = ShareClient.put(to + "markers/" + id, shape.feature)
                 val p = a.prefs.pending
@@ -347,17 +350,17 @@ class Sharing(private val a: MainActivity) {
                 }
                 continue
             }
-            val m = a.markers.get(id)?.takeIf { it.shared }
+            val m = a.markers.item(id)?.takeIf { it.shared }
             val r = if (m != null) ShareClient.put(to + "markers/" + id, ShareJson.marker(m)) else null
             val p = a.prefs.pending
             when {
                 m == null || r == null -> a.prefs.pending = p.copy(put = p.put - id)
                 // Changed again while it travelled: the newer one goes the next time.
-                r.code == 200 -> if (a.markers.get(id)?.updated == m.updated) a.prefs.pending = p.copy(put = p.put - id)
+                r.code == 200 -> if (a.markers.item(id)?.updated == m.updated) a.prefs.pending = p.copy(put = p.put - id)
                 // Refused as it is, or the box is full: asking again would change nothing.
                 r.code == 400 || r.code == 413 || r.code == 507 -> {
                     a.prefs.pending = p.copy(put = p.put - id)
-                    a.sharedMarkers(a.markers.markers.map { if (it.id == id) it.copy(shared = false, updated = "", by = "") else it })
+                    a.sharedMarkers(a.markers.all.map { if (it.id == id) it.copy(shared = false, updated = "", by = "") else it })
                     val why = try { JSONObject(r.body).optString("error") } catch (e: JSONException) { "" }
                     a.toast(if (m.isRoute && r.code == 400 && (why.contains("Point") || why.contains("arrow", ignoreCase = true)))
                         "This server cannot share routes yet: update the server (git pull, then its installer). ${m.label.ifEmpty { "The route" }} stays on this device only."

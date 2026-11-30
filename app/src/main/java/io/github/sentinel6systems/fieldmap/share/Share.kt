@@ -200,7 +200,8 @@ object ShareMerge {
                 // copy from an app that does not know them. Ours stays, and a shared one goes to the box again.
                 there != null && m.rank > there.rank -> { out += m; if (m.shared) put += m.id }
                 // Changed on both sides: this phone's change stays only if it is the later one.
-                there != null -> if (m.shared && m.id in put && ShareJson.millis(m.updated) >= ShareJson.millis(there.updated)) out += m else { out += there; put -= m.id }
+                // A range card's item changed by an app from before range cards comes without its card: it keeps the one here.
+                there != null -> if (m.shared && m.id in put && ShareJson.millis(m.updated) >= ShareJson.millis(there.updated)) out += m else { out += there.copy(card = there.card ?: m.card); put -= m.id }
                 !m.shared -> out += m
                 // Changed here and not sent yet: it goes to the box again, even if it was deleted there.
                 m.id in put -> out += m
