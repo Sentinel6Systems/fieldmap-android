@@ -319,12 +319,14 @@ object Voice {
             is VoiceEvent.People -> { people = e.people; changed() }
             is VoiceEvent.Granted -> granted(e)
             is VoiceEvent.Denied -> {
+                log { "denied: ${e.reason}" }
                 talk = Talk.IDLE
                 note = e.text.ifEmpty { "Not possible now." }
                 tone(ToneGenerator.TONE_PROP_NACK, 300)
                 changed()
             }
             is VoiceEvent.Ended -> {
+                log { "ended: ${e.reason}, ${e.ms} ms, kept ${e.kept}" }
                 stopMic()
                 talk = Talk.IDLE
                 note = VoiceJson.endedText(e.reason, maxTalk)
@@ -386,6 +388,7 @@ object Voice {
             !targetHere() -> note = "${targetName()} is not connected."
             talk != Talk.IDLE -> return true
             else -> {
+                log { "press: asking to talk to ${if (target == TEAM) "the team" else "one person"}" }
                 note = null
                 talk = Talk.ASKING
                 socket?.send(VoiceJson.talk(target))
@@ -393,12 +396,14 @@ object Voice {
                 return true
             }
         }
+        log { "press: refused here (${note})" }
         changed()
         return false
     }
 
     /** The button is let go. */
     fun letGo() {
+        log { "letGo: while $talk" }
         when (talk) {
             Talk.ASKING -> letGo = true
             Talk.TALKING -> { stopMic(); socket?.send(VoiceJson.release()) }
@@ -409,6 +414,7 @@ object Voice {
     private fun letGoNow() { if (talk != Talk.IDLE) letGo() }
 
     private fun granted(e: VoiceEvent.Granted) {
+        log { "granted${if (talk != Talk.ASKING || letGo) ", but already let go: released" else ""}" }
         if (talk != Talk.ASKING || letGo) { socket?.send(VoiceJson.release()); return }
         val ws = socket ?: return
         val m = Mic { packet -> ws.send(packet.toByteString()) }

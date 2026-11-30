@@ -51,6 +51,8 @@ class PushToTalkUi(private val a: MainActivity) {
         androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 6, 9, 1, TypedValue.COMPLEX_UNIT_SP)
     }
     private var held = false
+    /** The panel the press began on: leaving it ends the talk (the button is out of reach then). */
+    private var heldOn = Screen.NONE
 
     // The page's moving parts.
     private var pageState: TextView? = null
@@ -94,6 +96,7 @@ class PushToTalkUi(private val a: MainActivity) {
             return
         }
         held = true
+        heldOn = a.panels.screen
         if (!Voice.press()) Voice.note?.let(a::toast)
         look()
     }
@@ -107,7 +110,11 @@ class PushToTalkUi(private val a: MainActivity) {
 
     /** The bar's part changed, or a panel opened or closed: the button shows on Navigate's map and the Range Card's. */
     fun screenChanged() {
-        if (held && !shown()) letGo()
+        if (held && a.panels.screen != heldOn) letGo()
+        showButton()
+    }
+
+    private fun showButton() {
         button.visibility = if (shown()) View.VISIBLE else View.GONE
         place()
     }
@@ -132,12 +139,14 @@ class PushToTalkUi(private val a: MainActivity) {
         if (a.panels.screen == Screen.PTT) {
             if (pageLook() != pageShown) a.panels.rebuild(Screen.PTT) else fill()
         }
-        screenChanged()
+        showButton()
     }
 
-    /** Green edge when ready, red while talking, amber while a voice is heard, grey otherwise; the name it talks to under it. */
+    /** Green edge when ready, red while talking (after the server's yes), amber while a voice is heard, grey otherwise; the name it talks to under it. */
     private fun look() {
-        val talking = Voice.talk != Voice.Talk.IDLE
+        // Red only once the server gave the floor (with the beep); while it is asked for, the caption says Wait.
+        val talking = Voice.talk == Voice.Talk.TALKING
+        val asking = Voice.talk == Voice.Talk.ASKING
         val ready = Voice.status == Voice.Status.READY
         val fill = a.color(when { talking -> R.color.warn; Voice.hearing != null -> R.color.amber; else -> R.color.glass })
         val edge = a.color(if (ready) R.color.sig else R.color.edge)
@@ -147,6 +156,7 @@ class PushToTalkUi(private val a: MainActivity) {
         caption.setTextColor(ink)
         caption.text = when {
             talking -> "Talk"
+            asking -> "Wait"
             Voice.hearing != null -> Voice.hearing!!.name
             else -> Voice.targetName()
         }
