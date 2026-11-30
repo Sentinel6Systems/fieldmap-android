@@ -239,11 +239,11 @@ class Sharing(private val a: MainActivity) {
         val state = ShareJson.state(r.body) ?: return every
         if (home != a.prefs.server || box != Box.ON) return 0      // another server was set meanwhile
         take(state)
-        // Messages ride on the same round: what came, and what waits to go.
+        // Messages ride on the same round: what came (asked only when the server's message seq moved), and what waits to go.
         Messaging.serverPeers = peers.map { it.uid }.toSet()
         Messaging.serverBase = to.takeIf { info.messages }
         if (info.messages) {
-            Messaging.fetch(to)
+            if (Messaging.moved(to, state.messageSeq)) Messaging.fetch(to)
             Messaging.push()
         }
         return push(to) ?: every

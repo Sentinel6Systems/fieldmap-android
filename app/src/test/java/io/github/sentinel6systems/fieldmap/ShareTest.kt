@@ -146,6 +146,8 @@ class ShareTest {
         assertEquals(listOf("m-000009"), s.removed)
 
         assertTrue(ShareJson.state("""{"rev":1,"full":true}""")!!.full)
+        assertEquals("the server's message seq", 42L, ShareJson.state("""{"rev":1,"messageSeq":42}""")!!.messageSeq)
+        assertEquals("none said", -1L, ShareJson.state("""{"rev":1}""")!!.messageSeq)
         assertNull(ShareJson.state("not json"))
         assertNull(ShareJson.state("""{"error":"no"}"""))
     }

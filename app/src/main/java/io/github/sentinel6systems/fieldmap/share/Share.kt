@@ -53,9 +53,11 @@ data class Fix(val lat: Double, val lon: Double, val alt: Double?, val acc: Doub
 /**
  * One answer to "what is there": everyone's position, and the shared markers that changed since
  * `since`; `shapes`: the shapes of the map in the browser that changed (Drawings.shape).
+ * `messageSeq`: the server's message seq, which moves with every new message or delivery to
+ * anybody (-1 when the answer has none).
  */
 class ShareState(val rev: Long, val full: Boolean, val positions: List<Peer>, val markers: List<Marker>, val removed: List<String>,
-                 val shapes: List<Shape> = emptyList())
+                 val shapes: List<Shape> = emptyList(), val messageSeq: Long = -1)
 
 /**
  * What the box has not heard yet: shared markers changed on this phone (`put`), and shared
@@ -160,7 +162,7 @@ object ShareJson {
             markers += read.copy(id = id, shared = true, updated = properties?.optString("updated").orEmpty(), by = properties?.optString("by").orEmpty())
         }
         val removed = o.optJSONArray("removed").let { a -> (0 until (a?.length() ?: 0)).mapNotNull { a?.opt(it) as? String } }
-        return ShareState(o.optLong("rev"), o.optBoolean("full"), positions, markers, removed, shapes)
+        return ShareState(o.optLong("rev"), o.optBoolean("full"), positions, markers, removed, shapes, o.optLong("messageSeq", -1))
     }
 
     private fun number(o: JSONObject, key: String): Double? = o.optDouble(key).takeIf { !it.isNaN() && !it.isInfinite() }

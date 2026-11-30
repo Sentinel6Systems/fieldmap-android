@@ -151,6 +151,12 @@ object Messaging {
     }
 
     /**
+     * The server's message seq moved since this device last asked (or it was another server): a
+     * new message or delivery somewhere, so fetch() is worth a request.
+     */
+    fun moved(base: String, seq: Long): Boolean = seq < 0 || prefs.messageSeqFor != base || prefs.messageSeq != seq
+
+    /**
      * Asks the server for the messages for this device, and, with the mesh radio ready, for the
      * people heard only over the mesh (a relay); says which ones reached this device; learns
      * which of this device's messages were delivered.
