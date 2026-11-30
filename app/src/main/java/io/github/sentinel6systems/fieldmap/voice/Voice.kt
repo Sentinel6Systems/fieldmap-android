@@ -111,8 +111,8 @@ object Voice {
 
     /** Comms › Push-to-Talk › Voice Quality: what this device talks with. */
     var quality: VoiceQuality
-        get() = VoiceQuality.entries.firstOrNull { it.name == own.getString("quality", null) } ?: VoiceQuality.STANDARD
-        set(v) { own.edit { putString("quality", v.name) }; changed() }
+        get() = VoiceQuality.entries.firstOrNull { it.name == own.getString("quality.c2", null) } ?: VoiceQuality.DEFAULT
+        set(v) { own.edit { putString("quality.c2", v.name) }; changed() }
 
     /** The codecs the server takes (from its welcome): Opus only from a server that does not say. */
     var serverCodecs: Set<VoiceCodec> = setOf(VoiceCodec.OPUS)
@@ -442,7 +442,7 @@ object Voice {
         if (talk != Talk.IDLE) return true
         val offline = status != Status.READY
         when {
-            !canTalk() -> note = "This device can talk only with Voice Quality Low or Minimum: Standard needs Android 10 or newer."
+            !canTalk() -> note = "This device can talk once the server takes Codec 2: Opus needs Android 10 or newer."
             // Recorded to send later only while the server is merely out of reach, not switched off or unknown.
             offline && (status !in listOf(Status.OFFLINE, Status.CHECKING, Status.CONNECTING) || ShareJson.name(prefs.shareName).isEmpty()) ->
                 note = "Push-to-Talk is not connected."

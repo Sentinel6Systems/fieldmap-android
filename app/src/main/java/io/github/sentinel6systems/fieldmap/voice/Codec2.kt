@@ -44,7 +44,7 @@ object C2File {
 }
 
 /**
- * The microphone with Codec 2: frames of 40 ms, `VoiceCodec.C2_FRAMES` of them to a message, each
+ * The microphone with Codec 2: 480 ms of frames to a message (`VoiceCodec.framesPerMessage`), each
  * message to `packet` on the microphone's thread. stop(): what is left goes out as a shorter message.
  */
 class Codec2Mic(private val codec: VoiceCodec, private val packet: (ByteArray) -> Unit) : Microphone {
@@ -74,7 +74,7 @@ class Codec2Mic(private val codec: VoiceCodec, private val packet: (ByteArray) -
                     while (got < n && running) { val r = record.read(pcm, got, n - got); if (r <= 0) break; got += r }
                     if (got < n) break
                     message.write(Codec2.encode(handle, pcm) ?: break)
-                    if (++frames == VoiceCodec.C2_FRAMES) { packet(message.toByteArray()); message.reset(); frames = 0 }
+                    if (++frames == codec.framesPerMessage) { packet(message.toByteArray()); message.reset(); frames = 0 }
                 }
                 if (frames > 0) packet(message.toByteArray())
             } catch (e: Exception) {

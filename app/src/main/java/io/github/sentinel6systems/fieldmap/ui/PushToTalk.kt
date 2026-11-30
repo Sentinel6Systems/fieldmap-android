@@ -190,7 +190,8 @@ class PushToTalkUi(private val a: MainActivity) {
         }.apply { layoutParams = lp(top = a.dp(8)) })
         if (!Voice.on) return
         pageState = a.body("", top = 4).also(add)
-        if (!Codec.canTalk) add(a.body("This device runs Android 8 or 9: it talks with Voice Quality Low or Minimum only. Standard needs Android 10 or newer.",
+        // Codec 2 talks on every device; Opus, only for a server without Codec 2, needs Android 10.
+        if (!Voice.canTalk()) add(a.body("This device runs Android 8 or 9: it can talk once the server takes Codec 2.",
             top = 8).apply { setTextColor(a.color(R.color.amber)) })
         if (Voice.status == Voice.Status.NO_NAME) {
             add(a.label("Display Name"))
@@ -217,7 +218,7 @@ class PushToTalkUi(private val a: MainActivity) {
         add(a.label("Voice Quality"))
         add(a.body("What this device talks with. Lower quality sends less data, for weak links; every device plays all of them.", muted = true))
         for (q in VoiceQuality.entries) add(a.check(q.title, q.detail, Voice.quality == q) { Voice.quality = q })
-        if (Voice.quality.codec != Voice.codec) add(a.body("The server needs an update for ${Voice.quality.title}: Standard is used until then.", top = 6)
+        if (Voice.quality.codec != Voice.codec) add(a.body("The server needs an update for Codec 2: Opus is used until then.", top = 6)
             .apply { setTextColor(a.color(R.color.amber)) })
         add(a.label("Recordings"))
         val days = 7

@@ -16,11 +16,15 @@ const val TEAM = "*"
  */
 enum class VoiceCodec(val wire: String, val c2Mode: Int, val frameBytes: Int, val frameMs: Int) {
     OPUS("opus", -1, 0, 0),
+    C2_3200("codec2-3200", 0, 8, 20),
     C2_1600("codec2-1600", 2, 8, 40),
     C2_700C("codec2-700c", 8, 4, 40);
 
     /** The sound in one message, in ms. */
     fun ms(packet: ByteArray): Int = if (this == OPUS) Opus.ms(packet) else packet.size / frameBytes * frameMs
+
+    /** Codec 2 frames to one message: 480 ms of sound, one TCP segment. */
+    val framesPerMessage: Int get() = if (this == OPUS) 0 else MESSAGE_MS / frameMs
 
     /** The sound in several messages (a talk), in ms. */
     fun ms(packets: List<ByteArray>): Int = if (this == OPUS) TalkFile.ms(packets) else packets.sumOf { ms(it) }
@@ -29,16 +33,24 @@ enum class VoiceCodec(val wire: String, val c2Mode: Int, val frameBytes: Int, va
         /** A codec by its name; Opus when there is none, or one this app does not know. */
         fun of(name: String?): VoiceCodec = entries.firstOrNull { it.wire == name } ?: OPUS
 
-        /** Codec 2 frames per message: 480 ms, one TCP segment. */
-        const val C2_FRAMES = 12
+        /** The sound in one Codec 2 message, in ms. */
+        const val MESSAGE_MS = 480
     }
 }
 
-/** The setting Comms › Push-to-Talk › Voice Quality: what this device talks with. Every device plays all of them. */
+/**
+ * The setting Comms › Push-to-Talk › Voice Quality: what this device talks with, all Codec 2 (the user's
+ * choice after hearing Opus beside it). Every device plays all of them, and Opus too.
+ */
 enum class VoiceQuality(val title: String, val codec: VoiceCodec, val detail: String) {
-    STANDARD("Standard", VoiceCodec.OPUS, "Opus, 8 kbit/s. The clearest voice."),
-    LOW("Low", VoiceCodec.C2_1600, "Codec 2, 1600 bit/s. About a fifth of the data; a robotic edge."),
-    MINIMUM("Minimum", VoiceCodec.C2_700C, "Codec 2, 700 bit/s. The least data, for the weakest links; takes getting used to.");
+    HIGH("High", VoiceCodec.C2_3200, "Codec 2, 3200 bit/s. The clearest."),
+    MEDIUM("Medium", VoiceCodec.C2_1600, "Codec 2, 1600 bit/s. Half the data of High; a robotic edge."),
+    LOW("Low", VoiceCodec.C2_700C, "Codec 2, 700 bit/s. The least data, for the weakest links; takes getting used to.");
+
+    companion object {
+        /** Until one is chosen. */
+        val DEFAULT = MEDIUM
+    }
 }
 
 /** Someone connected to push-to-talk now. */
