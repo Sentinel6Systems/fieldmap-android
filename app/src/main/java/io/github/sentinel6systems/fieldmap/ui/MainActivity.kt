@@ -431,10 +431,6 @@ class MainActivity : AppCompatActivity() {
         panels.refresh()
     }
 
-    /** The name of the style on screen. */
-    internal fun shownStyleName(): String? =
-        prefs.styles.firstOrNull { it.url == shownStyle }?.name ?: areas.list.firstOrNull { it.styleUrl == shownStyle }?.styleName
-
     /** Loads a style: the chosen one, or the one at `url`; null is the blank map. */
     internal fun showStyle(url: String? = currentStyle()?.url) {
         val m = map ?: return

@@ -1246,11 +1246,9 @@ class Panels(private val a: MainActivity) {
         }
         add(a.mono(a.coords(n.lat, n.lon), 18f, muted = false))
         a.fromHere(n.lat, n.lon)?.let { add(a.mono(it)) }
-        if (n.radius >= 100) add(a.body("Approximate: the radio reports its location only to within about ${distanceText(n.radius)}.", muted = true, top = 6))
+        if (n.radius >= 100) add(a.body("Approximate: the radio reports its location only to within about ${a.distanceText(n.radius)}.", muted = true, top = 6))
         add(a.body("This is the location the radio reports about itself.", muted = true, top = 6))
     }
-
-    private fun distanceText(m: Double): String = if (m >= 1000) "%.1f km".format(m / 1000) else "${m.toInt()} m"
 
     /** Another radio in a line: how near, how strong, how long ago, on which channel. */
     private fun nodeDetail(n: MeshNode): String = listOfNotNull(
