@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.os.SystemClock
 import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
@@ -478,11 +479,14 @@ class RangeCardUi(private val a: MainActivity) {
                 declinationAt = from
                 fill()
             }
-            for ((id, to) in all.filter { (again && only == null) || it.first == only || it.first !in results }) {
+            // Each draw solves every target again: drawn once a second while the ranges come in, and once at the end.
+            var shown = SystemClock.elapsedRealtime()
+            val todo = all.filter { (again && only == null) || it.first == only || it.first !in results }
+            for ((id, to) in todo) {
                 results[id] = bal.shot.compute(from, to)
-                draw()
-                fill()
+                if (SystemClock.elapsedRealtime() - shown >= 1000) { draw(); fill(); shown = SystemClock.elapsedRealtime() }
             }
+            if (todo.isNotEmpty()) { draw(); fill() }
         }
     }
 
