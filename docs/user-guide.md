@@ -108,7 +108,7 @@ title has **Taller** and **Shorter** actions.
 
 | Bar | What is there |
 |---|---|
-| **Navigate** | Two pages side by side. **Markers**: **Record Track** (while recording: **Pause**, **Stop** and the **Point Interval**), a filter, your markers, arrows, routes, tracks and shapes by group, then **New Group**, **Import** and **Export**. **Map**: **Map Style**, **Offline Areas** (**Download Area** and the list), and **Layers**: **MGRS Grid Lines**, **Range Card**, **Mesh Nodes** (with a paired radio), **Direction Indicators** and **Leg Distances on Map**. It opens on the page you used last. |
+| **Navigate** | Two pages side by side. **Markers**: **Record Track** (while recording: **Pause**, **Stop** and the **Point Interval**), a filter, your markers, arrows, routes, tracks and shapes by group, then **New Group**, **Import** and **Export**. **Map**: **Map Style**, **Offline Areas** (**Download Area** and the list), and **Layers**: **MGRS Grid Lines**, **Range Cards**, **Mesh Nodes** (with a paired radio), **Direction Indicators** and **Leg Distances on Map**. It opens on the page you used last. |
 | **Comms** | Four pages: **Messages**, **Team** (sharing your location, and the other devices), **Mesh Radio** and **Push-to-Talk** (see [Push-to-talk](#push-to-talk)). It opens on Messages. |
 | **Range Card** | The map with your saved, numbered targets, each with its range and correction (see [Range card](#range-card)). |
 | **Ballistics** | The ballistic calculator (see [Ballistics](#ballistics)). |

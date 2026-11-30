@@ -62,7 +62,7 @@ class MapSheet(private val a: MainActivity, private val p: Panels) {
         add(a.check("MGRS Grid Lines", "100 km, 10 km, 1 km or 100 m lines by zoom, with their numbers at the top and left edges of the map.", prefs.gridLines) {
             prefs.gridLines = it; a.gridChanged(); p.rebuild(Screen.MAP)
         })
-        add(a.check("Range Card", "The range card on this map too: its numbered targets, and its observation position with the rings and limits. A tap on a target opens it in the Range Card.", prefs.cardOnMap) {
+        add(a.check("Range Cards", "All range cards on this map: numbered targets, and each card's observation position (blue: the card in use, with its rings and limits; gray squares: the other cards). A tap on a target opens it in the Range Card.", prefs.cardOnMap) {
             prefs.cardOnMap = it; a.rangeCard.draw(); p.rebuild(Screen.MAP)
         })
         if (prefs.radioAddress != null) add(a.check("Mesh Nodes", "Other Meshtastic radios that report a location, as green triangles.", prefs.meshNodesOnMap) {
