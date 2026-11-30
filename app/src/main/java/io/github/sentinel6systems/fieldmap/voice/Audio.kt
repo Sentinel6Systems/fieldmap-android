@@ -21,9 +21,9 @@ import kotlin.concurrent.thread
 
 private const val OPUS = MediaFormat.MIMETYPE_AUDIO_OPUS
 
-/** What the server asks for (its welcome's codec): 16 kHz mono in, about 16 kbit/s. */
+/** 16 kHz mono in, about 8 kbit/s out: clear, radio-like speech in few bytes, for weak links. */
 private const val MIC_RATE = 16000
-private const val BITRATE = 16000
+private const val BITRATE = 8000
 
 /** Opus decodes at its own rate. */
 private const val PLAY_RATE = 48000
@@ -133,23 +133,36 @@ class Mic(private val packet: (ByteArray) -> Unit) {
 }
 
 /**
- * One voice being heard: its Opus packets in, sound out of the speaker. A little is held
- * back before it starts (`HOLD_MS`), so that a packet late on the network does not make a gap
- * at once. finish(): what is queued still plays, then it is gone.
+ * One voice being heard: its Opus packets in, sound out of the speaker. Some sound is held back
+ * before it starts, so that packets late on the network do not make gaps. How much adapts: from
+ * 0.3 s, up to 1.5 s after the queue ran dry, and back down after voices that played without a gap
+ * (push-to-talk can wait a little; a word cut in two is worse). finish(): what is queued still plays.
  */
 class Speaker {
     private val queue = LinkedBlockingQueue<ByteArray>()
+    /** The sound queued and not yet decoded, in tenths of a millisecond. */
+    private val queued = java.util.concurrent.atomic.AtomicInteger()
     @Volatile private var done = false
     @Volatile private var stopped = false
     private val worker: Thread = thread(name = "ptt-speaker") { run() }
 
-    fun play(packet: ByteArray) { if (!done) queue.offer(packet) }
+    fun play(packet: ByteArray) {
+        if (done) return
+        queued.addAndGet(Opus.tenthsMs(packet))
+        queue.offer(packet)
+    }
 
     /** The voice ended: the rest plays out. */
     fun finish() { done = true; queue.offer(END) }
 
     /** At once, without the rest. */
     fun stop() { stopped = true; finish() }
+
+    /** Waits until `hold` ms of sound are queued, the voice ended, or long enough. */
+    private fun fill() {
+        val start = System.currentTimeMillis()
+        while (!stopped && !done && queued.get() < hold * 10 && System.currentTimeMillis() - start < hold + LAST_MS) Thread.sleep(10)
+    }
 
     private fun run() {
         val decoder = try {
@@ -174,18 +187,25 @@ class Speaker {
         val info = MediaCodec.BufferInfo()
         var pts = 0L
         var playing = false
+        var dry = 0
         try {
-            // Held back a little before the first word.
-            val first = System.currentTimeMillis()
-            while (!stopped && queue.size < HOLD_PACKETS && !done && System.currentTimeMillis() - first < HOLD_MS) Thread.sleep(10)
+            fill()
             while (!stopped) {
+                // Ran dry while the voice goes on: the network is slower than it was. Hold back more from here on.
+                if (queue.isEmpty() && !done && playing) {
+                    dry++
+                    hold = minOf(MAX_HOLD_MS, hold * 3 / 2)
+                    fill()
+                }
                 val p = queue.poll(LAST_MS, TimeUnit.MILLISECONDS) ?: break
                 if (p === END) break
+                val tenths = Opus.tenthsMs(p)
+                queued.addAndGet(-tenths)
                 val i = decoder.dequeueInputBuffer(20_000)
                 if (i >= 0) {
                     decoder.getInputBuffer(i)!!.apply { clear(); put(p) }
                     decoder.queueInputBuffer(i, 0, p.size, pts, 0)
-                    pts += 20_000
+                    pts += tenths * 100L
                 }
                 while (true) {
                     val o = decoder.dequeueOutputBuffer(info, 0)
@@ -206,6 +226,8 @@ class Speaker {
                 track.stop()
                 Thread.sleep(250)
             }
+            // A voice that played without running dry: a little less held back next time.
+            if (dry == 0 && playing) hold = maxOf(MIN_HOLD_MS, hold * 85 / 100)
         } catch (e: Exception) {
             // The decoder or the speaker failed: this voice is not heard further.
         } finally {
@@ -215,11 +237,14 @@ class Speaker {
         }
     }
 
-    private companion object {
-        val END = ByteArray(0)
-        const val HOLD_PACKETS = 4
-        const val HOLD_MS = 160L
+    companion object {
+        private val END = ByteArray(0)
+        const val MIN_HOLD_MS = 300
+        const val MAX_HOLD_MS = 1500
+        /** How much sound is held back before a voice starts, in ms: learnt from the voices before. */
+        @Volatile var hold = MIN_HOLD_MS
+            private set
         /** A voice that sends nothing for this long has ended (its end was lost with the connection). */
-        const val LAST_MS = 3000L
+        const val LAST_MS = 10_000L
     }
 }

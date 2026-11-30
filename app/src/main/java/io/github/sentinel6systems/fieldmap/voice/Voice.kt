@@ -21,6 +21,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -39,7 +41,8 @@ import java.util.concurrent.TimeUnit
  */
 object Voice {
     enum class Status { OFF, NO_SERVER, NO_NAME, CHECKING, SERVER_OFF, CONNECTING, READY, OFFLINE, UPDATE }
-    enum class Talk { IDLE, ASKING, TALKING }
+    /** ASKING: for the floor; TALKING: on the air; RECORDING: without a connection, to send whole later. */
+    enum class Talk { IDLE, ASKING, TALKING, RECORDING }
 
     private lateinit var context: Context
     private lateinit var prefs: Prefs
@@ -157,6 +160,7 @@ object Voice {
         when {
             status == Status.READY && Http.route != route -> { log { "kick: the way changed ($route -> ${Http.route}), connecting again" }; close(Status.CONNECTING); connect() }
             status == Status.OFFLINE && socket == null -> { log { "kick: offline, no socket, connecting" }; connect() }
+            status == Status.READY && waiting > 0 -> send()
             else -> log { "kick: nothing to do (status $status, socket ${socket != null}, route $route, now ${Http.route})" }
         }
     }
@@ -310,6 +314,8 @@ object Voice {
     private fun close(s: Status) {
         main.removeCallbacks(retry)
         letGoNow()
+        // Switched off, or out of view: a talk let go just now is the server's to end; nothing goes on recording.
+        if (talk != Talk.RECORDING) { rec = null; talk = Talk.IDLE }
         socket?.close(1000, null)
         socket = null
         endAll()
@@ -335,30 +341,34 @@ object Voice {
                 people = e.people
                 set(Status.READY)
                 fetchClips()
+                // Talks recorded while there was no connection go now.
+                send()
             }
             is VoiceEvent.People -> { people = e.people; changed() }
             is VoiceEvent.Granted -> granted(e)
             is VoiceEvent.Denied -> {
                 log { "denied: ${e.reason}" }
+                // The floor is taken: what was said while asking is not sent.
+                stopMic()
+                rec = null
                 talk = Talk.IDLE
                 note = e.text.ifEmpty { "Not possible now." }
                 tone(ToneGenerator.TONE_PROP_NACK, 300)
                 changed()
             }
-            is VoiceEvent.Ended -> {
-                log { "ended: ${e.reason}, ${e.ms} ms, kept ${e.kept}" }
-                stopMic()
-                talk = Talk.IDLE
-                note = VoiceJson.endedText(e.reason, maxTalk)
-                changed()
-            }
+            is VoiceEvent.Ended -> ended(e)
             is VoiceEvent.Start, is VoiceEvent.End -> {
                 hearing = synchronized(speakers) { streams.playing }
                 // Heard as it is said: its recording is not new.
                 hearing?.let { markHeard(it.id) }
                 changed()
             }
-            is VoiceEvent.Kept -> { clips = (listOf(e.clip) + clips.filter { it.id != e.clip.id }).take(MAX_CLIPS); changed() }
+            is VoiceEvent.Kept -> {
+                // Sent whole after its live stream broke: what was heard of it live was not all of it.
+                if (e.clip.uploaded && heard.remove(e.clip.id)) own.edit { putStringSet("heard", heard.toSet()) }
+                clips = (listOf(e.clip) + clips.filter { it.id != e.clip.id }).take(MAX_CLIPS)
+                changed()
+            }
             VoiceEvent.Other -> {}
         }
     }
@@ -388,9 +398,9 @@ object Voice {
         set(s)
     }
 
+    /** The connection is gone: voices being heard end; a talk of this device goes on being recorded. */
     private fun endAll() {
-        stopMic()
-        talk = Talk.IDLE
+        if (talk == Talk.TALKING || talk == Talk.ASKING) brokeWhileTalking()
         synchronized(speakers) {
             speakers.values.forEach { it.stop() }
             speakers.clear()
@@ -401,24 +411,47 @@ object Voice {
 
     /* ---------- talking ---------- */
 
-    /** The button is pressed. False, with `note` saying why, when talking is not possible now. */
+    /** The talk being recorded now (live, or kept to send later), if any. */
+    private var rec: Recording? = null
+    private var repack = Repacker()
+
+    /**
+     * The button is pressed. The microphone starts at once and keeps what is said:
+     * - connected: the floor is asked for; what was said while waiting goes out with the beep;
+     * - not connected: the talk is recorded and goes to the server, whole, when it is back.
+     * False, with `note` saying why, when neither is possible.
+     */
     fun press(): Boolean {
         letGo = false
+        if (talk != Talk.IDLE) return true
+        val offline = status != Status.READY
         when {
-            status != Status.READY -> note = "Push-to-Talk is not connected."
             !Codec.canTalk -> note = "This device can only listen: talking needs Android 10 or newer."
-            !targetHere() -> note = "${targetName()} is not connected."
-            talk != Talk.IDLE -> return true
+            // Recorded to send later only while the server is merely out of reach, not switched off or unknown.
+            offline && (status !in listOf(Status.OFFLINE, Status.CHECKING, Status.CONNECTING) || ShareJson.name(prefs.shareName).isEmpty()) ->
+                note = "Push-to-Talk is not connected."
+            !offline && !targetHere() -> note = "${targetName()} is not connected."
             else -> {
-                log { "press: asking to talk to ${if (target == TEAM) "the team" else "one person"}" }
                 note = null
-                talk = Talk.ASKING
-                socket?.send(VoiceJson.talk(target))
+                val r = Recording(if (offline) newId() else "", target, ShareJson.time(System.currentTimeMillis()))
+                if (!startMic(r)) { note = "The microphone could not be used."; changed(); return false }
+                if (offline) {
+                    log { "press: no connection, recording to send later" }
+                    talk = Talk.RECORDING
+                    talkingSince = android.os.SystemClock.elapsedRealtime()
+                    main.removeCallbacks(timeUp)
+                    main.postDelayed(timeUp, maxTalk * 1000L)
+                    tone(ToneGenerator.TONE_PROP_ACK, 150)
+                } else {
+                    log { "press: asking to talk to ${if (target == TEAM) "the team" else "one person"}" }
+                    talk = Talk.ASKING
+                    socket?.send(VoiceJson.talk(target))
+                }
                 changed()
                 return true
             }
         }
-        log { "press: refused here (${note})" }
+        log { "press: refused here ($note)" }
         changed()
         return false
     }
@@ -429,6 +462,7 @@ object Voice {
         when (talk) {
             Talk.ASKING -> letGo = true
             Talk.TALKING -> { stopMic(); socket?.send(VoiceJson.release()) }
+            Talk.RECORDING -> { stopMic(); keep(rec); rec = null; talk = Talk.IDLE; changed() }
             Talk.IDLE -> {}
         }
     }
@@ -437,16 +471,16 @@ object Voice {
 
     private fun granted(e: VoiceEvent.Granted) {
         log { "granted${if (talk != Talk.ASKING || letGo) ", but already let go: released" else ""}" }
-        if (talk != Talk.ASKING || letGo) { socket?.send(VoiceJson.release()); return }
-        val ws = socket ?: return
-        val m = Mic { packet -> ws.send(packet.toByteString()) }
-        if (!m.start()) {
-            ws.send(VoiceJson.release())
-            talk = Talk.IDLE
-            note = "The microphone could not be used."
-            return changed()
+        val r = rec
+        if (talk != Talk.ASKING || letGo || r == null) {
+            socket?.send(VoiceJson.release())
+            // Let go before the floor came: what was said is not sent.
+            if (talk == Talk.ASKING) { stopMic(); rec = null; talk = Talk.IDLE; changed() }
+            return
         }
-        mic = m
+        val ws = socket ?: return
+        r.id = e.id
+        r.goLive { ws.send(it.toByteString()) }
         talk = Talk.TALKING
         talkingSince = android.os.SystemClock.elapsedRealtime()
         maxTalk = e.maxTalk
@@ -457,12 +491,69 @@ object Voice {
         changed()
     }
 
-    private val timeUp = Runnable { if (talk == Talk.TALKING) letGo() }
+    /**
+     * The server ended this device's talk. Did it get all of it? If not (the stream stalled, or it has
+     * less sound than was recorded here), the talk goes to it whole, to replace its recording.
+     */
+    private fun ended(e: VoiceEvent.Ended) {
+        log { "ended: ${e.reason}, ${e.ms} ms, kept ${e.kept}" }
+        val r = rec
+        stopMic()
+        rec = null
+        talk = Talk.IDLE
+        note = VoiceJson.endedText(e.reason, maxTalk)
+        if (r != null && r.id == e.id) {
+            val mine = r.ms
+            if (e.reason == "silence" || e.reason == "gone" || e.ms + MISSING_MS < mine) {
+                log { "ended: the server has ${e.ms} of $mine ms: sending it whole" }
+                keep(r)
+            }
+        }
+        changed()
+    }
 
+    /** The connection broke while this device talked: it goes on recording, and the talk is sent whole later. */
+    private fun brokeWhileTalking() {
+        val r = rec ?: return
+        if (talk == Talk.TALKING && mic == null) {
+            // Already let go, waiting for the server's end: the talk is complete here, and goes whole.
+            keep(r)
+            rec = null
+            talk = Talk.IDLE
+            changed()
+        } else if (talk == Talk.TALKING) {
+            log { "the connection broke while talking: recording on, to send later" }
+            r.stopLive()
+            talk = Talk.RECORDING
+            changed()
+        } else if (talk == Talk.ASKING) {
+            // Not on the air yet: it becomes a talk recorded without a connection.
+            r.id = newId()
+            talk = Talk.RECORDING
+            changed()
+        }
+    }
+
+    private val timeUp = Runnable { if (talk == Talk.TALKING || talk == Talk.RECORDING) letGo() }
+
+    private fun startMic(r: Recording): Boolean {
+        repack = Repacker()
+        val pack = repack
+        val m = Mic { frame -> for (p in pack.add(frame)) r.add(p) { socket?.send(it.toByteString()) } }
+        if (!m.start()) return false
+        rec = r
+        mic = m
+        return true
+    }
+
+    /** The microphone stops; what the encoder still had goes out too. */
     private fun stopMic() {
         main.removeCallbacks(timeUp)
-        mic?.stop()
+        val m = mic ?: return
+        m.stop()
         mic = null
+        val r = rec ?: return
+        for (p in repack.flush()) r.add(p) { socket?.send(it.toByteString()) }
     }
 
     private fun tone(kind: Int, ms: Int) {
@@ -471,6 +562,87 @@ object Voice {
             t.startTone(kind, ms)
         } catch (e: Exception) { /* no tone, no harm */ }
     }
+
+    private fun newId(): String = java.util.UUID.randomUUID().toString().replace("-", "")
+
+    /* ---------- talks sent whole (store and forward) ---------- */
+
+    private val outbox by lazy { Outbox(File(context.filesDir, "ptt-out")) }
+    private var sending = false
+
+    /** Talks waiting to go to the server whole. */
+    val waiting: Int get() = if (!::context.isInitialized) 0 else outbox.size
+
+    private fun keep(r: Recording?) {
+        if (r == null || r.ms < MIN_KEEP_MS) return
+        if (r.id.isEmpty()) r.id = newId()
+        outbox.save(r)
+        changed()
+        send()
+    }
+
+    /**
+     * Sends the waiting talks, oldest first, in pieces: a piece that did not get through is sent
+     * again from where the server's copy ends. Stops at the first that cannot go now; tried again
+     * on the next connection.
+     */
+    private fun send() {
+        val at = base ?: return
+        if (sending || status != Status.READY) return
+        sending = true
+        scope.launch {
+            try {
+                outbox.prune()
+                for (item in outbox.items()) {
+                    val result = withContext(Dispatchers.IO) { upload(at, item) }
+                    log { "upload: ${item.ms} ms -> $result" }
+                    when (result) {
+                        Upload.DONE -> { outbox.remove(item.id); changed() }
+                        Upload.REFUSED -> { outbox.remove(item.id); note = "A recording was refused by the server and is not sent."; changed() }
+                        Upload.OLD_SERVER -> { note = "Recordings wait: the server needs an update to take them."; changed(); break }
+                        Upload.LATER -> break
+                    }
+                }
+            } finally { sending = false }
+        }
+    }
+
+    private enum class Upload { DONE, LATER, REFUSED, OLD_SERVER }
+
+    private fun upload(at: String, item: Outbox.Item): Upload {
+        val name = ShareJson.name(prefs.shareName)
+        fun url(offset: Long) = at + "upload/" + item.id + "?uid=" + enc(prefs.uid) + "&name=" + enc(name) + "&to=" + enc(item.to) +
+            "&time=" + enc(item.time) + "&total=" + item.bytes.size + "&offset=" + offset
+        try {
+            var have = Http.call(at + "upload/" + item.id + "?uid=" + enc(prefs.uid), 15_000).use { r ->
+                when (r.code) {
+                    200 -> VoiceJson.uploaded(r.body?.string().orEmpty())?.first ?: 0L
+                    404 -> 0L
+                    405 -> return Upload.OLD_SERVER
+                    else -> return Upload.LATER
+                }
+            }
+            while (have < item.bytes.size) {
+                val end = minOf(item.bytes.size.toLong(), have + CHUNK)
+                val piece = item.bytes.copyOfRange(have.toInt(), end.toInt()).toRequestBody(OCTETS)
+                val answer = Http.call(url(have), 20_000) { put(piece) }.use { r -> r.code to r.body?.string().orEmpty() }
+                when (answer.first) {
+                    200, 409 -> {
+                        val (got, done) = VoiceJson.uploaded(answer.second) ?: return Upload.LATER
+                        if (done) return Upload.DONE
+                        if (got <= have && answer.first == 200) return Upload.LATER
+                        have = got
+                    }
+                    404, 405 -> return Upload.OLD_SERVER
+                    400, 403, 413 -> return Upload.REFUSED
+                    else -> return Upload.LATER
+                }
+            }
+            return Upload.LATER
+        } catch (e: Exception) { return Upload.LATER }
+    }
+
+    private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
 
     /* ---------- recordings ---------- */
 
@@ -499,18 +671,9 @@ object Voice {
         playingClip = clip.id
         changed()
         scope.launch {
-            val file = File(context.cacheDir, "ptt/${clip.id}.ogg")
-            val ok = file.isFile || withContext(Dispatchers.IO) {
-                try {
-                    Http.call(at + "clips/" + clip.id, 15_000).use { r ->
-                        if (!r.isSuccessful) return@use false
-                        file.parentFile?.mkdirs()
-                        val part = File(file.path + ".part")
-                        part.outputStream().use { out -> r.body?.byteStream()?.copyTo(out) }
-                        part.renameTo(file)
-                    }
-                } catch (e: Exception) { false }
-            }
+            // A recording replaced by its talker's whole copy has a new seq: the old one here is not it.
+            val file = File(context.cacheDir, "ptt/${clip.id}-${clip.seq}.ogg")
+            val ok = file.isFile || withContext(Dispatchers.IO) { download(at + "clips/" + clip.id, file) }
             if (playingClip != clip.id) return@launch
             if (!ok) { playingClip = null; note = "The recording could not be loaded. It may be gone from the server."; return@launch changed() }
             try {
@@ -523,6 +686,27 @@ object Voice {
             } catch (e: Exception) { stopClip() }
         }
     }
+
+    /**
+     * A recording to `file`. What a broken download already got is kept (`.part`), and the next try
+     * asks only for the rest (Range): on a weak link each try gets further.
+     */
+    private fun download(url: String, file: File): Boolean = try {
+        file.parentFile?.mkdirs()
+        val part = File(file.path + ".part")
+        val have = if (part.isFile) part.length() else 0L
+        Http.call(url, 15_000) { if (have > 0) header("Range", "bytes=$have-") }.use { r ->
+            when (r.code) {
+                // The rest; or all of it, from a server without Range.
+                206, 200 -> {
+                    java.io.FileOutputStream(part, r.code == 206).use { out -> r.body?.byteStream()?.copyTo(out) }
+                    part.renameTo(file)
+                }
+                416 -> part.renameTo(file)          // nothing left to get
+                else -> false
+            }
+        }
+    } catch (e: Exception) { false }
 
     fun stopClip() {
         player?.let { try { it.stop() } catch (e: Exception) {}; it.release() }
@@ -537,4 +721,11 @@ object Voice {
     /** While the server has push-to-talk switched off: asked again this often. */
     private const val OFF_CHECK_MS = 300_000L
     private const val MAX_CLIPS = 100
+    /** A talk shorter than this is not kept (as the server: a button touched by mistake). */
+    private const val MIN_KEEP_MS = 300
+    /** The server has this much less sound than was recorded here: the talk is sent whole. */
+    private const val MISSING_MS = 500
+    /** Bytes of a talk sent at a time: a piece that does not get through costs little. */
+    private const val CHUNK = 8192L
+    private val OCTETS = "application/octet-stream".toMediaType()
 }

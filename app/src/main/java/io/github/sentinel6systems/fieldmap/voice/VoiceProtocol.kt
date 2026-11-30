@@ -16,8 +16,12 @@ data class Talker(val uid: String, val name: String)
 /** What the server says about push-to-talk: on or off, the longest talk (s), and how long recordings are kept (days). */
 data class VoiceInfo(val version: Int, val enabled: Boolean, val maxTalk: Int, val keepDays: Int)
 
-/** A kept transmission, as the server lists it. `to`: TEAM or the uid it was for; `time`: UTC, ISO 8601; `ms`: its length. */
-data class Clip(val seq: Long, val id: String, val from: String, val name: String, val to: String, val time: String, val ms: Int, val bytes: Int)
+/**
+ * A kept transmission, as the server lists it. `to`: TEAM or the uid it was for; `time`: UTC, ISO 8601; `ms`: its length.
+ * `uploaded`: sent whole by its talker after the live stream broke, or recorded without a connection.
+ */
+data class Clip(val seq: Long, val id: String, val from: String, val name: String, val to: String, val time: String, val ms: Int, val bytes: Int,
+                val uploaded: Boolean = false)
 
 /** The recordings after `since`, and the `seq` to ask from next time. */
 class Clips(val seq: Long, val clips: List<Clip>)
@@ -68,8 +72,23 @@ enum class Closed {
 object VoiceJson {
     const val VERSION = 1
 
-    fun hello(uid: String, name: String): String =
-        JSONObject().put("type", "hello").put("version", VERSION).put("uid", uid).put("name", name).toString()
+    /**
+     * `silence` and `ahead` (seconds): how long this device's talk may go without a packet, and how far
+     * its sound may run ahead of the clock after a stall. Longer than the server's 2 s, for weak links;
+     * the server caps them, and an older one ignores them.
+     */
+    fun hello(uid: String, name: String, silence: Int = SILENCE, ahead: Int = AHEAD): String =
+        JSONObject().put("type", "hello").put("version", VERSION).put("uid", uid).put("name", name)
+            .put("silence", silence).put("ahead", ahead).toString()
+
+    const val SILENCE = 8
+    const val AHEAD = 8
+
+    /** The server's answer to an upload, or to the question how much of one it has: bytes it has, and whether it is complete. */
+    fun uploaded(text: String): Pair<Long, Boolean>? = try {
+        val o = JSONObject(text)
+        if (!o.has("have")) null else o.getLong("have") to o.optBoolean("done")
+    } catch (e: Exception) { null }
 
     fun talk(to: String): String = JSONObject().put("type", "talk").put("to", to).toString()
 
@@ -85,7 +104,7 @@ object VoiceJson {
     private fun people(a: JSONArray?): List<Talker> = if (a == null) emptyList() else (0 until a.length()).mapNotNull { talker(a.optJSONObject(it)) }
 
     fun clip(o: JSONObject): Clip? = Clip(o.optLong("seq"), o.optString("id"), o.optString("from"), o.optString("name"), o.optString("to"),
-        o.optString("time"), o.optInt("ms"), o.optInt("bytes")).takeIf { it.id.isNotEmpty() }
+        o.optString("time"), o.optInt("ms"), o.optInt("bytes"), o.optBoolean("uploaded")).takeIf { it.id.isNotEmpty() }
 
     fun clips(text: String): Clips? = try {
         val o = JSONObject(text)

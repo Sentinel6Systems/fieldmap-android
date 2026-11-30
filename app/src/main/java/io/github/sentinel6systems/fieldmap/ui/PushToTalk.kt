@@ -149,20 +149,23 @@ class PushToTalkUi(private val a: MainActivity) {
         // Red only once the server gave the floor (with the beep); while it is asked for, the caption says Wait.
         val talking = Voice.talk == Voice.Talk.TALKING
         val asking = Voice.talk == Voice.Talk.ASKING
+        // Recorded without a connection, to go whole when it is back: amber, never red (not on the air).
+        val recording = Voice.talk == Voice.Talk.RECORDING
         val ready = Voice.status == Voice.Status.READY
-        val fill = a.color(when { talking -> R.color.warn; Voice.hearing != null -> R.color.amber; else -> R.color.glass })
+        val fill = a.color(when { talking -> R.color.warn; recording || Voice.hearing != null -> R.color.amber; else -> R.color.glass })
         val edge = a.color(if (ready) R.color.sig else R.color.edge)
         button.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(fill); setStroke(a.dp(3), edge) }
-        val ink = a.color(if (talking || Voice.hearing != null) R.color.on_sig else R.color.ink)
+        val ink = a.color(if (talking || recording || Voice.hearing != null) R.color.on_sig else R.color.ink)
         icon.imageTintList = ColorStateList.valueOf(ink)
         caption.setTextColor(ink)
         caption.text = when {
             talking -> "Talk"
             asking -> "Wait"
+            recording -> "Rec"
             Voice.hearing != null -> Voice.hearing!!.name
             else -> Voice.targetName()
         }
-        button.alpha = if (ready) 1f else 0.6f
+        button.alpha = if (ready || recording) 1f else 0.6f
         // On the air: the strip at the top turns red, where it is seen with the thumb on the button.
         val strip = if (talking) R.drawable.bg_top_talk else R.drawable.bg_top
         if (a.b.top.tag != strip) { a.b.top.setBackgroundResource(strip); a.b.top.tag = strip }
@@ -171,7 +174,7 @@ class PushToTalkUi(private val a: MainActivity) {
     /* ---------- the page: Comms › Push-to-Talk ---------- */
 
     private fun pageLook(): String = listOf(Voice.on, Voice.status, Voice.target, Voice.people.joinToString { it.uid + it.name },
-        Voice.clips.joinToString { it.id }, Voice.playingClip, Voice.unheardCount, a.prefs.shareName.isEmpty()).joinToString("|")
+        Voice.clips.joinToString { it.id }, Voice.playingClip, Voice.unheardCount, Voice.waiting, a.prefs.shareName.isEmpty()).joinToString("|")
 
     fun page(add: (View) -> Unit) {
         pageShown = pageLook()
@@ -208,6 +211,8 @@ class PushToTalkUi(private val a: MainActivity) {
         pageTalk = a.button("Hold to Talk", Kind.PRIMARY) {}.apply { layoutParams = lp(top = a.dp(14)); minHeight = a.dp(64) }.also(add)
         hold(pageTalk!!)
         pageNote = a.body("", top = 6).apply { setTextColor(a.color(R.color.warn)) }.also(add)
+        if (Voice.waiting > 0) add(a.body("${Voice.waiting} recording${if (Voice.waiting == 1) "" else "s"} waiting to send. " +
+            "Fieldmap sends them when the server can be reached.", top = 10).apply { setTextColor(a.color(R.color.amber)) })
         add(a.label("Recordings"))
         val days = 7
         add(a.body("Every transmission to you or to the team is kept on the server for $days days. Tap one to play it, again to stop.", muted = true))
@@ -230,10 +235,12 @@ class PushToTalkUi(private val a: MainActivity) {
             text = when (Voice.talk) {
                 Voice.Talk.ASKING -> "Waiting…"
                 Voice.Talk.TALKING -> "Talking to ${Voice.targetName()}"
+                Voice.Talk.RECORDING -> "Recording to Send Later"
                 Voice.Talk.IDLE -> if (Codec.canTalk) "Hold to Talk to ${Voice.targetName()}" else "Listen Only"
             }
-            enable(Codec.canTalk && Voice.status == Voice.Status.READY)
-            setBackgroundResource(if (Voice.talk == Voice.Talk.TALKING) R.drawable.bg_control_active else R.drawable.bg_primary)
+            // Without a connection it still records, to send when the connection is back.
+            enable(Codec.canTalk && Voice.status in listOf(Voice.Status.READY, Voice.Status.OFFLINE, Voice.Status.CHECKING, Voice.Status.CONNECTING))
+            setBackgroundResource(if (Voice.talk == Voice.Talk.TALKING || Voice.talk == Voice.Talk.RECORDING) R.drawable.bg_control_active else R.drawable.bg_primary)
         }
     }
 
@@ -264,7 +271,7 @@ class PushToTalkUi(private val a: MainActivity) {
 
     /** Once a second: the time talked, under the button. */
     fun tick() {
-        if (Voice.talk != Voice.Talk.TALKING || a.panels.screen != Screen.PTT) return
+        if ((Voice.talk != Voice.Talk.TALKING && Voice.talk != Voice.Talk.RECORDING) || a.panels.screen != Screen.PTT) return
         val s = ((SystemClock.elapsedRealtime() - Voice.talkingSince) / 1000).toInt()
         pageNote?.apply { visibility = View.VISIBLE; setTextColor(a.color(R.color.muted)); text = "$s s of ${Voice.maxTalk} s" }
     }

@@ -493,6 +493,19 @@ plays over one to the team (that one is in **Recordings**).
 to play it, again to stop. One you missed (not heard live, not played yet) is marked **New**, and the **Comms**
 symbol in the bar turns red until you play it.
 
+**Weak connections.** Push-to-talk is made for poor mobile coverage: about 2 kB per second of speech, and a
+voice is held back a little before it plays (more on a slow connection), so that it plays without gaps. What
+you say is never lost:
+
+- The microphone starts when you press, so your first words aren't cut off while the server is asked.
+- If the connection breaks while you talk, the app keeps recording until you let go, then sends the whole
+  transmission when the connection is back. It replaces the broken recording on the server, and the others
+  see it as **New**.
+- With no connection at all, the button shows **Rec** (amber, not red: you are not on the air). Hold it and
+  speak; the recording goes to the server as soon as it can be reached. **Comms** › **Push-to-Talk** shows how
+  many recordings are waiting to send. They are kept on the device for 7 days.
+- A recording that didn't download completely continues where it stopped the next time you play it.
+
 Your voice goes to the server, which keeps each recording for 7 days. Anyone on the server's network can play the
 recordings while push-to-talk is on there.
 
