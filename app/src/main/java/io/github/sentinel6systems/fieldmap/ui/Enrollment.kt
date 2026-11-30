@@ -51,7 +51,11 @@ internal suspend fun MainActivity.join(server: String, code: String): String? {
     val kept = prefs.enrolment
     when {
         // A new pairing: the one before it goes, with its NetBird membership.
-        answer.enrolment != null -> { if (kept != null) removeRemote(); prefs.enrolment = answer.enrolment }
+        answer.enrolment != null -> {
+            if (kept != null) removeRemote()
+            // With the server's words about being reached from outside, for the Server screen at once.
+            prefs.enrolment = answer.enrolment.copy(reach = RemoteAccess.info(found.base)?.reach.orEmpty())
+        }
         // Not paired now: a pairing with another server goes; one with this server stays.
         kept != null && kept.home != found.base -> removeRemote()
     }
