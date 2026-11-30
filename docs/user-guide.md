@@ -479,6 +479,9 @@ plays over one to the team (that one is in **Recordings**).
 **Recordings** lists every transmission to you, from you, and to the team, kept on the server for 7 days. Tap one
 to play it, again to stop.
 
+Your voice goes to the server, which keeps each recording for 7 days. Anyone on the server's network can play the
+recordings while push-to-talk is on there.
+
 Android 8 and 9 have no built-in voice encoder: those devices can listen and play recordings, but can't talk.
 
 ## NetBird VPN
@@ -710,9 +713,6 @@ and UHF line of sight, not CB or HF. The grid is as fine as the data, and coarse
 
 Ballistics keeps your rifles and loads on the device only. The phone's barometer is read only when
 you press **Update** under **Weather**, and its tilt sensor only while **Use Phone Tilt** is open.
-
-Push-to-talk sends your voice to the server, which keeps a recording for 7 days. Anyone on the server's network can
-play the recordings while push-to-talk is on there.
 
 There is no account, no advertising and no analytics. The app only connects to the server you set, and to the
 server's NetBird network if the owner set one up.
