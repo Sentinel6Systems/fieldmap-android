@@ -788,7 +788,7 @@ and UHF line of sight, not CB or HF. The grid is as fine as the data, and coarse
 | Permission | Why |
 |---|---|
 | Location | To show where you are, and to share it with your team when sharing is on. Asked in setup when **Share My Location** is on, or the first time you press **Lock**; "while the app is in use" only. Your location stays on the device unless you start sharing. |
-| Notifications | To tell you about new messages, and to show that sharing is on (Android 13 and newer). Asked in setup, with this reason first. Sharing also works without it. |
+| Notifications | To tell you about new messages, and to show that sharing is on (Android 13 and newer). Asked when the app opens; after a join link, in setup instead, with this reason first. Sharing also works without it. |
 | Microphone | To talk on push-to-talk, only while you hold the **PTT** button. Asked in setup when **Push-to-Talk** is on, or when you switch it on. |
 | Nearby Devices (Bluetooth) | To find, pair and talk to a Meshtastic radio. Asked when you press **Pair Radio** or **Connect** under Mesh Radio. |
 | Background location | To keep sharing when the app is not on screen, only while sharing. |
@@ -801,8 +801,8 @@ you press **Update** under **Weather**, and its tilt sensor only while **Use Pho
 The [debug log](#debug-log) is off unless you turn it on, stays on the device, and leaves it only when you share it.
 
 There is no account, no advertising and no analytics. The app only connects to the server you set, and to the
-server's NetBird network if the owner set one up. A join link only opens a server on a local network, and the join
-code is never written to a log.
+server's NetBird network if the owner set one up. A join link only opens a server whose address is on a local network
+(whatever the router calls it), and the join code is never written to a log.
 
 **Find Server** checks up to 254 neighboring addresses on the Wi-Fi network for a server, on the web port and then
 on port 8080. It only runs when you press the button, and only on a private network.
@@ -818,6 +818,7 @@ doesn't answer, the app reaches it over the Wi-Fi directly; there's nothing to s
 | **Find Server** finds nothing. | Check the device is on the local network, then type the **Server Address** and press **Connect** (or **Join Server** with a join code). |
 | **Join Server** says the code isn't valid or has expired. | A code works once, for 10 minutes. Ask the server owner to press **Add Device** again. After several wrong codes the server waits 10 minutes before it takes another from this device. |
 | **Open in Fieldmap** does nothing. | Install the app first (**Download App**), then press **Open in Fieldmap** again. Or type the code under **Menu** › **Server**. |
+| A join link says it **is not for a server on a local network**. | The link's server name leads to an address on the internet, or to none from where you are. Connect to the server's network and open the link again, or type the **Server Address** and join code under **Menu** › **Server**. |
 | The top shows **Offline**. | There's no connection to the server. Go back to the local network, or (if paired) to a place with internet. Your offline areas still work. |
 | The map is blank offline. | That area isn't downloaded. Download offline areas on the local network before you go. |
 | An area shows **Incomplete**. | Open the app on the local network; the download carries on. |

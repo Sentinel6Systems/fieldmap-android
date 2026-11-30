@@ -69,7 +69,7 @@ class Prefs(context: Context) {
                 endpoints, p.getString("remote.reach", "").orEmpty(), netbird())
         }
         set(v) = p.edit {
-            listOf("home", "id", "certificate", "ca", "gateway", "endpoints", "reach", "host", "port",
+            listOf("home", "id", "certificate", "ca", "gateway", "endpoints", "reach",
                 "nb.management", "nb.key", "nb.host", "nb.port", "nb.rev").forEach { remove("remote.$it") }
             if (v != null) {
                 putString("remote.home", v.home); putString("remote.id", v.id); putString("remote.certificate", v.certificate)

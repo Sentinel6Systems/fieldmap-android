@@ -28,7 +28,7 @@ data class JoinLink(val server: String, val code: String) {
     companion object {
         const val SCHEME = "fieldmap"
 
-        /** The link, or null when it is not a join link, its code can't be one, or its server is not on a local network. */
+        /** The link, or null when it is not a join link, its code can't be one, or its server is not an address. Where the server is: [local]. */
         fun parse(link: String): JoinLink? {
             val uri = try { URI(link) } catch (e: Exception) { return null }
             if (uri.scheme?.lowercase() != SCHEME || uri.host?.lowercase() != "join") return null
@@ -36,29 +36,34 @@ data class JoinLink(val server: String, val code: String) {
                 val i = part.indexOf('=')
                 if (i <= 0) null else part.substring(0, i) to try { URLDecoder.decode(part.substring(i + 1), "UTF-8") } catch (e: Exception) { return null }
             }.toMap()
-            val server = query["server"]?.trim()?.takeIf { localServer(it.removePrefix("http://").removePrefix("https://")) } ?: return null
+            val server = query["server"]?.trim()?.takeIf { hostOf(it) != null } ?: return null
             val code = query["code"]?.let(JoinCode::normalize) ?: return null
             return JoinLink(server, code)
         }
 
-        /**
-         * True for `host[:port]` on a local network: a private or link-local address, or a name
-         * with no dot or one under .lan, .local, .home.arpa or .internal. A link from a page is
-         * never followed to a server on the internet.
-         */
-        fun localServer(server: String): Boolean {
-            if (server.isEmpty() || server.any { it.isWhitespace() || it == '/' || it == '@' || it == '?' || it == '#' }) return false
-            val uri = try { URI("http://$server/") } catch (e: Exception) { return false }
-            val host = uri.host?.lowercase()?.trim('[', ']') ?: return false
-            if (uri.port != -1 && uri.port !in 1..65535) return false
-            if (host.all { it.isDigit() || it == '.' } || host.contains(':')) {
-                val address = try { InetAddress.getByName(host) } catch (e: Exception) { return false }
-                return address.isSiteLocalAddress || address.isLinkLocalAddress ||
-                    // IPv6 unique local addresses (fc00::/7), which Java does not count as site local.
-                    (address.address.size == 16 && (address.address[0].toInt() and 0xfe) == 0xfc)
-            }
-            return !host.contains('.') || listOf(".lan", ".local", ".home.arpa", ".internal").any { host.endsWith(it) }
+        /** The host of `server` (`[http://]host[:port]`, nothing more), or null when it is not one. */
+        fun hostOf(server: String): String? {
+            val bare = server.removePrefix("http://").removePrefix("https://")
+            if (bare.isEmpty() || bare.any { it.isWhitespace() || it == '/' || it == '@' || it == '?' || it == '#' }) return null
+            val uri = try { URI("http://$bare/") } catch (e: Exception) { return null }
+            if (uri.port != -1 && uri.port !in 1..65535) return null
+            return uri.host?.lowercase()?.trim('[', ']')?.takeIf { it.isNotEmpty() }
         }
+
+        /**
+         * True when every address that `server`'s name stands for is on a local network: private,
+         * link-local, or IPv6 unique local. A link from a page is never followed to a server on the
+         * internet, whatever name the router gives the server. Looks the name up: not on the main thread.
+         */
+        fun local(server: String, lookUp: (String) -> List<InetAddress> = { InetAddress.getAllByName(it).toList() }): Boolean {
+            val host = hostOf(server) ?: return false
+            val addresses = try { lookUp(host) } catch (e: Exception) { return false }
+            return addresses.isNotEmpty() && addresses.all(::localAddress)
+        }
+
+        fun localAddress(address: InetAddress): Boolean = address.isSiteLocalAddress || address.isLinkLocalAddress ||
+            // IPv6 unique local addresses (fc00::/7), which Java does not count as site local.
+            (address.address.size == 16 && (address.address[0].toInt() and 0xfe) == 0xfc)
     }
 }
 

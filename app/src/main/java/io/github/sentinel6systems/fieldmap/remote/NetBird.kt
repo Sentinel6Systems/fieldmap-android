@@ -67,7 +67,6 @@ fun blockAnswer(code: Int?, body: String?): Pair<BlockAnswer, NetBirdBlock?> = w
             else -> netbirdFrom(o.optJSONObject("netbird"))?.let { BlockAnswer.SET to it } ?: (BlockAnswer.KEEP to null)
         }
     } catch (e: JSONException) { BlockAnswer.KEEP to null }
-    404 -> BlockAnswer.NONE to null                 // a box with older software
     403 -> BlockAnswer.REMOVED to null
     else -> BlockAnswer.KEEP to null                // 401: remote access is off on the box; or no answer
 }

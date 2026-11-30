@@ -1394,14 +1394,14 @@ class Panels(private val a: MainActivity) {
     }
 
     /** Joins with a join code: from the Join Server button, or from a join link (MainActivity.joinLink). Never logs the code. */
-    internal fun joinNow(server: String, typed: String) {
+    internal fun joinNow(server: String, typed: String, fromLink: Boolean = false) {
         if (serverBusy) return
         hideKeyboard()
         if (ServerAddress.candidates(server).isEmpty()) return failed("Enter the server address, or press Find Server first.")
         val code = JoinCode.normalize(typed) ?: return failed("Enter the 8-character join code, for example K7Q4-M2XD.")
         busy("Joining server…")
         a.scope.launch {
-            val wrong = a.join(server, code)
+            val wrong = a.join(server, code, fromLink)
             if (wrong != null && screen == Screen.SERVER) failed(wrong)
             if (wrong == null) serverBusy = false
         }

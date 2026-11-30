@@ -2,6 +2,7 @@ package io.github.sentinel6systems.fieldmap.ui
 
 import android.content.Intent
 import android.view.View
+import androidx.core.widget.doAfterTextChanged
 import io.github.sentinel6systems.fieldmap.R
 import io.github.sentinel6systems.fieldmap.debug.DebugLog
 import io.github.sentinel6systems.fieldmap.remote.JoinLink
@@ -9,6 +10,8 @@ import io.github.sentinel6systems.fieldmap.remote.RemoteAccess
 import io.github.sentinel6systems.fieldmap.server.ServerAddress
 import io.github.sentinel6systems.fieldmap.server.TileServer
 import io.github.sentinel6systems.fieldmap.share.ShareJson
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 // Joining a server with a join code (the owner's Add Device), and the first-run setup after it.
 // The code is never written to a log: it is only in the link, the Join Code field and the body of
@@ -27,16 +30,26 @@ internal fun MainActivity.joinLink(intent: Intent?): Boolean {
     val link = JoinLink.parse(data.toString())
     DebugLog.i(TAG) { "Join link: " + if (link == null) "not valid" else "server ${link.server}" }
     panels.show(Screen.SERVER)
-    if (link == null) notice("This join link is not valid. Enter the server address and join code under Menu › Server.")
-    else panels.joinNow(link.server, link.code)
+    if (link == null) return true.also { notice("This join link is not valid. Enter the server address and join code under Menu › Server.") }
+    // Setup asks about notifications, with the reason first: the app does not ask before it.
+    setup.linked = true
+    panels.joinNow(link.server, link.code, fromLink = true)
     return true
 }
 
 /**
  * Joins: finds the maps at `server` (as Connect does), gives the server the code, and uses the
  * server. Null when it worked, else what went wrong, in the server's words where it said any.
+ * `fromLink`: the server came from a join link, and is joined only on a local network.
  */
-internal suspend fun MainActivity.join(server: String, code: String): String? {
+internal suspend fun MainActivity.join(server: String, code: String, fromLink: Boolean = false): String? =
+    joinServer(server, code, fromLink).also { if (it != null) setup.linked = false }
+
+private suspend fun MainActivity.joinServer(server: String, code: String, fromLink: Boolean): String? {
+    if (fromLink && !withContext(Dispatchers.IO) { JoinLink.local(server) }) {
+        DebugLog.w(TAG) { "Join link: ${ServerAddress.short(server)} is not on a local network" }
+        return "This join link is not for a server on a local network. Connect to the server's network, then open the link again."
+    }
     val found = TileServer.connect(server)
         ?: return "No server responded at ${ServerAddress.short(server)}. Make sure this device is on the server's network."
     val answer = try {
@@ -71,6 +84,9 @@ class Setup(private val a: MainActivity) {
     private enum class Page { JOINED, NAME, PERMISSIONS, SWITCHES, OFFLINE }
 
     private var page = Page.JOINED
+
+    /** True from a join link until setup has asked about notifications (or the join failed): the app asks nothing before. */
+    internal var linked = false
     private var server = ""
     private var paired = false
     private var reason = ""
@@ -109,6 +125,7 @@ class Setup(private val a: MainActivity) {
 
     private fun go(next: Page) {
         page = next
+        if (page > Page.PERMISSIONS) linked = false
         // Notifications already allowed (or not asked on this Android): that page has nothing to do.
         if (page == Page.PERMISSIONS && !a.needsNotifications()) page = Page.SWITCHES
         a.panels.show(Screen.SETUP)
@@ -135,16 +152,12 @@ class Setup(private val a: MainActivity) {
         add(a.body("Others see and hear you under this name: on the map, in messages, and on push-to-talk.", muted = true, top = 4))
         val warn = a.body("", top = 8).apply { setTextColor(a.color(R.color.warn)); visibility = View.GONE }
         val field = a.field("Display Name", name, max = ShareJson.MAX_NAME)
-        field.addTextChangedListener(object : android.text.TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: android.text.Editable?) {
-                val typed = ShareJson.name(s?.toString().orEmpty())
-                val used = if (typed != a.prefs.shareName) a.displayNameInUse(typed) else null
-                warn.text = used.orEmpty()
-                warn.visibility = if (used != null) View.VISIBLE else View.GONE
-            }
-        })
+        field.doAfterTextChanged { text ->
+            val typed = ShareJson.name(text?.toString().orEmpty())
+            val used = if (typed != a.prefs.shareName) a.displayNameInUse(typed) else null
+            warn.text = used.orEmpty()
+            warn.visibility = if (used != null) View.VISIBLE else View.GONE
+        }
         add(field.apply { layoutParams = lp(top = a.dp(10)) })
         add(warn)
         next(add) {

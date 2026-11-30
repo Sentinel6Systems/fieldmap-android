@@ -62,7 +62,7 @@ class NetBirdTest {
         // NetBird is not set up, or is switched off on the box.
         assertEquals(BlockAnswer.NONE to null, blockAnswer(200, """{"netbird":null}"""))
         // A box with older software.
-        assertEquals(BlockAnswer.NONE to null, blockAnswer(404, "not found"))
+        assertEquals(BlockAnswer.KEEP to null, blockAnswer(404, "not found"))
         // The device was removed on the box.
         assertEquals(BlockAnswer.REMOVED to null, blockAnswer(403, ""))
         // Remote access is off on the box, the box had an error, nothing answered, or the

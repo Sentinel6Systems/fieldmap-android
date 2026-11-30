@@ -49,9 +49,9 @@ data class Enrolment(
 
 /** What the box says about remote access, asked on its own network. */
 class RemoteInfo(
-    val ready: Boolean, val enabled: Boolean, val endpoints: List<Endpoint>, val reach: String, val reachStatus: String,
-    /** Changes when the box's NetBird block changes; "" when the box has none; null from a box with older software. */
-    val netbirdRev: String? = null,
+    val ready: Boolean, val enabled: Boolean, val endpoints: List<Endpoint>, val reach: String,
+    /** Changes when the box's NetBird block changes; "" when the box has none. */
+    val netbirdRev: String = "",
     /** The port of the gateway on the box itself; 0 when the box did not say. */
     val gatewayPort: Int = 0,
 )
@@ -99,8 +99,8 @@ object RemoteAccess {
                         val reach = o.optJSONObject("reach")
                         return@withContext RemoteInfo(
                             o.optBoolean("ready"), o.optBoolean("enabled", true),
-                            endpointsFrom(o.optJSONArray("endpoints")), reach?.optString("text").orEmpty(), reach?.optString("status").orEmpty(),
-                            o.optJSONObject("netbird")?.let { if (it.optBoolean("on")) it.optString("rev") else "" },
+                            endpointsFrom(o.optJSONArray("endpoints")), reach?.optString("text").orEmpty(),
+                            o.optJSONObject("netbird")?.takeIf { it.optBoolean("on") }?.optString("rev").orEmpty(),
                             o.optJSONObject("forwarding")?.optInt("port") ?: 0,
                         )
                     }
