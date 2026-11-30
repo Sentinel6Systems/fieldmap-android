@@ -644,7 +644,8 @@ class RangeCardUi(private val a: MainActivity) {
             val far = far()
             for (line in rings(from)) out += Feature.fromGeometry(line).apply { addStringProperty("part", "ring") }
             // The rings' distances: along the left limit, else up the middle of the card (north without a sector).
-            val along = card.left ?: firstLimit ?: card.facing ?: 0.0
+            // A sector wider than WIDE has its left limit low across the screen, under the map's buttons: up the middle then too.
+            val along = card.left?.takeIf { 2 * card.halfWidth <= WIDE } ?: firstLimit ?: card.facing ?: 0.0
             for (k in 1..RangeCard.RINGS) {
                 val text = (k * RangeCard.RING_STEP).toString()
                 out += Feature.fromGeometry(at(Geodesy.direct(from.first, from.second, along, f.distanceIn((k * RangeCard.RING_STEP).toDouble())))).apply {
@@ -1123,6 +1124,8 @@ class RangeCardUi(private val a: MainActivity) {
         private const val SPOT = "spot"
         /** A phone that moved this far measures the card again, metres: more than a GPS position wanders at rest. */
         private const val MOVED = 10.0
+        /** A sector wider than this, degrees, has the rings' distances up its middle, not along its left limit. */
+        private const val WIDE = 140.0
         /** Weather older than this is marked on the card, ms: 3 hours. */
         private const val WEATHER_OLD = 3 * 3600_000L
         /** A target's dot on the map: its radius, dp. Small, to cover little of the map; the number still reads. */
