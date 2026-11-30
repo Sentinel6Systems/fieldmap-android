@@ -55,6 +55,14 @@ class RouteEditor(private val a: MainActivity) {
     val canUndo get() = history.canUndo
     val changed get() = history.canUndo
 
+    /** Reverse Route: the same points the other way round; the legs are worked out again from the new start (one-way roads). */
+    fun reverse(id: String) {
+        val m = a.markers.get(id) ?: return
+        val route = m.route ?: return
+        a.updateMarker(m.withPoints(route.points.reversed()))
+        a.routeFollow.reversed(id)
+    }
+
     /** Draws a new route (id null; `first`: its first point, from the Add menu) or changes the points of one. */
     fun start(id: String?, first: Pair<Double, Double>? = null) {
         val route = id?.let { a.markers.get(it) }?.route

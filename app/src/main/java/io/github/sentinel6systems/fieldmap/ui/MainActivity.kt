@@ -198,6 +198,7 @@ class MainActivity : AppCompatActivity() {
     internal val rangeCard by lazy { RangeCardUi(this) }
     internal val terrain by lazy { TerrainUi(this) }
     internal val ptt by lazy { PushToTalkUi(this) }
+    internal val routeFollow by lazy { RouteFollow(this) }
     internal lateinit var routes: RouteEditor
         private set
     internal lateinit var drawer: Drawer
@@ -291,6 +292,7 @@ class MainActivity : AppCompatActivity() {
         Messaging.init(this)
         Messaging.onChange = { panels.refresh(); updateStatus() }
         ptt.screenChanged()
+        routeFollow.screenChanged()
         MeshShare.markers = { markers.markers }
         MeshShare.onPeers = { peersChanged(); panels.refresh() }
         MeshShare.onMarker = { sharing.fromMesh(it) }
@@ -2368,6 +2370,7 @@ class MainActivity : AppCompatActivity() {
             if (ticks % 15 == 7) Messaging.push()
             rangeCard.tick()
             ptt.tick()
+            routeFollow.tick()
             if (ticks % 15 == 3) Voice.kick()
             // The routing files: half a minute after opening, then every ten minutes (the server may have new ones).
             if (ticks % 60 == 30) syncRouting(notWithin = ROUTING_CHECK_MS)

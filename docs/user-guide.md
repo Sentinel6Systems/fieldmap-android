@@ -284,6 +284,16 @@ Tap the route to see its panel: **Route Type** with the options that are set, **
 **Legs** with each leg's distance and bearing, **Start** and **End**. **Edit Route** changes it again; **Delete**
 removes it.
 
+**Navigate a route:** press **Navigate Route** in its panel. A box at the top of the map shows **To End**: the
+distance left along the route to its last point, from the nearest place on the route to you. It shows on the
+Navigate map, not on the other parts' maps, and stays on after the app is closed. When you are more than 50 m from
+the route, the box says **Off Route** and how far the route is. Near the end it says **Arrived**. Tap the box to open
+the route's panel, and press **Stop Navigating** to end it. Deleting the route ends it too.
+
+**Reverse a route:** press **Reverse Route** in its panel. The last point becomes the first, and the legs are worked
+out again from the new start (a road that is one-way can make the route back different). A shared route is reversed
+on all devices.
+
 **Edit a route:** press **Edit Route** in its panel.
 
 - **Move a point:** drag it. A dashed line follows your finger; the route is worked out again when you lift it.

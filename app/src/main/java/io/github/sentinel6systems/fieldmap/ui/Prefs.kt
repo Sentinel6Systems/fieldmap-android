@@ -158,6 +158,11 @@ class Prefs(context: Context) {
     var routeLegs: Boolean
         get() = p.getBoolean("route.legs", true)
         set(v) = p.edit { putBoolean("route.legs", v) }
+
+    /** The route being navigated (Navigate Route): its marker's id; null when none. */
+    var navigateRoute: String?
+        get() = p.getString("route.navigate", null)
+        set(v) = p.edit { putString("route.navigate", v) }
     /** Seconds between the points of a track recording (Navigate › Markers › Track Recording): 15, 30, 60 or 300. */
     var recordInterval: Int
         get() = p.getInt("record.interval", 30)

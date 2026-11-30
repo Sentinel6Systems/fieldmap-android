@@ -265,6 +265,7 @@ class Panels(private val a: MainActivity) {
         a.rangeCard.screenChanged()
         a.terrain.screenChanged()
         a.ptt.screenChanged()
+        a.routeFollow.screenChanged()
         val open = next != Screen.NONE
         if (!open) origin.clear()
         if (next.section == Section.NAVIGATE && next.parent == null) navigatePage = next
@@ -610,7 +611,14 @@ class Panels(private val a: MainActivity) {
         if (m.isTrack) {
             add(a.buttons(a.button("Delete", Kind.DANGER) { confirmDeleteTrack(m.id) }, a.button("Export") { a.exportTrack(m) }, top = 16))
         } else if (m.isRoute) {
-            add(a.buttons(delete, a.button("Edit Route") { a.routes.start(m.id) }, top = 16))
+            // Navigate Route: the distance left to its end shows on the map (RouteFollow).
+            val on = a.routeFollow.id == m.id
+            add(a.button(if (on) "Stop Navigating" else "Navigate Route", if (on) Kind.NORMAL else Kind.PRIMARY) {
+                if (on) a.routeFollow.stop() else a.routeFollow.start(m.id)
+                build()
+            }.apply { layoutParams = lp(top = a.dp(16)) })
+            add(a.buttons(a.button("Reverse Route") { a.routes.reverse(m.id); build() }, a.button("Edit Route") { a.routes.start(m.id) }, top = 8))
+            add(a.buttons(delete, top = 8))
         } else if (m.isArrow) {
             add(a.buttons(
                 a.button("Move Start") { a.movingEnd = false; show(Screen.MOVE) },
