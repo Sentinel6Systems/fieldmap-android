@@ -7,6 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.file.Files
+import java.util.UUID
 
 /** Menu › Settings › Debug Log: its files, its lines, and what never goes into it. */
 class DebugLogTest {
@@ -28,6 +29,19 @@ class DebugLogTest {
 
     @Test fun secretsInAddressesAreRedacted() {
         assertEquals("http://192.0.2.10/mapvoice/clips?for=abc", LogFiles.redact("http://192.0.2.10/mapvoice/clips?for=abc"))
+        // Device IDs: the last four characters only, in the query and in the path; the host stays.
+        val one = UUID(0, 1)
+        val two = UUID(0, 2)
+        assertEquals("http://192.0.2.10/mapvoice/clips?for=…0001", LogFiles.redact("http://192.0.2.10/mapvoice/clips?for=$one"))
+        assertEquals("http://192.0.2.10/mapshare/messages?for=…0001,…0002&since=5",
+            LogFiles.redact("http://192.0.2.10/mapshare/messages?for=$one,$two&since=5"))
+        assertEquals("http://192.0.2.10/mapshare/markers/…cdef", LogFiles.redact("http://192.0.2.10/mapshare/markers/0123456789abcdef"))
+        assertEquals("http://a-very-long-server-hostname.lan/styles/topo-usgs/style.json", LogFiles.redact("http://a-very-long-server-hostname.lan/styles/topo-usgs/style.json"))
+        assertEquals("http://192.0.2.10/data/v3/14/4823/6160.pbf", LogFiles.redact("http://192.0.2.10/data/v3/14/4823/6160.pbf"))
+        // Positions: to two decimals (about a kilometer).
+        assertEquals("http://192.0.2.10/route/route?lonlats=-105.12,39.57%7C-105.13,39.58&profile=car&v=3&format=geojson",
+            LogFiles.redact("http://192.0.2.10/route/route?lonlats=-105.123456,39.567891%7C-105.129999,39.581234&profile=car&v=3&format=geojson"))
+        assertEquals("0.00, -0.00", LogFiles.near(0.001, -0.004))
         assertEquals("https://tak.example.com/x?token=<redacted>&a=1", LogFiles.redact("https://tak.example.com/x?token=s3cr3t&a=1"))
         assertEquals("https://tak.example.com/x?a=1&setupKey=<redacted>", LogFiles.redact("https://tak.example.com/x?a=1&setupKey=AAAA-BBBB"))
         assertEquals("http://192.0.2.10/?pin=<redacted>#top", LogFiles.redact("http://192.0.2.10/?pin=1234#top"))

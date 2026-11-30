@@ -79,9 +79,30 @@ class LogFiles(private val dir: File, private val maxBytes: Long) {
         // Query values that may be a secret: never written to the log.
         private val SECRET = Regex("([?&](?:[^=&#]*(?:token|key|secret|code|pin|pass|auth|sig|cert)[^=&#]*)=)[^&#]*", RegexOption.IGNORE_CASE)
 
-        /** An address as it goes into the log: no user name or password in it, and no secret in its query. */
-        fun redact(url: String): String = url
-            .replace(Regex("^([a-zA-Z][a-zA-Z0-9+.-]*://)[^/@?#]*@"), "$1")
-            .replace(SECRET, "$1<redacted>")
+        // Device and item IDs: a UUID, or a run of 16 or more letters and digits with a digit in it
+        // (a style's name, with its hyphens and no digits, stays readable).
+        private val ID = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|(?<![A-Za-z0-9_-])(?=[A-Za-z_]*[0-9])[A-Za-z0-9_]{16,}(?![A-Za-z0-9_-])")
+
+        /** An ID as it goes into the log: its last four characters only. */
+        fun shortId(id: String): String = "…" + id.takeLast(4)
+
+        /**
+         * An address as it goes into the log: no user name or password in it, no secret in its
+         * query, and each ID in it (a device's in `?for=`, an item's in the path) shortened.
+         */
+        fun redact(url: String): String {
+            val plain = url.replace(Regex("^([a-zA-Z][a-zA-Z0-9+.-]*://)[^/@?#]*@"), "$1").replace(SECRET, "$1<redacted>")
+            // The host is left as it is: the server's name may be long, and is needed.
+            val start = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://[^/?#]*").find(plain)?.value?.length ?: 0
+            return plain.take(start) + plain.drop(start).replace(ID) { shortId(it.value) }.replace(COORD) { round(it.value) }
+        }
+
+        // A coordinate in an address (a route's points): a number with three or more decimals.
+        private val COORD = Regex("(?<![0-9.])-?[0-9]{1,3}\\.[0-9]{3,}(?![0-9.])")
+
+        private fun round(v: String): String = String.format(Locale.US, "%.2f", v.toDouble())
+
+        /** A position as it may go into the log: to two decimals, about a kilometer. */
+        fun near(lat: Double, lon: Double): String = String.format(Locale.US, "%.2f, %.2f", lat, lon)
     }
 }

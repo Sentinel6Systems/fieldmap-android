@@ -1772,7 +1772,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun tapped(at: LatLng): Boolean {
-        DebugLog.d("FieldmapMap") { "Map tap at ${"%.6f".format(Locale.US, at.latitude)}, ${"%.6f".format(Locale.US, at.longitude)}, zoom ${map?.cameraPosition?.zoom}, panel ${panels.screen}" }
+        DebugLog.d("FieldmapMap") { "Map tap near ${LogFiles.near(at.latitude, at.longitude)}, zoom ${map?.cameraPosition?.zoom}, panel ${panels.screen}" }
         val m = map ?: return false
         if (panels.screen == Screen.SAVE) return false
         val p = m.projection.toScreenLocation(at)

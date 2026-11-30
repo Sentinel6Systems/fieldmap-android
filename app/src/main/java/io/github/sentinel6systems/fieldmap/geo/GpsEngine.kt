@@ -39,9 +39,10 @@ class GpsEngine(context: Context) : LocationEngine {
         removeLocationUpdates(callback)
         val listener = object : LocationListener {
             override fun onLocationChanged(location: Location) {
+                // No position in the log: how good the fix is, and how fresh.
                 DebugLog.d("FieldmapGps") {
-                    "${location.provider}: ${"%.6f".format(Locale.US, location.latitude)}, ${"%.6f".format(Locale.US, location.longitude)}" +
-                        (if (location.hasAccuracy()) " ±${location.accuracy.toInt()} m" else "") + (if (location.hasAltitude()) ", alt ${location.altitude.toInt()} m" else "") +
+                    "${location.provider} fix" + (if (location.hasAccuracy()) " ±${location.accuracy.toInt()} m" else ", no accuracy") +
+                        ", ${(SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos) / 1_000_000} ms old" +
                         (if (location.hasSpeed()) ", ${"%.1f".format(Locale.US, location.speed)} m/s" else "") + (if (location.hasBearing()) ", course ${location.bearing.toInt()}°" else "")
                 }
                 val now = SystemClock.elapsedRealtime()

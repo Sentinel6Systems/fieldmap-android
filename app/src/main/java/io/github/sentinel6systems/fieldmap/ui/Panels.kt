@@ -470,8 +470,8 @@ class Panels(private val a: MainActivity) {
             a.button("Delete Log", Kind.DANGER) { confirmDeleteLog() }.apply { enable(size > 0) },
         ))
         add(a.body("To report a problem: turn on Debug Log, do again what went wrong, then press Share Log. " +
-            "The log keeps the newest ${2 * DebugLog.MAX_FILE_BYTES / (1024 * 1024)} MB. It holds your positions, the server's address and what you did in the app, " +
-            "but no passwords, access codes, keys or typed text. Send it only to someone you trust.", muted = true, top = 10))
+            "The log keeps the newest ${2 * DebugLog.MAX_FILE_BYTES / (1024 * 1024)} MB. It holds the server's address, the area you were in (to about 1 km) and what you did in the app, " +
+            "but no passwords, access codes, keys or typed text. For private troubleshooting only: send it only to the person who helps you.", muted = true, top = 10))
     }
 
     private fun shareLog() {

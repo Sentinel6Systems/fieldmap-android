@@ -764,14 +764,16 @@ When something goes wrong and you want help, a debug log shows what the app did.
 4. Turn **Debug Log** off again. **Delete Log** removes the log from the device.
 
 While it is on, the app writes in detail what it does, also after a restart and while it runs in the background:
-what you tapped and which panels opened, every request to the server with its answer and time, GPS fixes, map
+what you tapped and which panels opened, every request to the server with its answer and time, GPS fixes (their accuracy, not where), map
 styles, the server connection, push-to-talk, MapLibre's messages, and crashes with their details. The **Settings**
 row of the **Menu** shows **Debug Log On** as a reminder. The log keeps the newest 4 MB; older lines go first. Times are in
 UTC.
 
-The shared file is plain text: you can read it before you send it. It holds your positions, the server's address
+The shared file is plain text: you can read it before you send it. No exact position goes into it: map taps and route points are rounded to
+about 1 km. It holds the area you were in, the server's address
 and what you did in the app. It never holds passwords, access codes, keys, certificates, or what you type into a
-field. Send it only to someone you trust.
+field; device IDs are cut to their last four characters. The log is for private troubleshooting only: send it
+only to the person who helps you, and never post it anywhere public.
 
 For developers: each part of the app logs under its own tag (for example `FieldmapVoice`, `FieldmapHttp`,
 `FieldmapPanel`, `FieldmapGps`, `FieldmapUi`), also to Android's log while the debug log is on, so

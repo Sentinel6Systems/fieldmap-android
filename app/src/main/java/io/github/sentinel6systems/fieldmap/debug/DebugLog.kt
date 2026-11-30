@@ -37,7 +37,7 @@ import kotlin.math.hypot
 /**
  * Menu › Settings › Debug Log: while it is on, the app writes in detail what it does to a file on
  * the phone (and to Android's log under the same tags), to be shared for troubleshooting: what was
- * pressed, which panels opened, every request to the server and its answer, GPS fixes, the map's
+ * pressed, which panels opened, every request to the server and its answer, GPS fixes (how good, not where), the map's
  * styles, MapLibre's own messages, and crashes with their stack trace. Off by default; it stays
  * on, also after a restart, until it is turned off. Never written: passwords, access codes, keys,
  * certificates, or what is typed into a field.
@@ -138,7 +138,7 @@ object DebugLog {
         dir.listFiles()?.forEach { it.delete() }
         val file = File(dir, "fieldmap-debug-log-$stamp.txt")
         file.bufferedWriter().use { out ->
-            out.write("Fieldmap debug log\n\n== Phone and app now ==\n")
+            out.write("Fieldmap debug log\n\nPrivate: for troubleshooting only. It holds the server's address, the area this device was in (to about 1 km) and what was done in the app.\nSend it only to the person who helps you, and do not post it anywhere public.\n\n== Phone and app now ==\n")
             out.write(state(context))
             out.write("\n\n== Log (times in UTC) ==\n")
             out.write(files.read().ifEmpty { "(empty)\n" })
@@ -185,7 +185,7 @@ object DebugLog {
         val p = Prefs(c)
         lines += "Server: ${p.server ?: "none"}, ${p.styles.size} map styles (${p.styles.joinToString { it.id }}), style chosen: ${p.styleId ?: "Automatic"}"
         lines += "Paired for remote access: ${if (p.enrolment != null) "yes" else "no"}; coordinate format ${p.coordFormat.title}"
-        lines += "Device ID: ${p.uid.take(6)}…"
+        lines += "Device ID: ${LogFiles.shortId(p.uid)}"
         lines += "Debug log: ${size() / 1024} KB"
         return lines.joinToString("\n")
     }
