@@ -42,7 +42,7 @@ class Outbox(private val dir: File) {
 
     fun save(r: Recording) {
         dir.mkdirs()
-        val packets = r.packets()
+        val packets = fit(r.packets())
         if (packets.isEmpty()) return
         File(dir, "${r.id}.fmptt").writeBytes(TalkFile.write(packets))
         File(dir, "${r.id}.json").writeText(JSONObject().put("to", r.to).put("time", r.time).put("ms", TalkFile.ms(packets))
@@ -68,5 +68,15 @@ class Outbox(private val dir: File) {
 
     val size: Int get() = dir.listFiles { f -> f.name.endsWith(".json") }?.size ?: 0
 
-    private companion object { const val KEEP_MS = 7 * 86_400_000L }
+    companion object {
+        private const val KEEP_MS = 7 * 86_400_000L
+        /** The most the server takes as one talk file. */
+        const val MAX_BYTES = 65536
+
+        /** As many packets from the start as fit `MAX_BYTES` (a full 60 s at a high moment of the encoder can be a little more). */
+        fun fit(packets: List<ByteArray>): List<ByteArray> {
+            var size = 6
+            return packets.takeWhile { size += 2 + it.size; size <= MAX_BYTES }
+        }
+    }
 }

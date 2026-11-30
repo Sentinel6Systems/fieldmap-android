@@ -617,8 +617,10 @@ object Voice {
             var have = Http.call(at + "upload/" + item.id + "?uid=" + enc(prefs.uid), 15_000).use { r ->
                 when (r.code) {
                     200 -> VoiceJson.uploaded(r.body?.string().orEmpty())?.first ?: 0L
-                    404 -> 0L
+                    404 -> 0L                   // unknown to the server (or forgotten): from the start
                     405 -> return Upload.OLD_SERVER
+                    403 -> return Upload.REFUSED    // another device's id
+                    // 429, 503 (too many uploads), 507 (disk full) and the rest: later.
                     else -> return Upload.LATER
                 }
             }
@@ -635,6 +637,7 @@ object Voice {
                     }
                     404, 405 -> return Upload.OLD_SERVER
                     400, 403, 413 -> return Upload.REFUSED
+                    // 429 (the gateway's limits), 503 (busy), 507 (the server's disk is full), no answer: later.
                     else -> return Upload.LATER
                 }
             }

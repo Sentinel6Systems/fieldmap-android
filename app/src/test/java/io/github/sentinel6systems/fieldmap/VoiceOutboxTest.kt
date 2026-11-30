@@ -52,6 +52,14 @@ class VoiceOutboxTest {
         } finally { dir.deleteRecursively() }
     }
 
+    @Test fun aTalkFitsWhatTheServerTakes() {
+        val packets = List(600) { frame(120) }                 // more than 64 kB
+        val fitting = Outbox.fit(packets)
+        assertTrue(TalkFile.write(fitting).size <= Outbox.MAX_BYTES)
+        assertTrue(TalkFile.write(fitting + packets[0]).size > Outbox.MAX_BYTES)
+        assertEquals(List(3) { frame(20) }.size, Outbox.fit(List(3) { frame(20) }).size)
+    }
+
     @Test fun protocolAdditions() {
         val hello = JSONObject(VoiceJson.hello("test-phone-0001", "Alpha"))
         assertEquals(8, hello.getInt("silence"))
