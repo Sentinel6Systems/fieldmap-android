@@ -1,5 +1,7 @@
 package io.github.sentinel6systems.fieldmap.server
 
+import io.github.sentinel6systems.fieldmap.debug.DebugLog
+import io.github.sentinel6systems.fieldmap.debug.LogFiles
 import io.github.sentinel6systems.fieldmap.remote.Endpoint
 import okhttp3.Dispatcher
 import okhttp3.HttpUrl
@@ -47,12 +49,15 @@ class RemoteEnd(val endpoints: List<Endpoint>, val client: OkHttpClient) {
  * the home address stays valid whichever way a request went.
  */
 object Http {
+    private const val TAG = "FieldmapHttp"
+
     /** Set on one request to send it a given way, whatever `route` says. Never leaves the app. */
     private const val FORCE = "X-Fieldmap-Route"
 
     /** The way requests go now. */
     @Volatile
     var route = Route.LAN
+        set(v) { if (v != field) DebugLog.i(TAG) { "Requests now go ${v.name}" }; field = v }
 
     /** The server's root address as the app knows it at home. */
     @Volatile
@@ -82,6 +87,21 @@ object Http {
         val forced = request.header(FORCE)
         if (forced != null) request = request.newBuilder().removeHeader(FORCE).build()
         val way = forced?.let(Route::valueOf) ?: route
+        // Menu › Settings › Debug Log: each request, which way it went, its answer and how long it took.
+        if (!DebugLog.on) return sendOn(chain, request, way)
+        val start = System.nanoTime()
+        val said = "${request.method} ${LogFiles.redact(request.url.toString())} (${way.name}${if (forced != null) ", forced" else ""})"
+        return try {
+            sendOn(chain, request, way).also { r ->
+                DebugLog.d(TAG) { "$said -> ${r.code}${if (r.cacheResponse != null && r.networkResponse == null) " from cache" else ""}, ${r.body?.contentLength()?.takeIf { it >= 0 }?.let { "$it bytes, " } ?: ""}${(System.nanoTime() - start) / 1_000_000} ms" }
+            }
+        } catch (e: IOException) {
+            DebugLog.w(TAG) { "$said failed after ${(System.nanoTime() - start) / 1_000_000} ms: ${e.javaClass.simpleName}: ${e.message}" }
+            throw e
+        }
+    }
+
+    private fun sendOn(chain: Interceptor.Chain, request: Request, way: Route): Response {
         val home = home
         val remote = remote
         val url = request.url
@@ -89,6 +109,7 @@ object Http {
             return chain.proceed(request)
         }
         val to = remote.endpoint ?: throw IOException("The server has no address for remote connections.")
+        DebugLog.d(TAG) { "  through the gateway ${if (remote.netbird != null) "(NetBird)" else "(direct)"}" }
         // The same path at the gateway. The two headers tell it the home address, so that the
         // tile server writes that into its answers as it does at home.
         val authority = if (home.port == HttpUrl.defaultPort(home.scheme)) home.host else "${home.host}:${home.port}"

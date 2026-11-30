@@ -8,6 +8,7 @@ import android.media.ToneGenerator
 import android.os.Handler
 import android.os.Looper
 import androidx.core.content.edit
+import io.github.sentinel6systems.fieldmap.debug.DebugLog
 import io.github.sentinel6systems.fieldmap.server.Http
 import io.github.sentinel6systems.fieldmap.server.Route
 import io.github.sentinel6systems.fieldmap.share.ShareClient
@@ -134,8 +135,9 @@ object Voice {
     fun kick() {
         if (!::context.isInitialized || !on || users.isEmpty()) return
         when {
-            status == Status.READY && Http.route != route -> { close(Status.CONNECTING); connect() }
-            status == Status.OFFLINE && socket == null -> connect()
+            status == Status.READY && Http.route != route -> { log { "kick: the way changed ($route -> ${Http.route}), connecting again" }; close(Status.CONNECTING); connect() }
+            status == Status.OFFLINE && socket == null -> { log { "kick: offline, no socket, connecting" }; connect() }
+            else -> log { "kick: nothing to do (status $status, socket ${socket != null}, route $route, now ${Http.route})" }
         }
     }
 
@@ -154,22 +156,30 @@ object Voice {
 
     private fun connect() {
         main.removeCallbacks(retry)
-        if (!on) return close(Status.OFF)
-        if (users.isEmpty() || socket != null) return
-        val home = prefs.server ?: return set(Status.NO_SERVER)
         val name = ShareJson.name(prefs.shareName)
-        if (name.isEmpty()) return set(Status.NO_NAME)
+        log { "connect: on $on, users $users, socket ${socket != null}, server ${prefs.server}, name length ${name.length}, route ${Http.route}" }
+        if (!on) { log { "connect: return, push-to-talk is off" }; return close(Status.OFF) }
+        if (users.isEmpty() || socket != null) { log { "connect: return, ${if (users.isEmpty()) "nobody uses it" else "a socket is there"}" }; return }
+        val home = prefs.server ?: run { log { "connect: return, no server" }; return set(Status.NO_SERVER) }
+        if (name.isEmpty()) { log { "connect: return, no name" }; return set(Status.NO_NAME) }
         set(if (status == Status.READY) Status.CONNECTING else Status.CHECKING)
         scope.launch {
-            val places = ShareClient.bases(home, "mapvoice/").let { if (Http.route == Route.REMOTE) it.take(1) else it }
+            val all = ShareClient.bases(home, "mapvoice/")
+            val places = all.let { if (Http.route == Route.REMOTE) it.take(1) else it }
+            log { "connect: bases $all, tried ${places.size} (route ${Http.route})" }
             var info: VoiceInfo? = null
             var at: String? = null
             for (place in places) {
                 val answer = ShareClient.get(place + "info")
                 info = if (answer.code == 200) VoiceJson.info(answer.body) else null
+                val got = info
+                log { "info: GET ${place}info -> ${answer.code ?: answer.error}, body \"${answer.body.take(200)}\", parsed ${got?.let { "version ${it.version}, enabled ${it.enabled}" } ?: "null"}" }
                 if (info != null) { at = place; break }
             }
-            if (!on || users.isEmpty() || socket != null || home != prefs.server) return@launch
+            if (!on || users.isEmpty() || socket != null || home != prefs.server) {
+                log { "connect: dropped after info (on $on, users $users, socket ${socket != null}, server changed ${home != prefs.server})" }
+                return@launch
+            }
             when {
                 info == null || at == null -> again(Status.OFFLINE)
                 info.version != VoiceJson.VERSION -> set(Status.UPDATE)
@@ -180,7 +190,9 @@ object Voice {
     }
 
     private fun open(at: String, name: String) {
-        val (client, request) = request(at + "talk") ?: return again(Status.OFFLINE)
+        log { "open: ${at}talk, route ${Http.route}" }
+        val (client, request) = request(at + "talk") ?: run { log { "open: request() returned null" }; return again(Status.OFFLINE) }
+        log { "open: WebSocket to ${request.url}" }
         set(Status.CONNECTING)
         route = Http.route
         socket = client.newWebSocket(request, Listener(name))
@@ -195,9 +207,11 @@ object Voice {
         val home = Http.home
         val remote = Http.remote
         if (Http.route != Route.REMOTE || home == null || remote == null || u.host != home.host || u.port != home.port) {
+            log { "request: plain client (route ${Http.route}, home ${home != null}, remote ${remote != null})" }
             return Http.plain.newBuilder().readTimeout(0, TimeUnit.MILLISECONDS).build() to Request.Builder().url(u).build()
         }
-        val to = remote.endpoint ?: return null
+        val to = remote.endpoint ?: run { log { "request: remote, but the gateway has no address" }; return null }
+        log { "request: the remote gateway${if (remote.netbird != null) " through NetBird" else ""}" }
         val authority = if (home.port == HttpUrl.defaultPort(home.scheme)) home.host else "${home.host}:${home.port}"
         return remote.client.newBuilder().readTimeout(0, TimeUnit.MILLISECONDS).build() to Request.Builder()
             .url(u.newBuilder().scheme("https").host(to.host.trim('[', ']')).port(to.port).build())
@@ -208,6 +222,7 @@ object Voice {
 
     private class Listener(private val name: String) : WebSocketListener() {
         override fun onOpen(webSocket: WebSocket, response: Response) {
+            log { "onOpen: ${response.code}" }
             webSocket.send(VoiceJson.hello(prefs.uid, name))
         }
 
@@ -226,11 +241,16 @@ object Voice {
         }
 
         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+            log { "onClosing: $code \"$reason\"" }
             webSocket.close(1000, null)
             main.post { if (socket === webSocket) closed(Closed.of(code)) }
         }
 
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+            DebugLog.w(TAG) {
+                "onFailure: ${t.javaClass.simpleName}: ${t.message}, response ${response?.code}" +
+                    (response?.let { r -> try { r.peekBody(2048).string().takeIf { it.isNotEmpty() }?.let { ", body \"$it\"" } } catch (e: Exception) { null } } ?: "")
+            }
             main.post {
                 if (socket !== webSocket) return@post
                 // Refused before it was a WebSocket: switched off (503) or not let in.
@@ -255,6 +275,7 @@ object Voice {
     /** Not there now: tried again after a while, longer each time, at most a minute apart. */
     private fun again(s: Status) {
         set(s)
+        log { "again: attempt $attempt, next in ${minOf(MAX_WAIT_MS, 5_000L shl attempt.coerceAtMost(4))} ms" }
         later(minOf(MAX_WAIT_MS, 5_000L shl attempt.coerceAtMost(4)))
         attempt++
     }
@@ -276,7 +297,10 @@ object Voice {
         set(s)
     }
 
-    private fun set(s: Status) { status = s; changed() }
+    private fun set(s: Status) { log { "status: $status -> $s" }; status = s; changed() }
+
+    /** Menu › Settings › Debug Log: what push-to-talk does, under one tag (adb logcat -s FieldmapVoice). */
+    private fun log(message: () -> String) = DebugLog.i(TAG, message)
 
     private fun changed() { onChange?.invoke() }
 
@@ -472,6 +496,7 @@ object Voice {
         if (playingClip != null) { playingClip = null; changed() }
     }
 
+    private const val TAG = "FieldmapVoice"
     const val SCREEN = "screen"
     const val SERVICE = "service"
     private const val MAX_WAIT_MS = 60_000L

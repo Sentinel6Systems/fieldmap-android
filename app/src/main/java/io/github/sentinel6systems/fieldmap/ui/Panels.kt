@@ -1,6 +1,7 @@
 package io.github.sentinel6systems.fieldmap.ui
 
 import android.content.Context
+import android.content.Intent
 import android.content.res.ColorStateList
 import android.util.TypedValue
 import android.widget.ImageView
@@ -30,6 +31,7 @@ import io.github.sentinel6systems.fieldmap.data.Recording
 import io.github.sentinel6systems.fieldmap.geo.TrackStats
 import io.github.sentinel6systems.fieldmap.data.RouteType
 import io.github.sentinel6systems.fieldmap.data.Shape
+import io.github.sentinel6systems.fieldmap.debug.DebugLog
 import io.github.sentinel6systems.fieldmap.geo.CoordFormat
 import io.github.sentinel6systems.fieldmap.geo.Coords
 import io.github.sentinel6systems.fieldmap.geo.Routes
@@ -50,16 +52,19 @@ import io.github.sentinel6systems.fieldmap.offline.Tiles
 import io.github.sentinel6systems.fieldmap.offline.bytesText
 import io.github.sentinel6systems.fieldmap.server.Finder
 import io.github.sentinel6systems.fieldmap.server.Found
+import io.github.sentinel6systems.fieldmap.server.MapStyle
 import io.github.sentinel6systems.fieldmap.server.ServerAddress
 import io.github.sentinel6systems.fieldmap.server.TileServer
 import io.github.sentinel6systems.fieldmap.share.Ageing
 import io.github.sentinel6systems.fieldmap.share.Peer
 import io.github.sentinel6systems.fieldmap.share.Messaging
 import io.github.sentinel6systems.fieldmap.share.ShareJson
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.text.NumberFormat
 import java.util.Date
@@ -118,6 +123,7 @@ enum class Screen(val title: String, val parent: Screen?, val section: Section) 
  */
 class Panels(private val a: MainActivity) {
     private companion object {
+        const val TAG = "FieldmapPanel"
         val NAVIGATE = listOf(Screen.MARKERS to "Markers", Screen.MAP to "Map")
         val COMMS = listOf(Screen.MESSAGES to "Messages", Screen.SHARING to "Team", Screen.MESH to "Mesh Radio", Screen.PTT to "Push-to-Talk")
     }
@@ -198,6 +204,7 @@ class Panels(private val a: MainActivity) {
      * opens on the page it showed last, Comms on Messages, Ballistics on the calculator.
      */
     fun openSection(section: Section) {
+        DebugLog.i(TAG) { "Bar: $section (open: $screen)" }
         if (barSection == section) return show(Screen.NONE)
         // Navigate from the bar starts with the whole list; Back from an item keeps what Filter found.
         if (section == Section.NAVIGATE) markersSheet.clearFilter()
@@ -247,6 +254,7 @@ class Panels(private val a: MainActivity) {
         if (screen == Screen.ROUTE && next != Screen.ROUTE && a.routes.active) { a.routes.leave(next); return }
         // An arrow or a shape being drawn goes with any other panel: nothing is made.
         if (screen == Screen.DRAW && next != Screen.DRAW) a.drawer.cancel()
+        DebugLog.i(TAG) { "Panel: $screen -> $next" }
         hideKeyboard()
         if (screen == Screen.SAVE) mapSheet.leave()
         // Move belongs to the marker's panel: the marker stays chosen between the two.
@@ -372,7 +380,7 @@ class Panels(private val a: MainActivity) {
     /** Menu: the server, the settings, the tools, and Exit. */
     private fun menu() {
         add(a.row("Server", a.prefs.server?.let { ServerAddress.short(it) + " · " + boxState() } ?: "Not Configured") { open(Screen.SERVER, null) }.apply { layoutParams = lp(top = a.dp(6)) })
-        add(a.row("Settings", "Coordinate format: ${a.prefs.coordFormat.title}") { show(Screen.SETTINGS) })
+        add(a.row("Settings", "Coordinate format: ${a.prefs.coordFormat.title}" + if (DebugLog.on) " · Debug Log On" else "") { show(Screen.SETTINGS) })
         add(a.label("Tools"))
         add(a.row("Terrain", "Viewshed and radio coverage from a point, colored on the map") { show(Screen.TERRAIN) })
         // The one way to end a shared position for good, besides swiping the app away.
@@ -442,6 +450,51 @@ class Panels(private val a: MainActivity) {
         option("Leg Details", "Each leg's distance and bearing, in the route's panel.", p.routeLegs) { p.routeLegs = it }
         add(a.body("MGRS Grid Lines, Direction Indicators and Leg Distances on Map are under Navigate › Map › Layers. " +
             "The calculator's units and options are under Ballistics › Rifle and Load.", muted = true, top = 10))
+
+        debugLog()
+    }
+
+    /**
+     * Debug Log: on, the app writes in detail what it does, to be shared for troubleshooting
+     * (debug/DebugLog.kt). Share Log hands it to another app; Delete Log removes it.
+     */
+    private fun debugLog() {
+        add(a.label("Debug Log"))
+        add(a.check("Debug Log", "Records in detail what the app does, to send for troubleshooting.", DebugLog.on) { DebugLog.set(it); build() })
+        val size = DebugLog.size()
+        val since = DebugLog.since()
+        add(a.body(if (size == 0L) "The log is empty." else "${bytesText(size)}, since " +
+            DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(since ?: System.currentTimeMillis())) + ".", muted = true, top = 8))
+        add(a.buttons(
+            a.button("Share Log") { shareLog() }.apply { enable(size > 0) },
+            a.button("Delete Log", Kind.DANGER) { confirmDeleteLog() }.apply { enable(size > 0) },
+        ))
+        add(a.body("To report a problem: turn on Debug Log, do again what went wrong, then press Share Log. " +
+            "The log keeps the newest ${2 * DebugLog.MAX_FILE_BYTES / (1024 * 1024)} MB. It holds your positions, the server's address and what you did in the app, " +
+            "but no passwords, access codes, keys or typed text. Send it only to someone you trust.", muted = true, top = 10))
+    }
+
+    private fun shareLog() {
+        a.scope.launch {
+            val file = try { withContext(Dispatchers.IO) { DebugLog.export(a) } } catch (e: Exception) { null }
+            if (file == null) return@launch a.toast("Couldn't share the debug log.")
+            val uri = androidx.core.content.FileProvider.getUriForFile(a, "${a.packageName}.files", file)
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_SUBJECT, "Fieldmap debug log")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            a.startActivity(Intent.createChooser(send, "Share Log"))
+        }
+    }
+
+    private fun confirmDeleteLog() {
+        AlertDialog.Builder(a)
+            .setTitle("Delete Debug Log?")
+            .setMessage("This deletes the log on this device." + if (DebugLog.on) " Debug Log stays on and starts a new log." else "")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Delete") { _, _ ->
+                a.scope.launch { withContext(Dispatchers.IO) { DebugLog.delete() }; rebuild(Screen.SETTINGS) }
+            }
+            .show()
     }
 
     /** A marker's group. */
@@ -1318,8 +1371,10 @@ class Panels(private val a: MainActivity) {
         hideKeyboard()
         if (ServerAddress.candidates(typed).isEmpty()) return failed("Enter the server address. For example: 192.168.1.10.")
         busy("Connecting to server…")
+        DebugLog.i(TAG) { "Connect: \"$typed\", tries ${ServerAddress.candidates(typed)}" }
         a.scope.launch {
             val found = TileServer.connect(typed)
+            DebugLog.i(TAG) { "Connect: " + (found?.let { "server at ${it.base}, styles ${it.styles.map(MapStyle::id)}" } ?: "no server answered") }
             if (screen != Screen.SERVER) return@launch
             if (found == null) failed("No server responded at this address. Check the address and make sure this device is on the server's network.")
             else { serverBusy = false; a.useServer(found) }
@@ -1332,6 +1387,7 @@ class Panels(private val a: MainActivity) {
         busy("Searching for server…")
         a.scope.launch {
             val result = Finder.find()
+            DebugLog.i(TAG) { "Find Server: ${if (result.searched) "found ${result.found.map { it.base }}" else "not on a Wi-Fi network"}" }
             if (screen != Screen.SERVER) return@launch
             when {
                 !result.searched -> failed("This device is not on a Wi-Fi network. Connect to the server's network, or enter the server address.")

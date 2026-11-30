@@ -724,6 +724,8 @@ and UHF line of sight, not CB or HF. The grid is as fine as the data, and coarse
 Ballistics keeps your rifles and loads on the device only. The phone's barometer is read only when
 you press **Update** under **Weather**, and its tilt sensor only while **Use Phone Tilt** is open.
 
+The [debug log](#debug-log) is off unless you turn it on, stays on the device, and leaves it only when you share it.
+
 There is no account, no advertising and no analytics. The app only connects to the server you set, and to the
 server's NetBird network if the owner set one up.
 
@@ -750,3 +752,27 @@ doesn't answer, the app reaches it over the Wi-Fi directly; there's nothing to s
 | The mesh radio says **Waiting for Server Channel**. | Connect to the server once while Location Sharing and Messages is enabled on it. |
 | The mesh radio can't be found or connect. | Turn on Bluetooth and the radio, allow **Nearby Devices**, and keep the radio close. To start over, press **Forget Radio** and pair again. |
 | Sharing stops in the background. | Some phones' battery savers stop background apps. Open the app again, or exclude Fieldmap from battery saving. |
+| Something else goes wrong. | Record a [debug log](#debug-log) and send it to whoever helps you. |
+
+### Debug log
+
+When something goes wrong and you want help, a debug log shows what the app did.
+
+1. Go to **Menu** › **Settings** and turn on **Debug Log**.
+2. Do again what went wrong.
+3. Press **Share Log** and choose how to send it (email, a messenger, or save it to a file).
+4. Turn **Debug Log** off again. **Delete Log** removes the log from the device.
+
+While it is on, the app writes in detail what it does, also after a restart and while it runs in the background:
+what you tapped and which panels opened, every request to the server with its answer and time, GPS fixes, map
+styles, the server connection, push-to-talk, MapLibre's messages, and crashes with their details. The **Settings**
+row of the **Menu** shows **Debug Log On** as a reminder. The log keeps the newest 4 MB; older lines go first. Times are in
+UTC.
+
+The shared file is plain text: you can read it before you send it. It holds your positions, the server's address
+and what you did in the app. It never holds passwords, access codes, keys, certificates, or what you type into a
+field. Send it only to someone you trust.
+
+For developers: each part of the app logs under its own tag (for example `FieldmapVoice`, `FieldmapHttp`,
+`FieldmapPanel`, `FieldmapGps`, `FieldmapUi`), also to Android's log while the debug log is on, so
+`adb logcat -s FieldmapVoice` shows one part only.

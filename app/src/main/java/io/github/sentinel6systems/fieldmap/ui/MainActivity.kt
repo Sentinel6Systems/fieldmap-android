@@ -64,6 +64,8 @@ import io.github.sentinel6systems.fieldmap.data.GroupState
 import io.github.sentinel6systems.fieldmap.data.Groups
 import io.github.sentinel6systems.fieldmap.data.Shape
 import io.github.sentinel6systems.fieldmap.data.ShapeStore
+import io.github.sentinel6systems.fieldmap.debug.DebugLog
+import io.github.sentinel6systems.fieldmap.debug.LogFiles
 import io.github.sentinel6systems.fieldmap.geo.Grid
 import io.github.sentinel6systems.fieldmap.geo.Shapes
 import io.github.sentinel6systems.fieldmap.databinding.ActivityMainBinding
@@ -299,7 +301,7 @@ class MainActivity : AppCompatActivity() {
         MeshShare.inbox.toList().also { MeshShare.inbox.clear() }.forEach { sharing.fromMesh(it) }
 
         b.map.onCreate(savedInstanceState)
-        b.map.addOnDidFailLoadingMapListener { pendingStyle?.let(::styleMissing) }
+        b.map.addOnDidFailLoadingMapListener { DebugLog.w("FieldmapMap") { "Map failed to load: $it" }; pendingStyle?.let(::styleMissing) }
         b.map.getMapAsync(::setUpMap)
         @SuppressLint("ClickableViewAccessibility")       // watches only; the map still gets every touch
         b.map.setOnTouchListener { _, e -> watchHold(e) }
@@ -443,6 +445,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         pendingStyle = url
+        DebugLog.i("FieldmapMap") { "Style: loading ${LogFiles.redact(url)}${if (reachable) "" else " (server not in reach)"}" }
         m.setStyle(Style.Builder().fromUri(url)) { st ->
             if (pendingStyle == url) { pendingStyle = null; shownStyle = url; missingStyles.clear() }
             styleLoaded(st)
@@ -455,6 +458,7 @@ class MainActivity : AppCompatActivity() {
     /** A style could not be loaded: show a saved area's style instead, or say what is missing. */
     private fun styleMissing(url: String) {
         if (pendingStyle != url) return
+        DebugLog.w("FieldmapMap") { "Style missing: ${LogFiles.redact(url)}, reachable $reachable, ${areas.list.size} offline areas" }
         if (reachable) { pendingStyle = null; showStyle(null); notice("The server does not have this map style. Select a different style under Navigate › Map › Map Style."); return }
         missingStyles += url
         val centre = map?.cameraPosition?.target
@@ -476,6 +480,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun styleLoaded(st: Style) {
         style = st
+        DebugLog.i("FieldmapMap") { "Style: loaded ${st.uri.ifEmpty { "(blank)" }}, ${st.layers.size} layers, ${st.sources.size} sources" }
         // Our layers go under the position symbol when it is already there.
         val below = st.layers.firstOrNull { it.id.contains("location") }?.id
         fun add(layer: Layer) = if (below != null) st.addLayerBelow(layer, below) else st.addLayer(layer)
@@ -1356,6 +1361,7 @@ class MainActivity : AppCompatActivity() {
     private fun setReachable(on: Boolean) {
         val was = reachable
         reachable = on
+        if (on != was) DebugLog.i("FieldmapMap") { "Server ${if (on) "in reach" else "out of reach"} (route ${Http.route})" }
         // Out of reach, MapLibre is told so: it then draws from the phone at once and stops asking.
         MapLibre.setConnected(on)
         if (on == was) return
@@ -1471,6 +1477,7 @@ class MainActivity : AppCompatActivity() {
 
     /** A server answered at the address typed or found: use it from now on. */
     internal fun useServer(found: Found) {
+        DebugLog.i("FieldmapMap") { "Use server ${found.base} (was ${prefs.server}), styles ${found.styles.map { it.id }}" }
         val first = prefs.server != found.base
         if (first) sharing.serverChanged()
         prefs.server = found.base
@@ -1765,6 +1772,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun tapped(at: LatLng): Boolean {
+        DebugLog.d("FieldmapMap") { "Map tap at ${"%.6f".format(Locale.US, at.latitude)}, ${"%.6f".format(Locale.US, at.longitude)}, zoom ${map?.cameraPosition?.zoom}, panel ${panels.screen}" }
         val m = map ?: return false
         if (panels.screen == Screen.SAVE) return false
         val p = m.projection.toScreenLocation(at)
@@ -2336,6 +2344,7 @@ class MainActivity : AppCompatActivity() {
 
     /** A card in the middle of the map; null takes it away. */
     internal fun notice(text: String?) {
+        if (text != null) DebugLog.i("FieldmapMap") { "Notice: $text" }
         b.notice.text = text
         b.notice.visibility = if (text == null) View.GONE else View.VISIBLE
     }
@@ -2344,6 +2353,7 @@ class MainActivity : AppCompatActivity() {
 
     /** A line under the top strip that goes away by itself. */
     internal fun toast(text: String) {
+        DebugLog.i("FieldmapMap") { "Toast: $text" }
         b.toast.text = text
         b.toast.visibility = View.VISIBLE
         b.toast.removeCallbacks(hideToast)

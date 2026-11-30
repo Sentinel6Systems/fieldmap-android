@@ -15,7 +15,8 @@ import okhttp3.Response
 import java.io.IOException
 
 /** How a request to the box's sharing ended: its status and text, or no status when nothing answered. */
-class Answer(val code: Int?, val body: String = "")
+/** `error`: why there is no answer (code null), for the debug log. */
+class Answer(val code: Int?, val body: String = "", val error: String? = null)
 
 /**
  * What the app's screen and its background service both go by: where the box answers about
@@ -57,7 +58,7 @@ object ShareClient {
     private suspend fun ask(url: String, way: Route? = null, build: Request.Builder.() -> Unit): Answer = withContext(Dispatchers.IO) { now(url, way, build) }
 
     private fun now(url: String, way: Route?, build: Request.Builder.() -> Unit): Answer =
-        try { Http.call(url, TIMEOUT_MS, way, build).use { r -> Answer(r.code, r.body?.string().orEmpty()) } } catch (e: Exception) { Answer(null) }
+        try { Http.call(url, TIMEOUT_MS, way, build).use { r -> Answer(r.code, r.body?.string().orEmpty()) } } catch (e: Exception) { Answer(null, error = "${e.javaClass.simpleName}: ${e.message}") }
 
     /** Sent and waited for on the calling thread: for the last word before the app is gone. */
     fun postNow(url: String, json: String): Answer = now(url, null) { post(json.toRequestBody(JSON)) }

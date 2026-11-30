@@ -8,10 +8,12 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Looper
 import android.os.SystemClock
+import io.github.sentinel6systems.fieldmap.debug.DebugLog
 import org.maplibre.android.location.engine.LocationEngine
 import org.maplibre.android.location.engine.LocationEngineCallback
 import org.maplibre.android.location.engine.LocationEngineRequest
 import org.maplibre.android.location.engine.LocationEngineResult
+import java.util.Locale
 
 /**
  * The phone's position for the map, straight from the satellite receiver. MapLibre's own
@@ -37,6 +39,11 @@ class GpsEngine(context: Context) : LocationEngine {
         removeLocationUpdates(callback)
         val listener = object : LocationListener {
             override fun onLocationChanged(location: Location) {
+                DebugLog.d("FieldmapGps") {
+                    "${location.provider}: ${"%.6f".format(Locale.US, location.latitude)}, ${"%.6f".format(Locale.US, location.longitude)}" +
+                        (if (location.hasAccuracy()) " ±${location.accuracy.toInt()} m" else "") + (if (location.hasAltitude()) ", alt ${location.altitude.toInt()} m" else "") +
+                        (if (location.hasSpeed()) ", ${"%.1f".format(Locale.US, location.speed)} m/s" else "") + (if (location.hasBearing()) ", course ${location.bearing.toInt()}°" else "")
+                }
                 val now = SystemClock.elapsedRealtime()
                 if (location.provider == LocationManager.GPS_PROVIDER) lastGpsFix = now
                 else if (now - lastGpsFix < GPS_FRESH_MS) return
