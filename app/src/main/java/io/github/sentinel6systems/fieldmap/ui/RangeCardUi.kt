@@ -235,11 +235,34 @@ class RangeCardUi(private val a: MainActivity) {
     private fun hit(around: RectF): String? =
         a.map?.queryRenderedFeatures(around, DOTS)?.firstNotNullOfOrNull { it.getStringProperty("id") }?.takeIf { it != SPOT }
 
-    /** A tap on Navigate's map: on one of the card's targets shown there, its panel opens in the Range Card. */
+    /**
+     * A tap on Navigate's map, which shows every card: on a target, its panel opens in the Range Card; on the
+     * observation position of a card not in use, that card opens. Either way its card is then the one in use.
+     */
     fun openAt(around: RectF): Boolean {
         if (!a.prefs.cardOnMap) return false
-        open(hit(around) ?: return false)
+        a.map?.queryRenderedFeatures(around, OTHER_OP)?.firstNotNullOfOrNull { it.getStringProperty("id") }?.let { id ->
+            switchTo(id)
+            a.panels.show(Screen.RANGE_CARD)
+            return true
+        }
+        val id = hit(around) ?: return false
+        val owner = store.cards.firstOrNull { c -> c.targets.any { it.id == id } } ?: return false
+        if (owner.id != store.card.id) switchTo(owner.id)
+        open(id)
         return true
+    }
+
+    /** Outside the Range Card: another card is the one in use; it is measured and turned to when the Range Card opens. */
+    private fun switchTo(id: String) {
+        if (id == store.card.id) return
+        store.select(id)
+        ask = null; firstLimit = null; spot = null; selected = null
+        results.clear()
+        viewLocked = true
+        viewZoom = null
+        kept = null
+        draw()
     }
 
     /** Add menu > Target, and a marker's Add to Range Card: a target there, kept at once. */
@@ -531,6 +554,9 @@ class RangeCardUi(private val a: MainActivity) {
         add(LineLayer("fm-card-line", SOURCE).withProperties(lineColor(Expression.get("color")), lineWidth(2.5f)).withFilter(part("line")))
         add(CircleLayer("fm-card-position", SOURCE).withProperties(circleRadius(6f), circleColor("#1f5fbf"), circleStrokeColor(Color.WHITE), circleStrokeWidth(2f))
             .withFilter(part("position")))
+        // The observation positions of the cards not in use (Navigate's map only): a gray square, the card's name beside it.
+        add(SymbolLayer(OTHER_OP, SOURCE).withProperties(iconImage(Expression.get("icon")), iconAllowOverlap(true), iconIgnorePlacement(true))
+            .withFilter(part("other-op")))
         add(CircleLayer(DOTS, SOURCE).withProperties(circleRadius(DOT), circleColor(Expression.get("color")), circleStrokeColor(Color.WHITE), circleStrokeWidth(1.5f))
             .withFilter(Expression.any(part("target"), part("spot"))))
         // The number in the dot, and beside it the range with the elevation correction under it. As images
@@ -593,6 +619,18 @@ class RangeCardUi(private val a: MainActivity) {
                 paint.style = Paint.Style.FILL; paint.color = if (i == 0) 0xFF111111.toInt() else color
                 c.drawText(text, left + edge, y, paint)
             }
+        }
+    }
+
+    /** The observation position of a card not in use: a gray square with a white edge, the size of a target's dot. */
+    private fun squareImage(): Bitmap {
+        val size = a.dp(2 * DOT.toInt())
+        val edge = a.dp(2).toFloat()
+        return Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { b ->
+            val c = Canvas(b)
+            val r = RectF(edge / 2, edge / 2, size - edge / 2, size - edge / 2)
+            c.drawRect(r, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor(OTHER_COLOR) })
+            c.drawRect(r, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = edge; color = Color.WHITE })
         }
     }
 
@@ -665,17 +703,26 @@ class RangeCardUi(private val a: MainActivity) {
         }
         if (!active) {
             if (a.prefs.cardOnMap) {
-                // A card with an observation position shows it there too, with its rings and limits.
+                // Every card. The one in use: its observation position as the blue dot, with its rings and limits.
                 if (card.locked) (card.lockLat!! to card.lockLon!!).let { op ->
                     frame(op)
                     out += Feature.fromGeometry(at(op)).apply { addStringProperty("part", "position") }
                 }
-                for (t in card.targets) out += Feature.fromGeometry(Point.fromLngLat(t.lon, t.lat)).apply {
-                    addStringProperty("part", "target")
-                    addStringProperty("id", t.id)
-                    addStringProperty("color", t.color)
-                    addStringProperty("number", number(t.number.toString(), t.color).also(used::add))
-                    if (t.name.isNotEmpty()) addStringProperty("tag", image("fm-card-l-name-" + t.name) { labelImage(listOf(t.name), 0xFF111111.toInt()) }.also(used::add))
+                // The others: only their observation position, a gray square with the card's name, and their targets.
+                for (c in store.cards) {
+                    if (c.id != card.id && c.locked) out += Feature.fromGeometry(Point.fromLngLat(c.lockLon!!, c.lockLat!!)).apply {
+                        addStringProperty("part", "other-op")
+                        addStringProperty("id", c.id)
+                        addStringProperty("icon", image("fm-card-op-other") { squareImage() }.also(used::add))
+                        addStringProperty("tag", image("fm-card-l-name-" + c.name) { labelImage(listOf(c.name), 0xFF111111.toInt()) }.also(used::add))
+                    }
+                    for (t in c.targets) out += Feature.fromGeometry(Point.fromLngLat(t.lon, t.lat)).apply {
+                        addStringProperty("part", "target")
+                        addStringProperty("id", t.id)
+                        addStringProperty("color", t.color)
+                        addStringProperty("number", number(t.number.toString(), t.color).also(used::add))
+                        if (t.name.isNotEmpty()) addStringProperty("tag", image("fm-card-l-name-" + t.name) { labelImage(listOf(t.name), 0xFF111111.toInt()) }.also(used::add))
+                    }
                 }
             }
             dropImages(used)
@@ -1211,6 +1258,9 @@ class RangeCardUi(private val a: MainActivity) {
         private const val EQUATOR = 40_075_016.686
         const val SOURCE = "fm-card"
         private const val DOTS = "fm-card-dots"
+        private const val OTHER_OP = "fm-card-other-op"
+        /** The observation position of a card not in use. */
+        private const val OTHER_COLOR = "#6b7280"
         /** The id of the tapped spot that is not a target yet. */
         private const val SPOT = "spot"
         /** A phone that moved this far measures the card again, metres: more than a GPS position wanders at rest. */
