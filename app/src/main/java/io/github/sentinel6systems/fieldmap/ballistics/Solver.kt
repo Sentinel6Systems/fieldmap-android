@@ -10,8 +10,7 @@ import kotlin.math.sqrt
 
 /**
  * The trajectory of a bullet as a point mass (3 degrees of freedom): drag from a standard drag function
- * scaled by the BC and the air density, gravity, wind, and optionally the Earth's rotation, integrated
- * with the classical 4th-order Runge-Kutta method in time. The model is the one in McCoy, Modern Exterior
+ * scaled by the BC and the air density, gravity and wind, integrated with the classical 4th-order Runge-Kutta method in time. The model is the one in McCoy, Modern Exterior
  * Ballistics (1999), ch. 5. Spin drift is added from Litz's published approximation (Applied Ballistics
  * for Long Range Shooting), with the gyroscopic stability from Miller's twist rule (Precision Shooting, 2005).
  *
@@ -26,7 +25,7 @@ class Solver(private val rifle: Rifle, private val load: Load, private val optio
         val level = Shot(zeroAir)
         var angle = rifle.sightHeight / r
         repeat(40) {
-            val p = path(level, angle, 0.0, listOf(r), spin = false, coriolis = false).firstOrNull()
+            val p = path(level, angle, 0.0, listOf(r), spin = false).firstOrNull()
                 ?: throw IllegalArgumentException("The bullet does not reach the zero distance")
             val miss = rifle.zeroUp - p.drop
             angle += miss / r
@@ -41,7 +40,7 @@ class Solver(private val rifle: Rifle, private val load: Load, private val optio
      */
     fun solve(shot: Shot, zero: Double, ranges: List<Double>): List<Point?> {
         val sorted = ranges.sorted()
-        val found = path(shot, zero, rifle.zeroRight / rifle.zeroRange, sorted, options.spinDrift, options.coriolis)
+        val found = path(shot, zero, rifle.zeroRight / rifle.zeroRange, sorted, options.spinDrift)
         val byRange = found.associateBy { it.range }
         return ranges.map { byRange[it] }
     }
@@ -63,7 +62,7 @@ class Solver(private val rifle: Rifle, private val load: Load, private val optio
     }
 
     // The integration. `angle`: bore above the line of sight; `side`: bore to the right of it.
-    private fun path(shot: Shot, angle: Double, side: Double, ranges: List<Double>, spin: Boolean, coriolis: Boolean): List<Point> {
+    private fun path(shot: Shot, angle: Double, side: Double, ranges: List<Double>, spin: Boolean): List<Point> {
         if (ranges.isEmpty()) return emptyList()
         val air = shot.atmosphere
         val sound = air.speedOfSound
@@ -75,13 +74,6 @@ class Solver(private val rifle: Rifle, private val load: Load, private val optio
         val sx = rifle.sightHeight * nx; val sy = rifle.sightHeight * ny   // the scope
         val wx = -shot.windSpeed * cos(shot.windFrom)
         val wz = -shot.windSpeed * sin(shot.windFrom)
-        // The Earth's rotation in this frame (x toward the azimuth, y up, z right).
-        var ox = 0.0; var oy = 0.0; var oz = 0.0
-        if (coriolis && shot.azimuth != null && shot.latitude != null) {
-            ox = EARTH_RATE * cos(shot.latitude) * cos(shot.azimuth)
-            oy = EARTH_RATE * sin(shot.latitude)
-            oz = -EARTH_RATE * cos(shot.latitude) * sin(shot.azimuth)
-        }
         val sg = if (spin) stability(air) else null
 
         val v0 = load.velocityAt(air.temperature)
@@ -98,9 +90,9 @@ class Solver(private val rifle: Rifle, private val load: Load, private val optio
             val ratio = (temp / t0).pow(EXPONENT - 1)
             val drag = k * ratio * load.drag.cd(speed / (sound * sqrt(temp / t0))) * speed
             out[0] = vx; out[1] = vy; out[2] = vz
-            out[3] = -drag * ax - 2 * (oy * vz - oz * vy)
-            out[4] = -drag * vy - GRAVITY - 2 * (oz * vx - ox * vz)
-            out[5] = -drag * az - 2 * (ox * vy - oy * vx)
+            out[3] = -drag * ax
+            out[4] = -drag * vy - GRAVITY
+            out[5] = -drag * az
         }
         val k1 = DoubleArray(6); val k2 = DoubleArray(6); val k3 = DoubleArray(6); val k4 = DoubleArray(6); val tmp = DoubleArray(6)
 
@@ -152,27 +144,27 @@ class Solver(private val rifle: Rifle, private val load: Load, private val optio
         1.25 * (sg + 1.2) * time.pow(1.83) * Units.INCH * if (rifle.twistRight) 1 else -1
 
     /** The maximum point-blank range for a kill zone of `size` (its diameter): see [mpbr]. */
-    data class PointBlank(val range: Double, val nearZero: Double?, val farZero: Double?, val peak: Double)
+    data class PointBlank(val range: Double, val farZero: Double?, val peak: Double)
 
     /**
      * How far the path stays within ± size/2 of the line of sight, from the muzzle out, level, no wind, in `air`,
-     * with the bore at `angle` above the line of sight. Also where it crosses the line of sight and its highest point.
+     * with the bore at `angle` above the line of sight. Also where it comes back down through the line of sight, and its highest point.
      */
     fun pointBlank(angle: Double, size: Double, air: Atmosphere = Atmosphere.ICAO, limit: Double = 1500.0): PointBlank {
         val ranges = (1..limit.toInt()).map { it.toDouble() }
-        val pts = path(Shot(air), angle, 0.0, ranges, spin = false, coriolis = false)
-        var near: Double? = null
+        val pts = path(Shot(air), angle, 0.0, ranges, spin = false)
+        var up = false
         var far: Double? = null
         var peak = -rifle.sightHeight
         var last = -rifle.sightHeight
         for (p in pts) {
-            if (p.drop > size / 2 || p.drop < -size / 2) return PointBlank(p.range - 1, near, far, peak)
-            if (last < 0 && p.drop >= 0 && near == null) near = p.range
-            if (last >= 0 && p.drop < 0 && near != null && far == null) far = p.range
+            if (p.drop > size / 2 || p.drop < -size / 2) return PointBlank(p.range - 1, far, peak)
+            if (last < 0 && p.drop >= 0) up = true
+            if (last >= 0 && p.drop < 0 && up && far == null) far = p.range
             peak = maxOf(peak, p.drop)
             last = p.drop
         }
-        return PointBlank(pts.lastOrNull()?.range ?: 0.0, near, far, peak)
+        return PointBlank(pts.lastOrNull()?.range ?: 0.0, far, peak)
     }
 
     /** The bore angle that gives the longest point-blank range for a kill zone of `size`: the path peaks at size/2. */
@@ -181,7 +173,7 @@ class Solver(private val rifle: Rifle, private val load: Load, private val optio
         var hi = 0.02                                     // 20 mrad: far more than any rifle needs
         repeat(50) {
             val mid = (lo + hi) / 2
-            val p = path(Shot(air), mid, 0.0, (1..1500).map { it.toDouble() }, spin = false, coriolis = false)
+            val p = path(Shot(air), mid, 0.0, (1..1500).map { it.toDouble() }, spin = false)
             if ((p.maxOfOrNull { it.drop } ?: 0.0) > size / 2) hi = mid else lo = mid
         }
         return lo
@@ -189,7 +181,6 @@ class Solver(private val rifle: Rifle, private val load: Load, private val optio
 
     companion object {
         const val GRAVITY = 9.80665
-        const val EARTH_RATE = 7.292115e-5               // rad/s
         /** The time step, s: halving it changes the drop at 1,000 yd by far less than 0.01 MOA (see the tests). */
         const val STEP = 0.0005
         private const val LAPSE = 0.0065

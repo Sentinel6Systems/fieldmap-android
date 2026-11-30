@@ -120,23 +120,6 @@ class BallisticsTest {
         assertNull(Solver(rifle, load.copy(length = 0.0)).stability(Atmosphere.ICAO))
     }
 
-    @Test fun coriolisFollowsTheEarthsRotation() {
-        val s = Solver(rifle, load, Options(spinDrift = false, coriolis = true))
-        val zero = s.zeroAngle()
-        val r = 1000 * Units.YARD
-        val lat = 45 * Units.DEGREE
-        val none = s.solve(Shot(), zero, r)!!
-        // Northern hemisphere: to the right, whichever way you shoot.
-        assertTrue(s.solve(Shot(azimuth = 0.0, latitude = lat), zero, r)!!.windage > 0)
-        assertTrue(s.solve(Shot(azimuth = PI, latitude = lat), zero, r)!!.windage > 0)
-        // Shooting east the bullet hits high, west low (Eötvös effect).
-        assertTrue(s.solve(Shot(azimuth = PI / 2, latitude = lat), zero, r)!!.drop > none.drop)
-        assertTrue(s.solve(Shot(azimuth = -PI / 2, latitude = lat), zero, r)!!.drop < none.drop)
-        // Size: about 2ΩT·sin φ·R/2 sideways, a few inches at 1,000 yd.
-        val side = s.solve(Shot(azimuth = 0.0, latitude = lat), zero, r)!!.windage
-        assertEquals(Solver.EARTH_RATE * Math.sin(lat) * none.time * r, side, 0.3 * side)
-    }
-
     @Test fun theShotAngleFromThePhonesTilt() {
         val g = 9.81
         val up = 10 * Units.DEGREE

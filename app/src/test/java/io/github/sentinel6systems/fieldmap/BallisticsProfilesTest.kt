@@ -34,7 +34,7 @@ class BallisticsProfilesTest {
         val s = BallisticsStore(file)
         s.putRifle(rifle)
         s.putLoad(load)
-        s.setConditions(Conditions(range = 500 * Units.YARD, windSpeed = 4.0, windClock = 9.0, seaLevel = true, azimuth = 1.0))
+        s.setConditions(Conditions(range = 500 * Units.YARD, windSpeed = 4.0, windClock = 9.0, seaLevel = true))
         s.setSettings(BallisticsSettings(metric = true, spinDrift = false))
         val again = BallisticsStore(file)
         assertEquals(listOf(rifle), again.rifles)
@@ -47,6 +47,30 @@ class BallisticsProfilesTest {
         again.deleteRifle("r")
         assertTrue(again.rifles.isEmpty() && again.loads.isEmpty())
         assertNull(again.load)
+    }
+
+    @Test fun aDelayedSaveWritesOnceWithEveryChange() {
+        val file = File.createTempFile("ballistics", ".json").apply { delete(); deleteOnExit() }
+        val waiting = mutableListOf<() -> Unit>()
+        val s = BallisticsStore(file) { waiting += it }
+        s.putRifle(rifle)
+        s.setConditions(Conditions(range = 400 * Units.YARD))
+        s.setConditions(Conditions(range = 450 * Units.YARD))
+        assertEquals(1, waiting.size)
+        assertTrue(!file.exists())
+        waiting.single()()
+        assertEquals(450 * Units.YARD, BallisticsStore(file).conditions.range, 1e-9)
+        // Flush writes what is still waiting; the late call then has nothing to do.
+        s.setConditions(Conditions(range = 500 * Units.YARD))
+        s.flush()
+        assertEquals(500 * Units.YARD, BallisticsStore(file).conditions.range, 1e-9)
+    }
+
+    @Test fun theZeroIsFoundOnceAndIsTheSame() {
+        val fresh = io.github.sentinel6systems.fieldmap.ballistics.Solver(rifle.rifle(), load.load()).zeroAngle(rifle.zeroAir)
+        assertEquals(fresh, Calculator.zeroAngle(rifle, load), 0.0)
+        assertEquals(fresh, Calculator.zeroAngle(rifle.copy(name = "Renamed"), load), 0.0)
+        assertTrue(Calculator.zeroAngle(rifle.copy(zeroRange = 200 * Units.YARD), load) > fresh)
     }
 
     @Test fun myLoadsOutliveTheRifleAndReplaceByName() {

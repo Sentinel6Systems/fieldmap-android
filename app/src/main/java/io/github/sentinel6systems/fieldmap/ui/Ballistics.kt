@@ -6,6 +6,8 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.os.Handler
+import android.os.Looper
 import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
@@ -32,6 +34,8 @@ import io.github.sentinel6systems.fieldmap.ballistics.RifleProfile
 import io.github.sentinel6systems.fieldmap.ballistics.Tilt
 import io.github.sentinel6systems.fieldmap.ballistics.Units
 import io.github.sentinel6systems.fieldmap.ballistics.Warning
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import io.github.sentinel6systems.fieldmap.offline.Box
 import io.github.sentinel6systems.fieldmap.offline.SavedArea
@@ -47,11 +51,14 @@ import kotlin.math.roundToInt
  * Shown only when Settings > Ballistics is on. The numbers come from the ballistics package.
  */
 class BallisticsUi(private val a: MainActivity) {
-    val store = BallisticsStore(File(a.filesDir, "ballistics.json"))
+    val store = BallisticsStore(File(a.filesDir, "ballistics.json")) { save -> Handler(Looper.getMainLooper()).postDelayed(save, 1000) }
     internal val f get() = Format(store.settings.metric)
 
     // Reticles were taken out of the app: reticle packs copied in by earlier versions are removed from the device.
     init { File(a.filesDir, "reticles").takeIf { it.exists() }?.deleteRecursively() }
+
+    // What is still waiting to be saved is written when the app goes to the background.
+    init { a.lifecycle.addObserver(object : DefaultLifecycleObserver { override fun onPause(owner: LifecycleOwner) = store.flush() }) }
 
     // The rifle or load being edited (a copy until Save), and whether the first-use setup is running.
     private var rifleDraft: RifleProfile? = null

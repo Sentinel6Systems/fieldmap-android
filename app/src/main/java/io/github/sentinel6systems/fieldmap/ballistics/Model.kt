@@ -55,20 +55,16 @@ data class Load(
  *
  * @property lookAngle the angle of the line of sight above the horizontal (negative downhill), rad.
  * @property windFrom where the wind comes from, clockwise from the target: 0 head wind, π/2 from the right, rad.
- * @property azimuth the shot's direction, clockwise from true north, rad; with `latitude` it gives Coriolis.
- * @property latitude the shooter's latitude, rad.
  */
 data class Shot(
     val atmosphere: Atmosphere = Atmosphere.ICAO,
     val lookAngle: Double = 0.0,
     val windSpeed: Double = 0.0,
     val windFrom: Double = 0.0,
-    val azimuth: Double? = null,
-    val latitude: Double? = null,
 )
 
 /** What the solution includes beyond the point-mass path. */
-data class Options(val spinDrift: Boolean = true, val coriolis: Boolean = false)
+data class Options(val spinDrift: Boolean = true)
 
 /**
  * The bullet at one distance along the line of sight. SI units.

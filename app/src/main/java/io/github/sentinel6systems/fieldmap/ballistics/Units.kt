@@ -13,9 +13,7 @@ object Units {
     const val CM = 0.01
     const val FPS = 0.3048
     const val MPH = 0.44704
-    const val KMH = 1 / 3.6
     const val GRAIN = 6.479891e-5
-    const val GRAM = 0.001
     const val FOOT_POUND = 1.3558179483314004
     const val INCH_HG = 3386.389
     const val HPA = 100.0

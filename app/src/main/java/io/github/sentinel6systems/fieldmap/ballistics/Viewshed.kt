@@ -2,7 +2,6 @@ package io.github.sentinel6systems.fieldmap.ballistics
 
 import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.asinh
 import kotlin.math.atan
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -155,7 +154,6 @@ object Viewshed {
     /** The answers as a picture for the map. */
     class Picture(val frame: Frame, val cells: ByteArray)
 
-    private fun mercY(lat: Double) = (1 - asinh(tan(lat * D2R)) / PI) / 2
     private fun mercLat(y: Double) = atan(sinh(PI * (1 - 2 * y))) / D2R
 
     /**
@@ -167,7 +165,7 @@ object Viewshed {
         val world = Terrain.TILE * 2.0.pow(z)
         val (w0, s0, e0, n0) = g.bounds
         val x0 = floor((w0 + 180) / 360 * world).toInt(); val x1 = ceil((e0 + 180) / 360 * world).toInt()
-        val y0 = floor(mercY(n0) * world).toInt(); val y1 = ceil(mercY(s0) * world).toInt()
+        val y0 = floor(Terrain.mercY(n0) * world).toInt(); val y1 = ceil(Terrain.mercY(s0) * world).toInt()
         val width = x1 - x0; val height = y1 - y0
         for (py in 0 until height) {
             val lat = mercLat((y0 + py + 0.5) / world)

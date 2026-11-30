@@ -51,16 +51,33 @@ data class ZeroInfo(
 
 /** From the person's rifle, load and conditions to the numbers on the screen. */
 object Calculator {
+    /**
+     * Zero angles already found, by rifle, load and the zero's air: the search runs the path many times, and the
+     * Shoot panel and the range card ask again for the same zero on every change.
+     */
+    private val zeros = object : LinkedHashMap<Triple<Rifle, Load, Atmosphere>, Double>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Triple<Rifle, Load, Atmosphere>, Double>) = size > 16
+    }
+
+    /** The bore angle of the rifle's zero with this load, in its own air: see [Solver.zeroAngle]. */
+    fun zeroAngle(r: RifleProfile, l: LoadProfile): Double {
+        val key = Triple(r.rifle(), l.load(), r.zeroAir)
+        synchronized(zeros) { zeros[key]?.let { return it } }
+        val angle = Solver(key.first, key.second).zeroAngle(key.third)
+        synchronized(zeros) { zeros[key] = angle }
+        return angle
+    }
+
     private fun solver(r: RifleProfile, l: LoadProfile, s: BallisticsSettings) =
         Solver(r.rifle(), l.load(), Options(spinDrift = s.spinDrift))
 
     private fun shot(c: Conditions, windSpeed: Double = c.windSpeed, windFrom: Double = c.windFrom) =
-        Shot(c.atmosphere, c.lookAngle, windSpeed, windFrom, c.azimuth, c.latitude)
+        Shot(c.atmosphere, c.lookAngle, windSpeed, windFrom)
 
     /** The solution at the conditions' distance; null when the bullet does not get there or an input is impossible. */
     fun solve(r: RifleProfile, l: LoadProfile, c: Conditions, s: BallisticsSettings): Solution? = runCatching {
         val sv = solver(r, l, s)
-        val zero = sv.zeroAngle(r.zeroAir)
+        val zero = zeroAngle(r, l)
         val p = sv.solve(shot(c), zero, c.range) ?: return null
         // The wind alone: the same shot without wind and with each bracket speed from the right, without spin drift.
         val plain = Solver(r.rifle(), l.load(), Options(spinDrift = false))
@@ -81,7 +98,7 @@ object Calculator {
     /** The zero in its own air: the path at `ranges`, and the point-blank range for the load's kill zone. */
     fun zero(r: RifleProfile, l: LoadProfile, ranges: List<Double>): ZeroInfo? = runCatching {
         val sv = Solver(r.rifle(), l.load(), Options(spinDrift = false))
-        val angle = sv.zeroAngle(r.zeroAir)
+        val angle = zeroAngle(r, l)
         val path = sv.solve(Shot(r.zeroAir), angle, ranges).filterNotNull()
         ZeroInfo(angle, path, sv.pointBlank(angle, l.killZone, r.zeroAir), sv.pointBlank(sv.bestPointBlankAngle(l.killZone, r.zeroAir), l.killZone, r.zeroAir))
     }.getOrNull()
@@ -89,7 +106,7 @@ object Calculator {
     /** The drop table: every `step` from `start` to `end`, the table's wind full value from the right. */
     fun card(r: RifleProfile, l: LoadProfile, c: Conditions, s: BallisticsSettings): List<CardRow> = runCatching {
         val sv = solver(r, l, s)
-        val zero = sv.zeroAngle(r.zeroAir)
+        val zero = zeroAngle(r, l)
         val ranges = generateSequence(s.cardStart) { it + s.cardStep }.takeWhile { it <= s.cardEnd + 1e-6 }.take(200).toList()
         val still = sv.solve(shot(c, 0.0), zero, ranges)
         val plain = Solver(r.rifle(), l.load(), Options(spinDrift = false))

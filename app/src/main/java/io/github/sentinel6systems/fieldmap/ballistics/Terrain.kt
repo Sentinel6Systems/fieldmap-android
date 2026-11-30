@@ -39,7 +39,8 @@ object Terrain {
     /** Ground size of one tile pixel in meters at a latitude and zoom. */
     fun pixelMeters(lat: Double, z: Int) = 2 * PI * A * cos(Math.toRadians(lat)) / (TILE * 2.0.pow(z))
 
-    private fun mercY(lat: Double) = (1 - asinh(tan(Math.toRadians(lat))) / PI) / 2
+    /** Web Mercator y of a latitude in degrees: 0 at the top of the world, 1 at the bottom. */
+    fun mercY(lat: Double) = (1 - asinh(tan(Math.toRadians(lat))) / PI) / 2
 
     /** World pixel coordinates at zoom z, pixel centers at whole numbers. */
     fun fx(lon: Double, z: Int) = (lon + 180) / 360 * TILE * 2.0.pow(z) - 0.5
@@ -97,7 +98,7 @@ object Terrain {
      * The line of sight over a sampled profile: the Earth's curvature as a bulge over the chord (radius
      * k·R), the straight line from the shooter's eye to the target point, the worst clearance and where.
      */
-    data class Sight(val worstIndex: Int, val worstClearance: Double, val clear: Boolean, val terrain: DoubleArray)
+    data class Sight(val worstIndex: Int, val clear: Boolean, val terrain: DoubleArray)
 
     fun sight(ground: DoubleArray, step: Double, shooterAbove: Double, targetAbove: Double, k: Double = SIGHT_K): Sight {
         val e = ground.size - 1
@@ -113,7 +114,7 @@ object Terrain {
             val cl = top0 + (top1 - top0) * i / e - terrain[i]
             if (cl < worstCl) { worstCl = cl; worst = i }
         }
-        return Sight(worst, worstCl, worst < 0 || worstCl > 0, terrain)
+        return Sight(worst, worst < 0 || worstCl > 0, terrain)
     }
 
     /**

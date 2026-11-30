@@ -14,9 +14,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.net.URI
-import kotlin.math.atan
 import kotlin.math.floor
-import kotlin.math.sqrt
 
 /**
  * The server's elevation tiles (data/elevation.json, terrain-RGB), decoded on the phone. Tiles looked at are
@@ -27,10 +25,7 @@ import kotlin.math.sqrt
 class Elevation(private val context: Context) {
     /** What the server's elevation source is: where its tiles are, their zooms, and what data it was built from. */
     class Source(val tiles: String, val minZoom: Int, val maxZoom: Int, val terrarium: Boolean, val usgs: Boolean) {
-        /** Published vertical accuracy of the data, m: Copernicus GLO-30 < 4 m (LE90, product spec); USGS 3DEP 1/3" taken as 2 m. */
-        val heightError get() = if (usgs) 2.0 else 4.0
         val name get() = if (usgs) "USGS 3DEP, bare ground, about 10 m" else "Copernicus GLO-30, a surface model at 30 m"
-        fun angleError(distance: Double) = atan(heightError * sqrt(2.0) / distance)
     }
 
     private var base: String? = null

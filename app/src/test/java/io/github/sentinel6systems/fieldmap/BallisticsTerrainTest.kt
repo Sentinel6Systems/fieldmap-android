@@ -23,7 +23,6 @@ class BallisticsTerrainTest {
         val l = Geodesy.inverse(lat1, lon1, lat2, lon2)
         assertEquals(54972.271, l.distance, 0.001)
         assertEquals(dms(306, 52, 5.37), l.bearing, 1e-5)
-        assertEquals(dms(307, 10, 25.07), l.finalBearing, 1e-5)
         val (lat, lon) = Geodesy.direct(lat1, lon1, l.bearing, l.distance)
         assertEquals(lat2, lat, 1e-8)
         assertEquals(lon2, lon, 1e-8)
@@ -69,7 +68,6 @@ class BallisticsTerrainTest {
         val s = Terrain.sight(ridge, step, 10.0, 10.0)
         assertFalse(s.clear)
         assertEquals(10, s.worstIndex)
-        assertEquals(-20.0, s.worstClearance, 0.1)
     }
 
     @Test fun shotGeometry() {

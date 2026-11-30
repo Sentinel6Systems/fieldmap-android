@@ -18,8 +18,8 @@ object Geodesy {
     private const val F = 1 / 298.257223563
     private const val B = A * (1 - F)
 
-    /** Distance and the bearings at both ends. */
-    data class Line(val distance: Double, val bearing: Double, val finalBearing: Double)
+    /** Distance, and the bearing at the start. */
+    data class Line(val distance: Double, val bearing: Double)
 
     /** From one point to another: meters, and the bearing clockwise from true north. */
     fun inverse(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Line {
@@ -33,7 +33,7 @@ object Geodesy {
         for (i in 0 until 200) {
             sinLambda = sin(lambda); cosLambda = cos(lambda)
             sinSigma = sqrt((cosU2 * sinLambda).let { it * it } + (cosU1 * sinU2 - sinU1 * cosU2 * cosLambda).let { it * it })
-            if (sinSigma == 0.0) return Line(0.0, 0.0, 0.0)
+            if (sinSigma == 0.0) return Line(0.0, 0.0)
             cosSigma = sinU1 * sinU2 + cosU1 * cosU2 * cosLambda
             sigma = atan2(sinSigma, cosSigma)
             val sinAlpha = cosU1 * cosU2 * sinLambda / sinSigma
@@ -52,8 +52,7 @@ object Geodesy {
         val s = B * bigA * (sigma - deltaSigma)
         sinLambda = sin(lambda); cosLambda = cos(lambda)
         val a1 = atan2(cosU2 * sinLambda, cosU1 * sinU2 - sinU1 * cosU2 * cosLambda)
-        val a2 = atan2(cosU1 * sinLambda, -sinU1 * cosU2 + cosU1 * sinU2 * cosLambda)
-        return Line(s, norm(Math.toDegrees(a1)), norm(Math.toDegrees(a2)))
+        return Line(s, norm(Math.toDegrees(a1)))
     }
 
     /** The point `distance` meters from a point along `bearing` (clockwise from true north): latitude, longitude. */
@@ -91,5 +90,6 @@ object Geodesy {
         return Math.toDegrees(lat2) to lon2
     }
 
-    private fun norm(deg: Double) = ((deg % 360) + 360) % 360
+    /** A bearing in 0 until 360. */
+    fun norm(deg: Double) = ((deg % 360) + 360) % 360
 }

@@ -67,8 +67,8 @@ point-blank range, the time step, and the angle from the phone's tilt.
   uses the server's newer model when it has one (`/map/wmm/wmm.json`), as the server's print tool does. Checked
   against the [geomagnetism](https://github.com/naturalatlas/geomagnetism) package to 0.02°.
 - **Accuracy**: the server's default elevation data, Copernicus GLO-30, is a surface model at 30 m: it holds part
-  of the height of trees and roofs. The panel shows the expected error in height (±4 m for Copernicus, its product
-  specification; ±2 m taken for USGS 3DEP) and the shot angle error this gives. A rangefinder reading always wins.
+  of the height of trees and roofs. Expect heights to be off by up to ±4 m with Copernicus (its product
+  specification) and about ±2 m with USGS 3DEP. A rangefinder reading always wins.
 
 The map does not show what is behind or near the target.
 

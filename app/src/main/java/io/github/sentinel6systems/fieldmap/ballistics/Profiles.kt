@@ -73,7 +73,6 @@ data class LoadProfile(
  *
  * @property windClock where the wind comes from, on the clock face: 12 = from the target, 3 = from the right.
  * @property pressure station pressure, or sea-level pressure when `seaLevel` is set (then `altitude` converts it).
- * @property azimuth the shot's direction from true north (for Coriolis); null = not known.
  */
 data class Conditions(
     val range: Double = 300 * Units.YARD,
@@ -85,8 +84,6 @@ data class Conditions(
     val seaLevel: Boolean = false,
     val humidity: Double = 0.5,
     val altitude: Double = 0.0,
-    val azimuth: Double? = null,
-    val latitude: Double? = null,
     val targetSpeed: Double = 0.0,
 ) {
     val stationPressure: Double get() = if (seaLevel) Atmosphere.stationPressure(pressure, altitude) else pressure
@@ -112,7 +109,7 @@ private fun newId() = UUID.randomUUID().toString()
  * Everything the calculator remembers, in one JSON file on the phone (filesDir/ballistics.json).
  * Nothing of it leaves the phone.
  */
-class BallisticsStore(private val file: File?) {
+class BallisticsStore(private val file: File?, private val later: ((() -> Unit) -> Unit)? = null) {
     var rifles: List<RifleProfile> = emptyList(); private set
     var loads: List<LoadProfile> = emptyList(); private set
     /** My Loads: loads kept apart from any rifle (`rifleId` empty), to use again for any rifle. */
@@ -143,7 +140,23 @@ class BallisticsStore(private val file: File?) {
     fun setConditions(c: Conditions) { conditions = c; save() }
     fun setSettings(s: BallisticsSettings) { settings = s; save() }
 
-    private fun save() { file?.let { f -> runCatching { f.writeText(toJson().toString(1)) } } }
+    private var pending = false
+
+    /**
+     * Writes the file: at once, or through `later` a moment after the first change, with all the changes made
+     * by then (each digit typed on the Shoot panel would otherwise write the whole file again). [flush] writes
+     * what is still waiting.
+     */
+    private fun save() {
+        val wait = later ?: return write()
+        if (pending) return
+        pending = true
+        wait { if (pending) write() }
+    }
+
+    fun flush() { if (pending) write() }
+
+    private fun write() { pending = false; file?.let { f -> runCatching { f.writeText(toJson().toString(1)) } } }
 
     fun toJson(): JSONObject = JSONObject()
         .put("version", 1)
@@ -197,12 +210,12 @@ class BallisticsStore(private val file: File?) {
     private fun conditionsJson(c: Conditions) = JSONObject().put("range", c.range).put("lookAngle", c.lookAngle)
         .put("windSpeed", c.windSpeed).put("windClock", c.windClock).put("temperature", c.temperature).put("pressure", c.pressure)
         .put("seaLevel", c.seaLevel).put("humidity", c.humidity).put("altitude", c.altitude)
-        .put("azimuth", c.azimuth ?: JSONObject.NULL).put("latitude", c.latitude ?: JSONObject.NULL).put("targetSpeed", c.targetSpeed)
+        .put("targetSpeed", c.targetSpeed)
 
     private fun conditionsFrom(o: JSONObject) = Conditions(
         o.optDouble("range", 300 * Units.YARD), o.optDouble("lookAngle", 0.0), o.optDouble("windSpeed", 0.0), o.optDouble("windClock", 3.0),
         o.optDouble("temperature", 288.15), o.optDouble("pressure", 101325.0), o.optBoolean("seaLevel", false), o.optDouble("humidity", 0.5),
-        o.optDouble("altitude", 0.0), o.optDouble("azimuth").takeIf { !it.isNaN() }, o.optDouble("latitude").takeIf { !it.isNaN() },
+        o.optDouble("altitude", 0.0),
         o.optDouble("targetSpeed", 0.0),
     )
 

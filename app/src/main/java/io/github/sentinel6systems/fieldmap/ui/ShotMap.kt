@@ -22,7 +22,7 @@ import kotlin.math.max
 class ShotMap(private val a: MainActivity) {
     /** Heights in meters above sea level; the profile's ground every `step` meters from shooter to target. */
     class Result(
-        val shooterLat: Double, val shooterLon: Double, val targetLat: Double, val targetLon: Double,
+        val shooterLat: Double, val shooterLon: Double,
         val shooterGround: Double?, val targetGround: Double?,
         val geometry: Terrain.Geometry, val sight: Terrain.Sight?, val ground: DoubleArray?, val step: Double,
         val source: Elevation.Source?, val declination: Double, val model: String, val note: String?,
@@ -39,7 +39,7 @@ class ShotMap(private val a: MainActivity) {
         val model: Magnetic = elevation.magnetic(base)
         val decl = model.declination(from.first, from.second, 0.0, Magnetic.year(LocalDate.now()))
         val flat = Terrain.geometry(from.first, from.second, shooterAbove, to.first, to.second, targetAbove)
-        fun noHeights(note: String) = Result(from.first, from.second, to.first, to.second, null, null, flat, null, null, 0.0, null, decl, model.name, note)
+        fun noHeights(note: String) = Result(from.first, from.second, null, null, flat, null, null, 0.0, null, decl, model.name, note)
         if (flat.horizontal > MAX_DISTANCE) return noHeights("Farther than ${Format(a.ballistics.store.settings.metric).distance(MAX_DISTANCE)}: no terrain check.")
         if (base == null) return noHeights("No server: heights unknown. The shot angle assumes level ground.")
         val source = elevation.source(base) ?: return noHeights("The server has no elevation data: heights unknown. The shot angle assumes level ground.")
@@ -52,7 +52,7 @@ class ShotMap(private val a: MainActivity) {
             if (g0.isNaN() || g1.isNaN()) return@withContext noHeights("No elevation data here on the server (outside its regions, or not downloaded).")
             val geometry = Terrain.geometry(from.first, from.second, g0 + shooterAbove, to.first, to.second, g1 + targetAbove)
             val sight = Terrain.sight(ground, each, shooterAbove, targetAbove)
-            Result(from.first, from.second, to.first, to.second, g0, g1, geometry, sight, ground, each, source, decl, model.name, null)
+            Result(from.first, from.second, g0, g1, geometry, sight, ground, each, source, decl, model.name, null)
         }
     }
 

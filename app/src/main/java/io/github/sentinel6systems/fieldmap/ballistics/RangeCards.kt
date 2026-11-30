@@ -115,7 +115,7 @@ data class RangeCard(
         /** The limits are drawn out to here, a step past the last ring (where a 1,600 ring would be). */
         const val LIMIT_REACH = (RINGS + 1) * RING_STEP
 
-        fun norm(degrees: Double) = (degrees % 360 + 360) % 360
+        fun norm(degrees: Double) = Geodesy.norm(degrees)
 
         /**
          * Two limits tapped in either order: left, right and the middle. A sector is never wider than
@@ -127,7 +127,7 @@ data class RangeCard(
         }
 
         /** "W" for 270: the nearest of the eight. */
-        fun compass(degrees: Double): String = COMPASS[(((degrees % 360 + 360) % 360 / 45.0) + 0.5).toInt() % 8].first
+        fun compass(degrees: Double): String = COMPASS[((norm(degrees) / 45.0) + 0.5).toInt() % 8].first
     }
 }
 
