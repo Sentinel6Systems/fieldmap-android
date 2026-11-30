@@ -1537,6 +1537,8 @@ class MainActivity : AppCompatActivity() {
         val unread = Messaging.store.unread()
         b.unread.text = "$unread New"
         b.unread.visibility = if (unread > 0) View.VISIBLE else View.GONE
+        // The Comms item in the bar: red while messages are unread or voice recordings not heard.
+        if (::bar.isInitialized) bar.alert(Section.COMMS, unread > 0 || Voice.unheardCount > 0)
         b.unread.setTextColor(color(R.color.sig))
         // A paired mesh radio: green when ready, red when it needs something, grey otherwise.
         b.mesh.visibility = if (prefs.radioAddress != null) View.VISIBLE else View.GONE

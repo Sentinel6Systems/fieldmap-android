@@ -27,6 +27,9 @@ class Bar(private val a: MainActivity, private val view: LinearLayout, onPress: 
         Item(Section.MENU, "Menu", R.drawable.ic_menu),
     )
     private val views = HashMap<Section, LinearLayout>()
+    /** Parts with something new in them (Comms: unread messages, recordings not heard): their symbol is red. */
+    private val alerts = HashSet<Section>()
+    private var open = Section.NONE
 
     init {
         for (item in items) view.addView(LinearLayout(a).apply {
@@ -69,13 +72,19 @@ class Bar(private val a: MainActivity, private val view: LinearLayout, onPress: 
             else LinearLayout.LayoutParams(0, size, 1f)
     }
 
+    /** Something new in `section`, or not any more. */
+    fun alert(section: Section, on: Boolean) {
+        if (if (on) alerts.add(section) else alerts.remove(section)) update(open)
+    }
+
     /** Marks the part that is open. */
     fun update(open: Section) {
+        this.open = open
         for ((section, v) in views) {
             val on = section == open
             val c = a.color(if (on) R.color.sig else R.color.ink)
             v.findViewWithTag<View>(LINE).setBackgroundColor(if (on) a.color(R.color.sig) else 0)
-            (v.getChildAt(1) as ImageView).imageTintList = ColorStateList.valueOf(c)
+            (v.getChildAt(1) as ImageView).imageTintList = ColorStateList.valueOf(if (section in alerts) a.color(R.color.warn) else c)
             (v.getChildAt(2) as TextView).setTextColor(c)
             v.isSelected = on
         }

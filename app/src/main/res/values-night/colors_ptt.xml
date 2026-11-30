@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Push-to-talk: the top strip while this device is on the air. Deep, so that the light lettering stays readable. -->
+    <color name="ptt_top">#D98E1F17</color>
+</resources>

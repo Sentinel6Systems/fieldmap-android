@@ -140,6 +140,8 @@ class PushToTalkUi(private val a: MainActivity) {
             if (pageLook() != pageShown) a.panels.rebuild(Screen.PTT) else fill()
         }
         showButton()
+        // New messages or recordings: the Comms item in the bar says so.
+        a.updateStatus()
     }
 
     /** Green edge when ready, red while talking (after the server's yes), amber while a voice is heard, grey otherwise; the name it talks to under it. */
@@ -161,12 +163,15 @@ class PushToTalkUi(private val a: MainActivity) {
             else -> Voice.targetName()
         }
         button.alpha = if (ready) 1f else 0.6f
+        // On the air: the strip at the top turns red, where it is seen with the thumb on the button.
+        val strip = if (talking) R.drawable.bg_top_talk else R.drawable.bg_top
+        if (a.b.top.tag != strip) { a.b.top.setBackgroundResource(strip); a.b.top.tag = strip }
     }
 
     /* ---------- the page: Comms › Push-to-Talk ---------- */
 
     private fun pageLook(): String = listOf(Voice.on, Voice.status, Voice.target, Voice.people.joinToString { it.uid + it.name },
-        Voice.clips.joinToString { it.id }, Voice.playingClip, a.prefs.shareName.isEmpty()).joinToString("|")
+        Voice.clips.joinToString { it.id }, Voice.playingClip, Voice.unheardCount, a.prefs.shareName.isEmpty()).joinToString("|")
 
     fun page(add: (View) -> Unit) {
         pageShown = pageLook()
@@ -253,7 +258,7 @@ class PushToTalkUi(private val a: MainActivity) {
     private fun clipDetail(c: Clip): String {
         val at = ShareJson.millis(c.time)
         val ago = if (at == 0L) "" else DateUtils.getRelativeTimeSpanString(at, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString() + " · "
-        val playing = if (Voice.playingClip == c.id) " · Playing" else ""
+        val playing = if (Voice.playingClip == c.id) " · Playing" else if (Voice.unheard(c)) " · New" else ""
         return ago + "%d s".format(((c.ms + 500) / 1000).coerceAtLeast(1)) + playing
     }
 

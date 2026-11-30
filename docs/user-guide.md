@@ -431,7 +431,8 @@ A line under the field says how the message will go (through the server, over th
 Each message shows **Waiting**, **Sent (Server)**, **Sent (Mesh)**, **Delivered**, or for a group **Delivered to
 N**. A mesh message that isn't confirmed also goes through the server after a minute. The app keeps the last 1,000
 messages. New messages arrive in the background with a notification until you **Exit**; the notification opens the
-conversation. In the app, a **N New** tag at the top shows unread messages; tap it to read them.
+conversation. In the app, a **N New** tag at the top shows unread messages; tap it to read them. The **Comms** symbol in the bar
+is red while messages are unread.
 
 ## Mesh radio
 
@@ -478,7 +479,8 @@ It does not go over the mesh radio.
    connected to push-to-talk now.
 
 While it's on, a round **PTT** button floats on the map, in **Navigate** and **Range Card**, at the lower left.
-It shows whom it talks to. Hold it to talk: after the beep, speak; let go to stop. One person talks at a time; if
+It shows whom it talks to. Hold it to talk: it shows **Wait** while the server is asked; after the beep the
+button and the strip at the top turn red, and you're on the air. Speak; let go to stop. One person talks at a time; if
 someone else is talking, you hear a low tone and the app says who. A transmission stops after 60 seconds.
 **Comms** › **Push-to-Talk** has a **Hold to Talk** button too.
 
@@ -487,7 +489,8 @@ themselves, also with the app in the background or the screen off, until you **E
 plays over one to the team (that one is in **Recordings**).
 
 **Recordings** lists every transmission to you, from you, and to the team, kept on the server for 7 days. Tap one
-to play it, again to stop.
+to play it, again to stop. One you missed (not heard live, not played yet) is marked **New**, and the **Comms**
+symbol in the bar turns red until you play it.
 
 Your voice goes to the server, which keeps each recording for 7 days. Anyone on the server's network can play the
 recordings while push-to-talk is on there.

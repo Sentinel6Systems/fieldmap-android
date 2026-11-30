@@ -94,12 +94,17 @@ object Voice {
         // Recordings played before: the server keeps them a week, so does the device.
         val old = System.currentTimeMillis() - 8 * 86_400_000L
         File(context.cacheDir, "ptt").listFiles()?.filter { it.lastModified() < old }?.forEach { it.delete() }
+        if (on && !own.contains("since")) own.edit { putLong("since", System.currentTimeMillis()) }
+        heard.addAll(own.getStringSet("heard", emptySet()).orEmpty())
     }
 
     /** Push-to-talk on this device: off until the person switches it on in Comms › Push-to-Talk. */
     var on: Boolean
         get() = own.getBoolean("on", false)
-        set(v) { own.edit { putBoolean("on", v) }; if (v) { note = null; connect() } else close(Status.OFF) }
+        set(v) {
+            own.edit { putBoolean("on", v); if (v && !own.contains("since")) putLong("since", System.currentTimeMillis()) }
+            if (v) { note = null; connect() } else close(Status.OFF)
+        }
 
     /** Who the button talks to: TEAM, or a person's uid. */
     var target: String
@@ -115,6 +120,21 @@ object Voice {
     fun choose(t: Talker?) {
         if (t != null) own.edit { putString("name.${t.uid}", t.name) }
         target = t?.uid ?: TEAM
+    }
+
+    /* ---------- heard and not heard ---------- */
+
+    /** The recordings heard here: live as they were said, or played. */
+    private val heard = HashSet<String>()
+
+    /** A recording of somebody else, said since push-to-talk was switched on here, that was neither heard live nor played. */
+    fun unheard(c: Clip): Boolean = c.from != prefs.uid && c.id !in heard && ShareJson.millis(c.time) >= own.getLong("since", 0L)
+
+    /** How many there are: the Comms item in the bar shows it. */
+    val unheardCount: Int get() = if (!::context.isInitialized || !on) 0 else clips.count { unheard(it) }
+
+    private fun markHeard(id: String) {
+        if (heard.add(id)) own.edit { putStringSet("heard", heard.toSet()) }
     }
 
     /** `who` (the screen, the background service) wants voices heard. */
@@ -334,6 +354,8 @@ object Voice {
             }
             is VoiceEvent.Start, is VoiceEvent.End -> {
                 hearing = synchronized(speakers) { streams.playing }
+                // Heard as it is said: its recording is not new.
+                hearing?.let { markHeard(it.id) }
                 changed()
             }
             is VoiceEvent.Kept -> { clips = (listOf(e.clip) + clips.filter { it.id != e.clip.id }).take(MAX_CLIPS); changed() }
@@ -458,7 +480,12 @@ object Voice {
         scope.launch {
             val answer = ShareClient.get(at + "clips?for=" + prefs.uid)
             val got = if (answer.code == 200) VoiceJson.clips(answer.body) else null
-            if (got != null) { clips = got.clips.sortedByDescending { it.seq }.take(MAX_CLIPS); changed() }
+            if (got != null) {
+                clips = got.clips.sortedByDescending { it.seq }.take(MAX_CLIPS)
+                // Only those the server still keeps are remembered as heard.
+                if (heard.retainAll(got.clips.map { it.id }.toSet())) own.edit { putStringSet("heard", heard.toSet()) }
+                changed()
+            }
         }
     }
 
@@ -468,6 +495,7 @@ object Voice {
         stopClip()
         if (was == clip.id) return
         val at = base ?: return
+        markHeard(clip.id)
         playingClip = clip.id
         changed()
         scope.launch {
