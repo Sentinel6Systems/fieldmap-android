@@ -233,8 +233,7 @@ class Prefs(context: Context) {
     /** What new devices start with, as the server said at the last join; all off until then. Setup pre-sets its switches with it. */
     var teamDefaults: TeamDefaults
         get() = TeamDefaults.from(p.getString("join.defaults", null)?.let { try { JSONObject(it) } catch (e: Exception) { null } })
-        set(v) = p.edit { putString("join.defaults", JSONObject().put("sharing", v.sharing).put("pushToTalk", v.pushToTalk)
-            .put("voiceQuality", v.voiceQuality?.name?.lowercase().orEmpty()).toString()) }
+        set(v) = p.edit { putString("join.defaults", v.toJson().toString()) }
 
     /** The name this phone's position is shared under. */
     var shareName: String

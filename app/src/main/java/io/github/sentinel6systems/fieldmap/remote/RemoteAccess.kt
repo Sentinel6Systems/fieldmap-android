@@ -124,7 +124,11 @@ object RemoteAccess {
                     val o = try { JSONObject(r.body?.string().orEmpty()) } catch (e: Exception) { JSONObject() }
                     if (r.code == 200) JoinAnswer.from(base, o)?.let { return@withContext it }
                     if (r.code != 404) last = Refused(o.optString("error").ifEmpty { "The server rejected the join code (${r.code})." })
+                    // The join service itself said no: the code is not sent again to the server's other address.
+                    if (o.has("reason")) throw last!!
                 }
+            } catch (e: Refused) {
+                throw e
             } catch (e: Exception) { /* try the next place */ }
         }
         throw last ?: Refused("No response from the server. Join while this device is on the server's network.")

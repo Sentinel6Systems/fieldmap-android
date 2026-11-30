@@ -1,11 +1,7 @@
 package io.github.sentinel6systems.fieldmap.ui
 
-import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import android.view.View
-import androidx.core.content.ContextCompat
 import io.github.sentinel6systems.fieldmap.R
 import io.github.sentinel6systems.fieldmap.debug.DebugLog
 import io.github.sentinel6systems.fieldmap.remote.JoinLink
@@ -53,8 +49,7 @@ internal suspend fun MainActivity.join(server: String, code: String): String? {
         // A new pairing: the one before it goes, with its NetBird membership.
         answer.enrolment != null -> {
             if (kept != null) removeRemote()
-            // With the server's words about being reached from outside, for the Server screen at once.
-            prefs.enrolment = answer.enrolment.copy(reach = RemoteAccess.info(found.base)?.reach.orEmpty())
+            prefs.enrolment = answer.enrolment
         }
         // Not paired now: a pairing with another server goes; one with this server stays.
         kept != null && kept.home != found.base -> removeRemote()
@@ -113,7 +108,7 @@ class Setup(private val a: MainActivity) {
     private fun go(next: Page) {
         page = next
         // Notifications already allowed (or not asked on this Android): that page has nothing to do.
-        if (page == Page.PERMISSIONS && !needsNotifications()) page = Page.SWITCHES
+        if (page == Page.PERMISSIONS && !a.needsNotifications()) page = Page.SWITCHES
         a.panels.show(Screen.SETUP)
     }
 
@@ -143,9 +138,9 @@ class Setup(private val a: MainActivity) {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: android.text.Editable?) {
                 val typed = ShareJson.name(s?.toString().orEmpty())
-                val used = typed.isNotEmpty() && typed != a.prefs.shareName && a.nameInUse(typed)
-                warn.text = "$typed is already used on this server."
-                warn.visibility = if (used) View.VISIBLE else View.GONE
+                val used = if (typed != a.prefs.shareName) a.displayNameInUse(typed) else null
+                warn.text = used.orEmpty()
+                warn.visibility = if (used != null) View.VISIBLE else View.GONE
             }
         })
         add(field.apply { layoutParams = lp(top = a.dp(10)) })
@@ -155,9 +150,6 @@ class Setup(private val a: MainActivity) {
             go(Page.PERMISSIONS)
         }
     }
-
-    private fun needsNotifications() = Build.VERSION.SDK_INT >= 33 &&
-        ContextCompat.checkSelfPermission(a, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
 
     private fun permissions(add: (View) -> Unit) {
         add(a.label("Notifications"))

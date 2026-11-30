@@ -24,7 +24,6 @@ class JoinTest {
         assertNull(JoinCode.normalize("K7Q4M2XDD"))
         // U is not in the alphabet.
         assertNull(JoinCode.normalize("K7Q4M2XU"))
-        assertEquals("K7Q4-M2XD", JoinCode.show("K7Q4M2XD"))
     }
 
     @Test fun linkFromTheJoinPage() {

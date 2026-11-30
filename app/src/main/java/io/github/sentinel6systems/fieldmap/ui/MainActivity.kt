@@ -2013,6 +2013,10 @@ class MainActivity : AppCompatActivity() {
     private var notifyAsked = false
     private var notifyDone: (() -> Unit)? = null
 
+    /** True while Android (13 and later) still has to be asked before a notification shows. */
+    internal fun needsNotifications() = Build.VERSION.SDK_INT >= 33 &&
+        ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+
     /** Setup's Notifications page: Android's question, after the reason was shown; `done` after the answer. */
     internal fun askNotifications(done: () -> Unit) {
         notifyAsked = true
@@ -2034,7 +2038,7 @@ class MainActivity : AppCompatActivity() {
         // Its notification, and those of new messages, need their own permission on newer
         // Androids. Asked while it is missing, once each time the app is opened.
         // Not before a server is set: a device that joins is asked in setup, with the reason first.
-        if (!notifyAsked && prefs.server != null && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+        if (!notifyAsked && prefs.server != null && needsNotifications()) {
             notifyAsked = true
             askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
@@ -2216,7 +2220,7 @@ class MainActivity : AppCompatActivity() {
     /** Comms › Mesh Radio › Connect. */
     internal fun connectRadio() = withBluetooth { MeshRadio.retryNow() }
 
-    private fun mayLocate() = listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+    internal fun mayLocate() = listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
         .any { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }
 
     @SuppressLint("MissingPermission")

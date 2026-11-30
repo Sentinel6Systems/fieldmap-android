@@ -13,7 +13,7 @@ import java.net.URLDecoder
  */
 object JoinCode {
     private const val ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
-    const val LENGTH = 8
+    private const val LENGTH = 8
 
     /** The code as the server takes it, or null when it can't be one. Dashes and spaces go; O reads as 0, I and L as 1. */
     fun normalize(typed: String): String? {
@@ -21,9 +21,6 @@ object JoinCode {
             .map { when (it) { 'O' -> '0'; 'I', 'L' -> '1'; else -> it } }.joinToString("")
         return code.takeIf { it.length == LENGTH && it.all { c -> c in ALPHABET } }
     }
-
-    /** As it is shown: K7Q4-M2XD. */
-    fun show(code: String): String = code.take(4) + "-" + code.drop(4)
 }
 
 /** What the join page handed the app: `fieldmap://join?server=http://<host[:port]>&code=<code>` (the page's origin; the scheme may be left out). */
@@ -73,6 +70,9 @@ data class TeamDefaults(val sharing: Boolean, val pushToTalk: Boolean, val voice
             VoiceQuality.of(o?.optString("voiceQuality")),
         )
     }
+
+    fun toJson(): JSONObject = JSONObject().put("sharing", sharing).put("pushToTalk", pushToTalk)
+        .put("voiceQuality", voiceQuality?.name?.lowercase().orEmpty())
 }
 
 /** The server's answer to a join: the pairing when remote connectivity is on (else why not), and the defaults. */
@@ -83,7 +83,9 @@ class JoinAnswer(val enrolment: Enrolment?, val reason: String, val defaults: Te
             if (!o.has("paired") || !o.has("defaults")) return null
             val paired = o.optBoolean("paired") && o.has("certificate") && o.has("ca")
             val enrolment = if (paired) Enrolment(base, o.optString("id"), o.getString("certificate"), o.getString("ca"),
-                o.optString("gatewayName"), endpointsFrom(o.optJSONArray("endpoints")), netbird = netbirdFrom(o.optJSONObject("netbird"))) else null
+                o.optString("gatewayName"), endpointsFrom(o.optJSONArray("endpoints")),
+                // With the server's words about being reached from outside, for the Server screen at once.
+                reach = o.optJSONObject("reach")?.optString("text").orEmpty(), netbird = netbirdFrom(o.optJSONObject("netbird"))) else null
             // Not paired: why, in the server's words ("Remote Connectivity is disabled on this server…").
             return JoinAnswer(enrolment, o.optString("text"), TeamDefaults.from(o.optJSONObject("defaults")),
                 o.optJSONObject("server")?.optString("name").orEmpty())
