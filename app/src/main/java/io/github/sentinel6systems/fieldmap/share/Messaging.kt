@@ -289,6 +289,20 @@ object Messaging {
         if (!shown) notify(m)
     }
 
+    /** Every conversation read (Comms › Messages › Mark All Read): the message notification goes too. */
+    fun markAllRead() {
+        store.markAllRead()
+        context.getSystemService(NotificationManager::class.java).cancel(NOTIFIED)
+        onChange()
+    }
+
+    /** Every message deleted from this device (Comms › Messages › Delete All). */
+    fun deleteAll() {
+        store.deleteAll()
+        context.getSystemService(NotificationManager::class.java).cancel(NOTIFIED)
+        onChange()
+    }
+
     private fun notify(m: Message) {
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val manager = context.getSystemService(NotificationManager::class.java)

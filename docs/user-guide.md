@@ -446,6 +446,14 @@ messages. New messages arrive in the background with a notification until you **
 conversation. In the app, a **N New** tag at the top shows unread messages; tap it to read them. The **Comms** symbol in the bar
 is red while messages are unread.
 
+At the top of **Comms** › **Messages**, for all conversations at once:
+
+- **Mark All Read** clears every **New** mark and the **N New** tag. The **Comms** symbol turns back from red,
+  unless push-to-talk recordings are still waiting to be heard.
+- **Delete All** deletes every message on this device, also those still waiting to be sent. It asks first and
+  can't be undone. The server and the other devices keep their copies; a copy that arrives again later (for
+  example over the mesh) stays out.
+
 ## Mesh radio
 
 With a [Meshtastic](https://meshtastic.org) radio paired over Bluetooth, the app keeps sharing locations, markers,

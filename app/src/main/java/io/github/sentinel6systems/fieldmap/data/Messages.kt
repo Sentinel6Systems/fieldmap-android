@@ -54,9 +54,13 @@ class MessageStore(private val file: File) {
         emptyList()
     }
 
-    /** Adds a message; false when it is here already (it came both ways). */
+    /** The ids of messages deleted here (Delete All): a copy that comes again, the other way, stays out. */
+    private val deletedFile = File(file.parentFile, file.name + ".deleted")
+    private var deleted: Set<String> = try { deletedFile.readLines().filter { it.isNotBlank() }.toSet() } catch (e: Exception) { emptySet() }
+
+    /** Adds a message; false when it is here already (it came both ways), or was deleted here. */
     fun add(m: Message): Boolean {
-        if (all.any { it.id == m.id }) return false
+        if (all.any { it.id == m.id } || m.id in deleted) return false
         all = (all + m).takeLast(KEEP)
         save()
         return true
@@ -72,6 +76,24 @@ class MessageStore(private val file: File) {
     fun markRead(partner: String) {
         if (all.none { it.partner == partner && !it.read }) return
         all = all.map { if (it.partner == partner) it.copy(read = true) else it }
+        save()
+    }
+
+    /** Every conversation read: the New tags and the red Comms symbol go. */
+    fun markAllRead() {
+        if (all.none { !it.read }) return
+        all = all.map { it.copy(read = true) }
+        save()
+    }
+
+    /**
+     * Deletes every message on this device, those still waiting to be sent too. The server and the
+     * other devices keep theirs. A copy that comes again (the mesh, a relay) is not taken in.
+     */
+    fun deleteAll() {
+        deleted = (deleted + all.map { it.id }).toList().takeLast(KEEP * 2).toSet()
+        deletedFile.writeText(deleted.joinToString("\n"))
+        all = emptyList()
         save()
     }
 

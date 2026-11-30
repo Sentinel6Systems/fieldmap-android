@@ -105,6 +105,26 @@ class MessagesTest {
         file.delete()
     }
 
+    @Test fun markAllReadAndDeleteAllOnThisDevice() {
+        val file = File.createTempFile("messages", ".json").apply { delete() }
+        val store = MessageStore(file)
+        store.add(msg(id = "test-msg-0001", from = other, to = me, mine = false))
+        store.add(msg(id = "test-msg-0002", from = other, to = Message.EVERYONE, mine = false))
+        store.add(msg(id = "test-msg-0003"))
+        assertEquals(2, store.unread())
+        store.markAllRead()
+        assertEquals(0, store.unread())
+        assertEquals("kept as read", 0, MessageStore(file).unread())
+        store.deleteAll()
+        assertEquals(0, store.all.size)
+        val again = MessageStore(file)
+        assertEquals(0, again.all.size)
+        assertEquals("a copy that comes again stays out", false, again.add(msg(id = "test-msg-0002", from = other, to = Message.EVERYONE, mine = false)))
+        assertEquals("a new one comes in", true, again.add(msg(id = "test-msg-0004", from = other, to = me, mine = false)))
+        File(file.path + ".deleted").delete()
+        file.delete()
+    }
+
     @Test fun aDeliveryNoteSaysWhoHasTheMessages() {
         val note = MeshCodec.decode(MeshCodec.delivered(me, listOf("test-msg-0001"), by = other))!!.delivered!!
         assertEquals(other, MeshCodec.uidText(note.by_))

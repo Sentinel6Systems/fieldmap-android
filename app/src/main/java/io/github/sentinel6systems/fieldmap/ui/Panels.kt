@@ -1070,6 +1070,10 @@ class Panels(private val a: MainActivity) {
             Sharing.Box.NONE -> add(a.body("This server does not support messages.", top = 8).apply { setTextColor(a.color(R.color.warn)) })
             else -> {}
         }
+        // For all conversations at once.
+        add(a.buttons(
+            a.button("Mark All Read") { Messaging.markAllRead() }.apply { enable(store.unread() > 0) },
+            a.button("Delete All", Kind.DANGER) { confirmDeleteAllMessages() }.apply { enable(store.all.isNotEmpty()) }))
         val groups = listOfNotNull(Message.PUBLIC.takeIf { a.prefs.radioAddress != null }, Message.EVERYONE)
         for (partner in groups + people) {
             if (partner == people.firstOrNull()) add(a.label("Direct Messages"))
@@ -1083,6 +1087,16 @@ class Panels(private val a: MainActivity) {
             val detail = (if (unread > 0) "$unread new · " else "") + (last?.let { (if (it.mine) "You: " else "${it.name}: ".takeIf { _ -> partner in groups } ?: "") + it.text } ?: empty)
             add(a.row(nameOf(partner), detail) { showChat(partner, fromPeer = false) })
         }
+    }
+
+    private fun confirmDeleteAllMessages() {
+        AlertDialog.Builder(a)
+            .setTitle("Delete All Messages?")
+            .setMessage("This deletes every message on this device, in all conversations, also those still waiting to be sent. " +
+                "The server and the other devices keep theirs. This cannot be undone.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Delete All") { _, _ -> Messaging.deleteAll() }
+            .show()
     }
 
     private fun chat() {
