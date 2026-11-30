@@ -38,6 +38,7 @@ class PushToTalkUi(private val a: MainActivity) {
         gravity = Gravity.CENTER
         elevation = a.dp(4).toFloat()
         visibility = View.GONE
+        // Navigate finds the button by these words (a child of the root) to keep its route status above it.
         contentDescription = "Push-to-Talk"
     }
     private val icon = ImageView(a).apply { setImageResource(R.drawable.ic_mic) }
