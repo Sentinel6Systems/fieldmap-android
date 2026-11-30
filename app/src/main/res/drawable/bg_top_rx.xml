@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The strip at the top while another device talks on push-to-talk: green, the map showing through, with a rule under it. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:gravity="bottom" android:height="1dp"><shape><solid android:color="@color/line" /></shape></item>
+    <item android:bottom="1dp"><shape><solid android:color="@color/ptt_rx" /></shape></item>
+</layer-list>

@@ -199,6 +199,12 @@ object MeshRadio {
         setUp()
     }
 
+    /** The Display Name changed: the radio's owner names follow it (not while it is Read Only). */
+    fun nameChanged() {
+        tries = 0
+        if (status == Status.READY) setUp()
+    }
+
     /** The radios heard in the last two hours, the most recent first. */
     fun nearby(now: Long = System.currentTimeMillis() / 1000): List<MeshNode> =
         state.nodes.values.filter { now - it.heard < NEARBY_S }.sortedByDescending { it.heard }

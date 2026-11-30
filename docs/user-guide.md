@@ -16,16 +16,17 @@ the fieldmap-server machine, and the **local network** is the Wi-Fi or home netw
 8. [Routes](#routes)
 9. [Track recording](#track-recording)
 10. [Remote access: pair the device](#remote-access-pair-the-device)
-11. [Location sharing](#location-sharing)
-12. [Messages](#messages)
-13. [Mesh radio](#mesh-radio)
-14. [Push-to-talk](#push-to-talk)
-15. [NetBird VPN](#netbird-vpn)
-16. [Range card](#range-card)
-17. [Ballistics](#ballistics)
-18. [Terrain: viewshed and radio coverage](#terrain-viewshed-and-radio-coverage)
-19. [Permissions and privacy](#permissions-and-privacy)
-20. [Troubleshooting](#troubleshooting)
+11. [Your Display Name](#your-display-name)
+12. [Location sharing](#location-sharing)
+13. [Messages](#messages)
+14. [Mesh radio](#mesh-radio)
+15. [Push-to-talk](#push-to-talk)
+16. [NetBird VPN](#netbird-vpn)
+17. [Range card](#range-card)
+18. [Ballistics](#ballistics)
+19. [Terrain: viewshed and radio coverage](#terrain-viewshed-and-radio-coverage)
+20. [Permissions and privacy](#permissions-and-privacy)
+21. [Troubleshooting](#troubleshooting)
 
 ## Install the app
 
@@ -378,6 +379,17 @@ the device. If the owner disables remote connectivity, the app says so and the d
 If a paired device can't reach the server from the internet, bring it to the local network once: the app then
 learns the server's current addresses.
 
+## Your Display Name
+
+One name stands for you in all of **Comms**: on the others' maps (location sharing), in messages, on
+push-to-talk, and on the mesh radio. Every **Comms** page (**Messages**, **Push-to-Talk**, **Mesh Radio** and
+**Team**, in that order) has a **Display Name** row at the top: tap it, type up to 24 characters, and press
+**Save**. All of them change at once.
+
+The mesh radio shows a four-letter short name too. Fieldmap makes it from the Display Name: the initials when
+it has several words ("Blue Team Lead" becomes BTL), otherwise its first four letters or digits ("Bravo"
+becomes BRAV). With **Read Only** on, the radio keeps a factory-style name on the public channel instead.
+
 ## Location sharing
 
 Devices connected to the same server can see each other's locations and share markers. The server owner must
@@ -386,9 +398,8 @@ the app shows "Location sharing and messages are disabled on the server."
 
 **Share your location:**
 
-1. Go to **Comms** › **Team**.
-2. Enter a **Display Name** for others to see (up to 24 characters).
-3. Press **Start Sharing**.
+1. Set your **Display Name** (see above), if you haven't yet.
+2. Go to **Comms** › **Team** and press **Start Sharing**.
 
 A **Sharing** tag shows at the top: amber when your location reaches the server, gray when it doesn't (no
 connection or no GPS fix). Tap it to open **Comms** › **Team**. Sharing continues in the background and with the screen off, with a **Location Sharing
@@ -475,17 +486,19 @@ It does not go over the mesh radio.
 **Switch it on:**
 
 1. Go to **Comms** › **Push-to-Talk** and tick **Push-to-Talk**. Allow the **Microphone** when Android asks.
-2. If you have no **Display Name** yet (under **Comms** › **Team**), enter the name the others hear you under.
+2. If you have no **Display Name** yet, set it at the top of the page: the others hear you under it.
 3. Under **Talk To**, tick **Team Channel** (all devices of this server) or one person. The list shows who is
    connected to push-to-talk now.
 
 While it's on, a round **PTT** button floats on the map, in **Navigate** and **Range Card**, at the lower left.
 It shows whom it talks to. Hold it to talk: it shows **Wait** while the server is asked; after the beep the
-button and the strip at the top turn red, and you're on the air. Speak; let go to stop. One person talks at a time; if
+button and the strip at the top turn red, with **TX** and whom you talk to, and you're on the air. Speak; let go to stop. One person talks at a time; if
 someone else is talking, you hear a low tone and the app says who. A transmission stops after 60 seconds.
 **Comms** › **Push-to-Talk** has a **Hold to Talk** button too.
 
-The button is red while you talk and amber with the speaker's name while you hear someone. Voices play by
+The button is red while you talk and amber with the speaker's name while you hear someone. While another device's
+voice comes in, the strip at the top turns green and shows **RX** and that person's Display Name ("to you" when
+they talk to you alone). The name stays for 10 seconds after they let go, or until the next voice starts. Voices play by
 themselves, also with the app in the background or the screen off, until you **Exit**. A voice to you alone
 plays over one to the team (that one is in **Recordings**).
 

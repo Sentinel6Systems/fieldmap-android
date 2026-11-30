@@ -125,7 +125,7 @@ class Panels(private val a: MainActivity) {
     private companion object {
         const val TAG = "FieldmapPanel"
         val NAVIGATE = listOf(Screen.MARKERS to "Markers", Screen.MAP to "Map")
-        val COMMS = listOf(Screen.MESSAGES to "Messages", Screen.SHARING to "Team", Screen.MESH to "Mesh Radio", Screen.PTT to "Push-to-Talk")
+        val COMMS = listOf(Screen.MESSAGES to "Messages", Screen.PTT to "Push-to-Talk", Screen.MESH to "Mesh Radio", Screen.SHARING to "Team")
     }
 
     var screen = Screen.NONE
@@ -863,25 +863,18 @@ class Panels(private val a: MainActivity) {
 
     private fun sharing() {
         val s = a.sharing
+        a.displayNameRow(::add)
         shareAbout = a.body(s.about(), muted = true, top = 12).also(::add)
         add(a.label("My Location"))
-        val name = a.field("Display Name", a.prefs.shareName, max = ShareJson.MAX_NAME) { hideKeyboard() }
         if (s.on) {
             shareMine = a.body(s.mine()).also(::add)
             add(a.body("Sharing continues when you leave the app or the screen turns off. To stop, press Stop Sharing. When you are not moving, the app sends your location less often to save battery.", muted = true, top = 8))
-            add(a.label("Display Name"))
-            name.doAfterTextChanged { text -> ShareJson.name(text?.toString().orEmpty()).ifEmpty { null }?.let { a.prefs.shareName = it } }
-            add(name)
             add(a.button("Stop Sharing", Kind.DANGER) { a.sharing.switchOff(); rebuild(Screen.SHARING) }.apply { layoutParams = lp(top = a.dp(12)) })
         } else {
             shareMine = null
-            add(a.body("Off. When you share, other devices on this server see your location under this name. Sharing continues in the background and stops when you exit Fieldmap."))
-            add(a.label("Display Name"))
-            add(name)
-            val go = a.button("Start Sharing", Kind.PRIMARY) { a.startSharing(name.text.toString()) }
-            fun ready() = go.enable(a.prefs.server != null && s.box != Sharing.Box.NONE && ShareJson.name(name.text.toString()).isNotEmpty())
-            name.doAfterTextChanged { ready() }
-            ready()
+            add(a.body("Off. When you share, other devices on this server see your location under your Display Name. Sharing continues in the background and stops when you exit Fieldmap."))
+            val go = a.button("Start Sharing", Kind.PRIMARY) { a.startSharing(a.prefs.shareName) }
+            go.enable(a.prefs.server != null && s.box != Sharing.Box.NONE && a.prefs.shareName.isNotEmpty())
             add(go.apply { layoutParams = lp(top = a.dp(12)) })
         }
         add(a.label("Other Devices"))
@@ -995,6 +988,7 @@ class Panels(private val a: MainActivity) {
     private fun mesh() {
         meshShown = meshLook()
         meshNodes = null
+        a.displayNameRow(::add)
         val radio = MeshRadio
         if (a.prefs.radioAddress == null) {
             add(a.body("Pair a Meshtastic radio to share locations and markers with the other devices of this server where there is no network. " +
@@ -1068,6 +1062,7 @@ class Panels(private val a: MainActivity) {
     private fun messages() {
         val store = Messaging.store
         val people = (store.partners() + a.sharing.others().map { it.uid }).distinct().filter { it != Message.EVERYONE && it != Message.PUBLIC }
+        a.displayNameRow(::add)
         add(a.body("Messages go through the server when it can be reached, and over the mesh radio when not. Up to ${Message.MAX} characters.", muted = true, top = 12))
         when (a.sharing.box) {
             Sharing.Box.OFF -> add(a.body("Messages are disabled on the server. To enable them, open Admin > Devices on the server in a browser " +

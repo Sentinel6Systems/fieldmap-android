@@ -2,4 +2,6 @@
 <resources>
     <!-- Push-to-talk: the top strip while this device is on the air. Light, so that the dark lettering stays readable. -->
     <color name="ptt_top">#E6F09A92</color>
+    <!-- Push-to-talk: the top strip while another device's voice comes in. Light, so that the dark lettering stays readable. -->
+    <color name="ptt_rx">#E6A6D58E</color>
 </resources>

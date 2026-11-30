@@ -52,6 +52,22 @@ class PushToTalkUi(private val a: MainActivity) {
         androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 6, 9, 1, TypedValue.COMPLEX_UNIT_SP)
     }
     private var held = false
+
+    /** A line at the foot of the top strip: who is on the air (RX: another device, TX: this one). */
+    private val airLine = TextView(a).apply {
+        typeface = Typeface.DEFAULT_BOLD
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        gravity = Gravity.CENTER
+        maxLines = 1
+        ellipsize = android.text.TextUtils.TruncateAt.END
+        setTextColor(a.color(R.color.ink))
+        setPadding(a.dp(12), a.dp(2), a.dp(12), a.dp(4))
+        visibility = View.GONE
+    }
+    /** The last voice heard, shown until `rxUntil` (ms on the running clock): 10 s after it ended, or the next one. */
+    private var rxName: String? = null
+    private var rxToMe = false
+    private var rxUntil = 0L
     /** The panel the press began on: leaving it ends the talk (the button is out of reach then). */
     private var heldOn = Screen.NONE
 
@@ -70,6 +86,7 @@ class PushToTalkUi(private val a: MainActivity) {
         button.addView(caption, LinearLayout.LayoutParams(a.dp(58), a.dp(12)).apply { topMargin = a.dp(2) })
         val size = a.dp(SIZE)
         (a.b.root as FrameLayout).addView(button, FrameLayout.LayoutParams(size, size, Gravity.BOTTOM or Gravity.START))
+        a.b.top.addView(airLine, android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.MATCH_PARENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT))
         hold(button)
         // Placed with the map's buttons: at their height, on the other side.
         a.b.controls.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> place() }
@@ -167,9 +184,27 @@ class PushToTalkUi(private val a: MainActivity) {
             else -> Voice.targetName()
         }
         button.alpha = if (ready || recording) 1f else 0.6f
-        // On the air: the strip at the top turns red, where it is seen with the thumb on the button.
-        val strip = if (talking) R.drawable.bg_top_talk else R.drawable.bg_top
+        // Who talks: the last voice heard stays named for 10 s after it ended, or until the next one starts.
+        val now = SystemClock.elapsedRealtime()
+        val h = Voice.hearing
+        if (h != null) { rxName = h.name; rxToMe = h.to != TEAM; rxUntil = Long.MAX_VALUE }
+        else if (rxUntil == Long.MAX_VALUE) { rxUntil = now + RX_KEEP_MS; airLine.postDelayed({ look() }, RX_KEEP_MS + 50) }
+        val rx = rxName != null && now < rxUntil
+        if (!rx) rxName = null
+        // The strip at the top, where it is seen with the thumb on the button: red on the air (TX), green while a voice comes in (RX).
+        val strip = when { talking -> R.drawable.bg_top_talk; rx -> R.drawable.bg_top_rx; else -> R.drawable.bg_top }
         if (a.b.top.tag != strip) { a.b.top.setBackgroundResource(strip); a.b.top.tag = strip }
+        airLine.text = when {
+            talking -> "TX · to ${Voice.targetName()}"
+            rx -> "RX · $rxName" + if (rxToMe) " (to you)" else ""
+            else -> ""
+        }
+        val shown = if (talking || rx) View.VISIBLE else View.GONE
+        if (airLine.visibility != shown) {
+            airLine.visibility = shown
+            // The strip grew or shrank: the map's visible part changes with it.
+            a.b.top.post { a.layoutMap() }
+        }
     }
 
     /* ---------- the page: Comms › Push-to-Talk ---------- */
@@ -179,6 +214,7 @@ class PushToTalkUi(private val a: MainActivity) {
 
     fun page(add: (View) -> Unit) {
         pageShown = pageLook()
+        a.displayNameRow(add)
         add(a.body("Talk to the team, or to one person, like a radio. One person talks at a time. Hold the PTT button on the map " +
             "or here to talk; voices play by themselves, also with the screen off.", muted = true, top = 12))
         add(a.check("Push-to-Talk", if (Voice.on) "On" else "Off", Voice.on) { on ->
@@ -193,14 +229,6 @@ class PushToTalkUi(private val a: MainActivity) {
         // Codec 2 talks on every device; Opus, only for a server without Codec 2, needs Android 10.
         if (!Voice.canTalk()) add(a.body("This device runs Android 8 or 9: it can talk once the server takes Codec 2.",
             top = 8).apply { setTextColor(a.color(R.color.amber)) })
-        if (Voice.status == Voice.Status.NO_NAME) {
-            add(a.label("Display Name"))
-            val name = a.field("Display Name", "", max = ShareJson.MAX_NAME)
-            add(name)
-            add(a.button("Save", Kind.PRIMARY) {
-                ShareJson.name(name.text.toString()).ifEmpty { null }?.let { a.prefs.shareName = it; a.panels.hideKeyboard(); Voice.kick(); Voice.on = true }
-            }.apply { layoutParams = lp(top = a.dp(8)) })
-        }
         add(a.label("Talk To"))
         add(a.body("The PTT button talks to the one ticked here.", muted = true))
         add(a.check("Team Channel", "All devices of this server", Voice.target == TEAM) { Voice.choose(null) })
@@ -254,7 +282,7 @@ class PushToTalkUi(private val a: MainActivity) {
     private fun state(): String = when (Voice.status) {
         Voice.Status.OFF -> "Off"
         Voice.Status.NO_SERVER -> "Connect to a server first, in Menu › Server."
-        Voice.Status.NO_NAME -> "Enter the name the others hear you under."
+        Voice.Status.NO_NAME -> "Set your Display Name above: the others hear you under it."
         Voice.Status.CHECKING, Voice.Status.CONNECTING -> "Connecting…"
         Voice.Status.SERVER_OFF -> "Push-to-Talk is disabled on the server. The server owner enables it under Admin › Services › Push-to-Talk."
         Voice.Status.OFFLINE -> "No connection to the server. Fieldmap connects again by itself."
@@ -285,6 +313,7 @@ class PushToTalkUi(private val a: MainActivity) {
 
     private companion object {
         const val SIZE = 64
+        const val RX_KEEP_MS = 10_000L
         const val MAX_ROWS = 40
     }
 }

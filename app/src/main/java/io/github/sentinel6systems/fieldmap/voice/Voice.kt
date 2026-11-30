@@ -180,6 +180,15 @@ object Voice {
         }
     }
 
+    /** The Display Name changed: connected again, so that the server and the others have the new one. */
+    fun nameChanged() {
+        if (!::context.isInitialized || !on || users.isEmpty()) return
+        if (talk != Talk.IDLE) return                 // after this talk: the next connection says it
+        close(Status.CHECKING)
+        attempt = 0
+        connect()
+    }
+
     /** Another server: what was heard on the last one goes, and push-to-talk connects to this one. */
     fun serverChanged() {
         if (!::context.isInitialized) return
