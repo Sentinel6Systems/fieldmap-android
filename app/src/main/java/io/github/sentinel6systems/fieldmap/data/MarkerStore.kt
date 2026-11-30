@@ -1,6 +1,8 @@
 package io.github.sentinel6systems.fieldmap.data
 
 import java.io.File
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.random.Random
 
 /** The markers, kept in one drawings file in the app's own storage. */
@@ -18,8 +20,10 @@ class MarkerStore(private val file: File) {
     val all: List<Marker> get() = markers + cardItems()
 
     init {
+        // Read after any write still under way (an activity made again just after an edit).
+        val text = disk.submit<String?> { if (file.isFile) file.readText() else null }.get()
         markers = try {
-            if (file.isFile) Drawings.fromGeoJson(file.readText(), Palette.DEFAULT, ::newId).markers.filter { it.card == null } else emptyList()
+            if (text != null) Drawings.fromGeoJson(text, Palette.DEFAULT, ::newId).markers.filter { it.card == null } else emptyList()
         } catch (e: Exception) {
             // An unreadable file is kept beside the new one, not written over.
             file.renameTo(File(file.parentFile, file.name + ".unreadable"))
@@ -107,9 +111,24 @@ class MarkerStore(private val file: File) {
     /** The markers as a file for the print tool and other software; `line`: a route's line as it is drawn. */
     fun toGeoJson(line: (Marker) -> List<Pair<Double, Double>>? = { null }): String = Drawings.toGeoJson(markers, line = line)
 
+    /** The list still to be written; null when the file has the latest. */
+    private val unsaved = AtomicReference<List<Marker>?>(null)
+
+    /** Writes the file off the main thread; of edits in quick succession only the last is written. */
     private fun save() {
-        val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.writeText(Drawings.toGeoJson(markers, sharing = true))
-        if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
+        unsaved.set(markers)
+        disk.execute {
+            val list = unsaved.getAndSet(null) ?: return@execute
+            try {
+                val tmp = File(file.parentFile, file.name + ".tmp")
+                tmp.writeText(Drawings.toGeoJson(list, sharing = true))
+                if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
+            } catch (e: Exception) { /* the next edit writes it again */ }
+        }
+    }
+
+    private companion object {
+        /** One writer for the markers file, whichever store asks (an activity made again). */
+        val disk = Executors.newSingleThreadExecutor()
     }
 }

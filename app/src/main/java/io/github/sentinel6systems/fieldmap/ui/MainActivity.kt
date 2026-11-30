@@ -9,12 +9,14 @@ import kotlin.math.roundToInt
 import io.github.sentinel6systems.fieldmap.has
 import io.github.sentinel6systems.fieldmap.mayLocate
 import io.github.sentinel6systems.fieldmap.geo.Arrows
+import io.github.sentinel6systems.fieldmap.geo.norm360
 import io.github.sentinel6systems.fieldmap.geo.Routes
 import io.github.sentinel6systems.fieldmap.ballistics.Magnetic
 import java.time.LocalDate
 import io.github.sentinel6systems.fieldmap.data.PlannedRoute
 import io.github.sentinel6systems.fieldmap.data.RouteType
 import io.github.sentinel6systems.fieldmap.data.Recording
+import io.github.sentinel6systems.fieldmap.geo.TrackPoint
 import io.github.sentinel6systems.fieldmap.data.Gpx
 import io.github.sentinel6systems.fieldmap.offline.RoutingFiles
 import org.maplibre.android.style.layers.PropertyFactory.iconColor
@@ -553,6 +555,18 @@ class MainActivity : AppCompatActivity() {
             lineJoin(Property.LINE_JOIN_ROUND)).withFilter(trackPart("line")))
         add(CircleLayer("fm-tracks-start", TRACKS).withProperties(circleRadius(5f), circleColor(Color.WHITE), circleStrokeColor(Expression.get("color")),
             circleStrokeWidth(3f)).withFilter(trackPart("start")))
+        // The track being recorded, drawn the same, from its own two sources (drawRecording).
+        for (source in listOf(RECORDING, RECORDING_TAIL)) {
+            st.addSource(GeoJsonSource(source, FeatureCollection.fromFeatures(emptyList())))
+            add(LineLayer("fm-tracks-$source-halo", source).withProperties(lineColor(Color.WHITE), lineWidth(6f), lineOpacity(0.6f), lineCap(Property.LINE_CAP_ROUND),
+                lineJoin(Property.LINE_JOIN_ROUND)).withFilter(trackPart("line")))
+            add(LineLayer("fm-tracks-$source-line", source).withProperties(lineColor(Expression.get("color")), lineWidth(3f), lineCap(Property.LINE_CAP_ROUND),
+                lineJoin(Property.LINE_JOIN_ROUND)).withFilter(trackPart("line")))
+            add(CircleLayer("fm-tracks-$source-start", source).withProperties(circleRadius(5f), circleColor(Color.WHITE), circleStrokeColor(Expression.get("color")),
+                circleStrokeWidth(3f)).withFilter(trackPart("start")))
+        }
+        recordingHas = null
+        drawRecording(st)
         // Routes: a line in the colour with a white halo, as the arrows, small chevrons along it the
         // way it goes, a dot where it starts; its points (numbered) while it is chosen or drawn, and
         // while it is drawn a small dot halfway along each leg.
@@ -688,7 +702,7 @@ class MainActivity : AppCompatActivity() {
     /** Where the phone's compass points, degrees from magnetic north; null while the position is off or the compass has no reading. */
     internal fun compassHeading(): Double? = if (!locationOn) null else runCatching {
         @Suppress("DEPRECATION") map?.locationComponent?.compassEngine?.lastHeading?.toDouble()
-    }.getOrNull()?.let { ((it % 360) + 360) % 360 }
+    }.getOrNull()?.let(::norm360)
 
     /** The symbol of another phone: a diamond in the given colour, white-edged like the markers. */
     private fun peerSymbol(fill: Int): Bitmap {
@@ -820,8 +834,8 @@ class MainActivity : AppCompatActivity() {
     private var arrowsZoom = -1.0
 
     /** The arrows: line, head (Arrows.HEAD_PX on the screen at this zoom), label at the middle, and the two ends (shown for the chosen one). */
-    private fun arrowsOnMap(): FeatureCollection = FeatureCollection.fromFeatures(
-        markers.markers.filter { it.isArrow && !it.isRoute && !hidden(it.group) }.flatMap { m ->
+    private fun arrowsOnMap(): FeatureCollection = hiddenGroups().let { hidden -> FeatureCollection.fromFeatures(
+        markers.markers.filter { it.isArrow && !it.isRoute && it.group !in hidden }.flatMap { m ->
             val endLat = m.endLat!!
             val endLon = m.endLon!!
             arrowsZoom = map?.cameraPosition?.zoom ?: 14.0
@@ -842,17 +856,17 @@ class MainActivity : AppCompatActivity() {
                 part(Feature.fromGeometry(Point.fromLngLat(endLon, endLat)), "end"),
             )
         },
-    )
+    ) }
 
-    private fun markersOnMap(): FeatureCollection = FeatureCollection.fromFeatures(
-        markers.markers.filter { !it.isArrow && !it.isRoute && !it.isTrack && !hidden(it.group) }.map { m ->
+    private fun markersOnMap(): FeatureCollection = hiddenGroups().let { hidden -> FeatureCollection.fromFeatures(
+        markers.markers.filter { !it.isArrow && !it.isRoute && !it.isTrack && it.group !in hidden }.map { m ->
             Feature.fromGeometry(Point.fromLngLat(m.lon, m.lat)).apply {
                 addStringProperty("id", m.id)
                 addStringProperty("label", m.label)
                 addStringProperty("color", m.color)
             }
         },
-    )
+    ) }
 
     /**
      * The lines of the roads a Route Type can use near a point, from the map's own tiles
@@ -887,7 +901,8 @@ class MainActivity : AppCompatActivity() {
      */
     private fun routesOnMap(): FeatureCollection {
         val drawn = routes.route
-        val all = markers.markers.filter { it.isRoute && !(drawn != null && it.id == routes.editing) && !hidden(it.group) }
+        val hidden = hiddenGroups()
+        val all = markers.markers.filter { it.isRoute && !(drawn != null && it.id == routes.editing) && it.group !in hidden }
             .map { Triple(it.id, it.color, it.label) to it.route!! }
             .plus(if (drawn != null) listOf(Triple(DRAWN, routes.editing?.let(markers::get)?.color ?: prefs.color, "") to drawn) else emptyList())
         return FeatureCollection.fromFeatures(all.flatMap { (about, route) ->
@@ -917,23 +932,53 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
-    /** The recorded tracks, each segment a line, and the track being recorded. */
+    /** The recorded tracks, each segment a line (the track being recorded is drawn apart: drawRecording). */
     private fun tracksOnMap(): FeatureCollection {
-        val all = markers.markers.filter { !hidden(it.group) }.mapNotNull { m -> m.track?.let { Triple(m.id, m.color, m.label) to it.segments } } +
-            (if (Recording.state != Recording.State.OFF) listOf(Triple(RECORDING, hex(R.color.warn), "") to Recording.segments) else emptyList())
-        return FeatureCollection.fromFeatures(all.flatMap { (about, segments) ->
-            val (id, color, label) = about
-            fun part(f: Feature, name: String) = f.apply { addStringProperty("id", id); addStringProperty("color", color); addStringProperty("part", name) }
-            val out = ArrayList<Feature>()
-            for (s in segments) if (s.size >= 2) out += part(Feature.fromGeometry(LineString.fromLngLats(s.map { Point.fromLngLat(it.lon, it.lat) })), "line")
-            segments.firstOrNull()?.firstOrNull()?.let { out += part(Feature.fromGeometry(Point.fromLngLat(it.lon, it.lat)), "start").apply { addStringProperty("label", label) } }
-            out
+        val hidden = hiddenGroups()
+        return FeatureCollection.fromFeatures(markers.markers.filter { it.group !in hidden }.flatMap { m ->
+            m.track?.let { trackFeatures(m.id, m.color, m.label, it.segments, start = true) } ?: emptyList()
         })
+    }
+
+    /** A track's segments as lines, and (`start`) a dot where it starts, with its name. */
+    private fun trackFeatures(id: String, color: String, label: String, segments: List<List<TrackPoint>>, start: Boolean): List<Feature> {
+        fun part(f: Feature, name: String) = f.apply { addStringProperty("id", id); addStringProperty("color", color); addStringProperty("part", name) }
+        val out = ArrayList<Feature>()
+        for (s in segments) if (s.size >= 2) out += part(Feature.fromGeometry(LineString.fromLngLats(s.map { Point.fromLngLat(it.lon, it.lat) })), "line")
+        if (start) segments.firstOrNull()?.firstOrNull()?.let { out += part(Feature.fromGeometry(Point.fromLngLat(it.lon, it.lat)), "start").apply { addStringProperty("label", label) } }
+        return out
+    }
+
+    /** How much of the recording the RECORDING source has: its segments, and points of the last one; null: draw it all again. */
+    private var recordingHas: Pair<Int, Int>? = null
+
+    /**
+     * The track being recorded, in two parts so that a new point costs the same however long the track
+     * is: the tail (the points since the main part was last drawn, at most RECORDING_TAIL_POINTS) is drawn
+     * again at each point; the main part only when the tail is full, at Pause, Resume and Stop, and with a new style.
+     */
+    private fun drawRecording(st: Style? = style) {
+        st ?: return
+        val on = Recording.state != Recording.State.OFF
+        val earlier = Recording.earlier
+        val current = Recording.current
+        val color = hex(R.color.warn)
+        val has = recordingHas
+        if (has == null || !on || has.first != earlier.size || current.size < has.second || current.size - has.second > RECORDING_TAIL_POINTS) {
+            recordingHas = earlier.size to current.size
+            val all = if (on) earlier + listOf(current.toList()) else emptyList()
+            st.getSourceAs<GeoJsonSource>(RECORDING)?.setGeoJson(FeatureCollection.fromFeatures(trackFeatures(RECORDING, color, "", all, start = true)))
+        }
+        val from = recordingHas!!.second
+        // From the main part's last point on, so that the line goes on without a gap; the start dot while the main part has none.
+        val tail = if (on) current.subList(maxOf(from - 1, 0), current.size).toList() else emptyList()
+        st.getSourceAs<GeoJsonSource>(RECORDING_TAIL)?.setGeoJson(FeatureCollection.fromFeatures(
+            trackFeatures(RECORDING, color, "", listOf(tail), start = from == 0 && earlier.isEmpty())))
     }
 
     /** The recording changed (a point, Pause, Resume, Stop): its line, the top bar, the panel. */
     private fun recordingChanged() {
-        style?.getSourceAs<GeoJsonSource>(TRACKS)?.setGeoJson(tracksOnMap())
+        drawRecording()
         updateStatus()
         panels.refresh()
     }
@@ -1010,8 +1055,8 @@ class MainActivity : AppCompatActivity() {
     /* ---------- shared shapes, groups, the grid ---------- */
 
     /** The shared shapes: each outline (filled and lined in its color) and its name in the middle; not those of a hidden group. */
-    private fun shapesOnMap(): FeatureCollection = FeatureCollection.fromFeatures(
-        shapes.shapes.filter { !hidden(it.group) }.flatMap { s ->
+    private fun shapesOnMap(): FeatureCollection = hiddenGroups().let { hidden -> FeatureCollection.fromFeatures(
+        shapes.shapes.filter { it.group !in hidden }.flatMap { s ->
             val ring = Shapes.ring(s).map { Point.fromLngLat(it.second, it.first) }
             val c = Shapes.center(s)
             listOf(
@@ -1019,7 +1064,7 @@ class MainActivity : AppCompatActivity() {
                 Feature.fromGeometry(Point.fromLngLat(c.second, c.first)).apply { addStringProperty("label", s.label) },
             ).onEach { it.addStringProperty("id", s.id); it.addStringProperty("color", s.color) }
         },
-    )
+    ) }
 
     /** The groups of the Markers list in their order (Groups.known); one an item names for the first time is kept from now on. */
     internal fun groups(): List<GroupState> {
@@ -1033,6 +1078,9 @@ class MainActivity : AppCompatActivity() {
     internal fun groupState(name: String) = prefs.groups.firstOrNull { it.name == name } ?: GroupState(name)
 
     internal fun hidden(group: String) = prefs.groups.any { it.name == group && it.hidden }
+
+    /** The hidden groups' names: read once for all the items of a map layer. */
+    private fun hiddenGroups(): Set<String> = prefs.groups.filter { it.hidden }.map { it.name }.toSet()
 
     /** A group shown or hidden, folded or opened; a new one (New Group) is added at the end. */
     internal fun setGroupState(g: GroupState) {
@@ -1421,7 +1469,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 host = base.toHttpUrlOrNull()?.host
                 port = info.gatewayPort
-                ask = info.netbirdRev != mine.netbird?.rev.orEmpty()
+                ask = info.netbirdRev != null && info.netbirdRev != mine.netbird?.rev.orEmpty()
             }
             if (!ask || host == null || port !in 1..65535) return@launch
             // The gateway of the box as it is now: applyRemote may have made a new one above.
@@ -2033,8 +2081,8 @@ class MainActivity : AppCompatActivity() {
         ShareService.start(this)
         // Its notification, and those of new messages, need their own permission on newer
         // Androids. Asked while it is missing, once each time the app is opened.
-        // Not while a join link is joining: setup asks then, with the reason first.
-        if (!notifyAsked && !setup.linked && needsNotifications()) {
+        // Not before a server is set: a device that joins is asked in setup, with the reason first.
+        if (!notifyAsked && prefs.server != null && needsNotifications()) {
             notifyAsked = true
             askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
@@ -2472,6 +2520,9 @@ class MainActivity : AppCompatActivity() {
         const val TRACK_LINES = "fm-tracks-line"
         /** The id on the map of the track being recorded. */
         const val RECORDING = "fm-recording"
+        /** The newest points of the track being recorded, drawn apart (drawRecording); at most this many. */
+        const val RECORDING_TAIL = "fm-recording-tail"
+        const val RECORDING_TAIL_POINTS = 100
         const val CHEVRON = "fm-chevron"
         /** The id on the map of the route being drawn. */
         const val DRAWN = "fm-drawn"

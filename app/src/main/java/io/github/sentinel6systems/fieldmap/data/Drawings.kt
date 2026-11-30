@@ -5,6 +5,7 @@ import org.json.JSONException
 import io.github.sentinel6systems.fieldmap.geo.Routes
 import io.github.sentinel6systems.fieldmap.geo.Shapes
 import io.github.sentinel6systems.fieldmap.geo.TrackPoint
+import io.github.sentinel6systems.fieldmap.geo.norm360
 import org.json.JSONObject
 import kotlin.math.abs
 
@@ -255,7 +256,7 @@ object Drawings {
         val card = (o.opt("card") as? String)?.takeIf { Regex("^[A-Za-z0-9-]{8,64}$").matches(it) } ?: return null
         fun num(key: String) = if (o.isNull(key)) null else o.optDouble(key).takeIf { !it.isNaN() && !it.isInfinite() }
         // Turned into 0 to 360 only when it is not already: the turning itself changes the last digits.
-        fun bearing(key: String) = num(key)?.takeIf { it in -360.0..720.0 }?.let { if (it >= 0 && it < 360) it else (it % 360 + 360) % 360 }
+        fun bearing(key: String) = num(key)?.takeIf { it in -360.0..720.0 }?.let { if (it >= 0 && it < 360) it else norm360(it) }
         return CardLink(card, o.optInt("number", 0).coerceIn(0, 9999), num("measured")?.takeIf { it > 0 }, o.optBoolean("located"),
             bearing("left"), bearing("right"), bearing("facing"), num("windSpeed")?.coerceIn(0.0, 100.0) ?: 0.0, bearing("windFrom") ?: 270.0,
             o.optInt("lastNumber", 0).coerceIn(0, 9999))
@@ -421,9 +422,13 @@ object Drawings {
     /** The name the next new marker gets: P1, P2, ... (the first number not yet used); A1, A2, ... for an arrow, R1, R2, ... for a route. */
     fun nextName(markers: List<Marker>, arrow: Boolean = false, route: Boolean = false, track: Boolean = false): String {
         val prefix = if (track) "T" else if (route) "R" else if (arrow) "A" else "P"
-        val same = markers.filter { it.isArrow == arrow && it.isRoute == route && it.isTrack == track }
-        val used = same.mapNotNull { Regex("^$prefix(\\d+)$").find(it.label)?.groupValues?.get(1)?.toIntOrNull() }.toSet()
-        var n = same.size + 1
+        return nextName(prefix, markers.filter { it.isArrow == arrow && it.isRoute == route && it.isTrack == track }.map { it.label })
+    }
+
+    /** The next name of a kind (P1, P2, ...; a shape's C1, R1, ...): one more than there are, past any taken. */
+    fun nextName(prefix: String, labels: List<String>): String {
+        val used = labels.mapNotNull { Regex("^$prefix(\\d+)$").find(it)?.groupValues?.get(1)?.toIntOrNull() }.toSet()
+        var n = labels.size + 1
         while (n in used) n++
         return "$prefix$n"
     }

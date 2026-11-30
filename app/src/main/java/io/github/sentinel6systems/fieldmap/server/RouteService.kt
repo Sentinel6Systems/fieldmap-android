@@ -69,8 +69,11 @@ class RouteService {
     } catch (e: Exception) { null }
 
     companion object {
-        /** A leg the server takes longer for is given up for now (asked again later). */
-        const val TIMEOUT_MS = 120_000
+        /**
+         * A leg the server takes longer for is given up for now (asked again later): the server's own
+         * limit for the router (fieldmap-server's ROUTE_TIMEOUT, 300 s) and half a minute for the way there and back.
+         */
+        const val TIMEOUT_MS = 330_000
         /** What the route service's "no way" answer carries (fieldmap-server's nginx.conf, @no_way). */
         const val NO_WAY_HEADER = "X-Route-No-Way"
         private const val INDEX_TIMEOUT_MS = 10_000

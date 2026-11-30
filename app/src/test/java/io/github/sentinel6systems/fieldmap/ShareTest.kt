@@ -1,6 +1,7 @@
 package io.github.sentinel6systems.fieldmap
 
 import io.github.sentinel6systems.fieldmap.data.Drawings
+import io.github.sentinel6systems.fieldmap.geo.Arrows
 import io.github.sentinel6systems.fieldmap.data.Marker
 import io.github.sentinel6systems.fieldmap.data.MarkerStore
 import io.github.sentinel6systems.fieldmap.data.Palette
@@ -380,10 +381,11 @@ class ShareTest {
 
     @Test
     fun `distances are right to well within what matters here`() {
-        assertEquals(111_195.0, Mover.metres(0.0, 0.0, 1.0, 0.0), 10.0)
-        assertEquals(78_626.0, Mover.metres(45.0, 0.0, 45.0, 1.0), 10.0)
-        assertEquals(0.0, Mover.metres(45.0, 7.0, 45.0, 7.0), 0.0)
-        assertEquals(11.1, Mover.metres(45.0, 7.0, 45.0001, 7.0), 0.1)
+        fun metres(lat1: Double, lon1: Double, lat2: Double, lon2: Double) = Arrows.inverse(lat1, lon1, lat2, lon2).first
+        assertEquals(111_195.0, metres(0.0, 0.0, 1.0, 0.0), 10.0)
+        assertEquals(78_626.0, metres(45.0, 0.0, 45.0, 1.0), 10.0)
+        assertEquals(0.0, metres(45.0, 7.0, 45.0, 7.0), 0.0)
+        assertEquals(11.1, metres(45.0, 7.0, 45.0001, 7.0), 0.1)
     }
 
     @Test

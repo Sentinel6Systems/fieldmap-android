@@ -167,6 +167,10 @@ class ShareService : Service() {
                         try { Messaging.fetch(base) } finally { awake?.let { if (it.isHeld) it.release() } }
                     }
                 }
+                // Shared markers changed here and not sent yet (made with no connection): they go now.
+                ShareLine.base?.takeIf { !prefs.pending.empty }?.let { base ->
+                    scope.launch { PendingMarkers.push(base, prefs, java.io.File(filesDir, "markers.geojson")) }
+                }
             }
             main.postDelayed(this, POLL_MS)
         }

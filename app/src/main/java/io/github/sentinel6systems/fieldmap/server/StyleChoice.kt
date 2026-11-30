@@ -9,8 +9,6 @@ object StyleChoice {
     /** fieldmap-server's styles for the screen, by day and by night. */
     const val DAY = "topo-usgs"
     const val NIGHT = "topo-usgs-dark"
-    // What the day style was called on a fieldmap-server from before November 2026.
-    private const val OLD_DAY = "topo-light"
 
     /** The style the person chose, when the server (still) has it; null: the choice is automatic. */
     fun chosen(all: List<MapStyle>, chosenId: String?): MapStyle? = all.firstOrNull { it.id == chosenId }
@@ -23,7 +21,7 @@ object StyleChoice {
      */
     fun pick(all: List<MapStyle>, chosenId: String?, night: Boolean, usable: (MapStyle) -> Boolean = { true }): MapStyle? {
         chosen(all, chosenId)?.let { return it }
-        val wanted = (if (night) listOf(NIGHT, DAY) else listOf(DAY, NIGHT)) + OLD_DAY
+        val wanted = (if (night) listOf(NIGHT, DAY) else listOf(DAY, NIGHT))
         val have = wanted.mapNotNull { id -> all.firstOrNull { it.id == id } }
         return have.firstOrNull(usable) ?: have.firstOrNull() ?: all.firstOrNull()
     }

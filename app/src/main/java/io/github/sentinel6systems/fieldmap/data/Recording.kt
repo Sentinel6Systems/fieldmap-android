@@ -8,12 +8,18 @@ import io.github.sentinel6systems.fieldmap.geo.TrackPoint
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.Executors
 
 /**
  * The track being recorded (Navigate › Markers › Track Recording): Start, Pause, Resume, Stop. The positions
  * come from the background service (share/ShareService.kt), on the screen or not; which become
  * points is TrackKeeper's choice. Kept in a file at every new point, so a recording survives the
  * app being closed by Android; Stop makes it a track in the Markers list.
+ *
+ * The file is a log, one line a step, written off the main thread: a new point adds one line, so it
+ * costs the same at the tenth point and at the ten-thousandth. Its first line is the start
+ * ({"started", "interval"}); then ["p", lat, lon, alt, time, acc, still] a new point, ["s", still]
+ * the last point's stop grown, ["pause"], ["resume"] and ["interval", seconds].
  */
 object Recording {
     enum class State { OFF, ON, PAUSED }
@@ -30,6 +36,8 @@ object Recording {
     private var keeper = TrackKeeper(interval)
     private var file: File? = null
     private val main = Handler(Looper.getMainLooper())
+    /** Writes the file, in order. */
+    private val disk = Executors.newSingleThreadExecutor()
 
     /** The app's screen: the line, the panel, the top bar. */
     var onChange: () -> Unit = {}
@@ -41,9 +49,15 @@ object Recording {
     /** The segments so far, the one being recorded last. */
     val segments: List<List<TrackPoint>> get() = done + listOf(keeper.points.toList())
 
+    /** The segments before the last Pause, without a copy (for the map). */
+    val earlier: List<List<TrackPoint>> get() = done
+
+    /** The points of the segment being recorded, without a copy (for the map, on the main thread). */
+    val current: List<TrackPoint> get() = keeper.points
+
     fun init(context: Context) {
         if (file != null) return
-        file = File(context.filesDir, "recording.json")
+        file = File(context.filesDir, "recording.log")
         load()
     }
 
@@ -54,13 +68,15 @@ object Recording {
         done.clear()
         keeper = TrackKeeper(interval)
         state = State.ON
+        rewrite(header())
         changed(service = true)
     }
 
     fun pause() {
         if (state != State.ON) return
-        keeper.flush()
+        logged(keeper.points.size, keeper.points.lastOrNull(), keeper.flush())
         state = State.PAUSED
+        append("[\"pause\"]")
         changed(service = true)
     }
 
@@ -70,6 +86,7 @@ object Recording {
         if (keeper.points.isNotEmpty()) done += keeper.points.toList()
         keeper = TrackKeeper(interval)
         state = State.ON
+        append("[\"resume\"]")
         changed(service = true)
     }
 
@@ -77,6 +94,7 @@ object Recording {
     fun interval(seconds: Int) {
         interval = seconds
         keeper.interval = seconds
+        if (state != State.OFF) append("[\"interval\",$seconds]")
         changed(service = true)
     }
 
@@ -88,6 +106,7 @@ object Recording {
         state = State.OFF
         done.clear()
         keeper = TrackKeeper(interval)
+        rewrite(null)
         changed(service = true)
         return if (segments.isEmpty()) null else RecordedTrack(segments)
     }
@@ -95,43 +114,79 @@ object Recording {
     /** A position from the service (on the main thread); `speed` m/s when known. */
     fun take(p: TrackPoint, speed: Double?) {
         if (state != State.ON) return
-        if (keeper.take(p, speed)) changed(service = false)
+        val size = keeper.points.size
+        val last = keeper.points.lastOrNull()
+        if (keeper.take(p, speed)) {
+            logged(size, last, true)
+            changed(service = false)
+        }
     }
 
     private fun changed(service: Boolean) {
-        save()
         main.post {
             if (service) onState()
             onChange()
         }
     }
 
-    private fun save() {
+    /* ---------- the file ---------- */
+
+    /** What the keeper changed since it had `size` points, the last `last`: the lines for it. */
+    private fun logged(size: Int, last: TrackPoint?, changed: Boolean) {
+        if (!changed) return
+        val points = keeper.points
+        val lines = StringBuilder()
+        if (size > 0 && points[size - 1] != last) lines.append("[\"s\",").append(points[size - 1].still).append("]\n")
+        for (i in size until points.size) lines.append(point(points[i])).append('\n')
+        if (lines.isNotEmpty()) append(lines.toString().trimEnd('\n'))
+    }
+
+    private fun header() = JSONObject().put("started", started).put("interval", interval).toString()
+
+    private fun point(p: TrackPoint) = JSONArray().put("p").put(p.lat).put(p.lon).put(p.alt ?: JSONObject.NULL).put(p.time)
+        .put(p.acc ?: JSONObject.NULL).put(p.still).toString()
+
+    /** Adds lines to the file. */
+    private fun append(lines: String) {
         val f = file ?: return
-        if (state == State.OFF) { f.delete(); return }
-        fun segment(s: List<TrackPoint>) = JSONArray().apply {
-            for (p in s) put(JSONArray().put(p.lat).put(p.lon).put(p.alt ?: JSONObject.NULL).put(p.time).put(p.acc ?: JSONObject.NULL).put(p.still))
+        disk.execute { try { f.appendText(lines + "\n") } catch (e: Exception) { /* the next point is added anyway */ } }
+    }
+
+    /** The file afresh with these lines (Start), or gone (null: Stop). */
+    private fun rewrite(lines: String?) {
+        val f = file ?: return
+        disk.execute {
+            try {
+                if (lines == null) { f.delete(); return@execute }
+                val tmp = File(f.parentFile, f.name + ".tmp")
+                tmp.writeText(lines + "\n")
+                if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+            } catch (e: Exception) { /* the next point tries again */ }
         }
-        val o = JSONObject().put("state", state.name).put("interval", interval).put("started", started)
-            .put("segments", JSONArray().apply { for (s in done) put(segment(s)) }).put("current", segment(keeper.points))
-        try {
-            val tmp = File(f.parentFile, f.name + ".tmp")
-            tmp.writeText(o.toString())
-            if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
-        } catch (e: Exception) { /* the next point tries again */ }
     }
 
     private fun load() {
-        val o = try { JSONObject(file!!.readText()) } catch (e: Exception) { return }
-        fun segment(a: JSONArray?) = (0 until (a?.length() ?: 0)).mapNotNull { i ->
-            val p = a?.optJSONArray(i) ?: return@mapNotNull null
-            TrackPoint(p.optDouble(0), p.optDouble(1), if (p.isNull(2)) null else p.optDouble(2), p.optLong(3), if (p.isNull(4)) null else p.optDouble(4), p.optInt(5))
+        val lines = try { file!!.readLines() } catch (e: Exception) { return }
+        val head = try { JSONObject(lines.firstOrNull() ?: return) } catch (e: Exception) { return }
+        started = head.optLong("started")
+        interval = head.optInt("interval", 30).takeIf { it in INTERVALS } ?: 30
+        state = State.ON
+        keeper = TrackKeeper(interval)
+        for (line in lines.drop(1)) {
+            // A line cut short by the app being ended while it was written: the ones before it stand.
+            val a = try { JSONArray(line) } catch (e: Exception) { continue }
+            when (a.optString(0)) {
+                "p" -> keeper.points += TrackPoint(a.optDouble(1), a.optDouble(2), if (a.isNull(3)) null else a.optDouble(3), a.optLong(4),
+                    if (a.isNull(5)) null else a.optDouble(5), a.optInt(6))
+                "s" -> keeper.points.lastOrNull()?.let { keeper.points[keeper.points.lastIndex] = it.copy(still = a.optInt(1)) }
+                "pause" -> state = State.PAUSED
+                "resume" -> {
+                    if (keeper.points.isNotEmpty()) done += keeper.points.toList()
+                    keeper = TrackKeeper(interval)
+                    state = State.ON
+                }
+                "interval" -> a.optInt(1).takeIf { it in INTERVALS }?.let { interval = it; keeper.interval = it }
+            }
         }
-        state = try { State.valueOf(o.optString("state")) } catch (e: IllegalArgumentException) { return }
-        interval = o.optInt("interval", 30).takeIf { it in INTERVALS } ?: 30
-        started = o.optLong("started")
-        val segments = o.optJSONArray("segments")
-        for (i in 0 until (segments?.length() ?: 0)) done += segment(segments?.optJSONArray(i))
-        keeper = TrackKeeper(interval).apply { points += segment(o.optJSONArray("current")) }
     }
 }

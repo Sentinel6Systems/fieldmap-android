@@ -36,8 +36,8 @@ class ServerTest {
     }
 
     @Test
-    fun `an older or another server gets its day style or its first`() {
-        assertEquals("topo-light", StyleChoice.pick(styles("basic", "topo-dark", "topo-light"), null, night = true)?.id)
+    fun `another server gets its first style`() {
+        assertEquals("basic", StyleChoice.pick(styles("basic", "topo-dark", "topo-light"), null, night = true)?.id)
         assertEquals("basic", StyleChoice.pick(styles("basic", "streets"), null, night = true)?.id)
         assertNull(StyleChoice.pick(emptyList(), null, night = false))
     }

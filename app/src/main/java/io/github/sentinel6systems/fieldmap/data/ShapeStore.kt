@@ -40,11 +40,7 @@ class ShapeStore(private val file: File) {
     /** The name of a new shape of this kind: C1, R1, P1 and on, as on the map in the browser. */
     fun nextName(kind: String): String {
         val prefix = when (kind) { "circle" -> "C"; "rect" -> "R"; else -> "P" }
-        val same = shapes.filter { it.kind == kind }
-        val used = same.mapNotNull { Regex("^$prefix(\\d+)$").find(it.label)?.groupValues?.get(1)?.toIntOrNull() }.toSet()
-        var n = same.size + 1
-        while (n in used) n++
-        return "$prefix$n"
+        return Drawings.nextName(prefix, shapes.filter { it.kind == kind }.map { it.label })
     }
 
     private fun set(now: List<Shape>): Boolean {

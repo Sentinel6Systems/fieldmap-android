@@ -83,7 +83,7 @@ object Utm {
      */
     fun gridBearing(bearing: Double, lat: Double, lon: Double): Double? {
         if (lat < -80 || lat >= 84 || abs(lon) > 180) return null
-        return ((bearing - convergence(lat, lon)) % 360 + 360) % 360
+        return norm360(bearing - convergence(lat, lon))
     }
 
     /** Latitude band letter (C..X, no I or O). */

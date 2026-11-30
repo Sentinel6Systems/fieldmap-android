@@ -266,7 +266,7 @@ object Routes {
      * Magnetic needs the declination there (east positive); grid only where MGRS has a UTM grid. True when neither.
      */
     fun bearingText(bearing: Double, lat: Double, lon: Double, declination: Double?): String {
-        fun deg(d: Double, north: Char) = String.format(java.util.Locale.US, "%03d°%c", ((d % 360 + 360) % 360).roundToInt() % 360, north)
+        fun deg(d: Double, north: Char) = String.format(java.util.Locale.US, "%03d°%c", norm360(d).roundToInt() % 360, north)
         val parts = listOfNotNull(declination?.let { deg(bearing - it, 'M') }, Utm.gridBearing(bearing, lat, lon)?.let { deg(it, 'G') })
         return if (parts.isEmpty()) bearingText(bearing) else parts.joinToString(" · ")
     }

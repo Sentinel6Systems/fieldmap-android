@@ -69,7 +69,7 @@ class Prefs(context: Context) {
                 endpoints, p.getString("remote.reach", "").orEmpty(), netbird())
         }
         set(v) = p.edit {
-            listOf("home", "id", "certificate", "ca", "gateway", "endpoints", "reach",
+            listOf("home", "id", "certificate", "ca", "gateway", "endpoints", "reach", "host", "port",
                 "nb.management", "nb.key", "nb.host", "nb.port", "nb.rev").forEach { remove("remote.$it") }
             if (v != null) {
                 putString("remote.home", v.home); putString("remote.id", v.id); putString("remote.certificate", v.certificate)
@@ -175,8 +175,14 @@ class Prefs(context: Context) {
         set(v) = p.edit { putString("route.type", v.key) }
     /** The groups of the Markers list: their order, and which are hidden on the map or folded ("" is Ungrouped). */
     var groups: List<io.github.sentinel6systems.fieldmap.data.GroupState>
-        get() = io.github.sentinel6systems.fieldmap.data.Groups.read(p.getString("groups", null))
+        get() {
+            // Asked for per item drawn: read again only when what is kept changed.
+            val raw = p.getString("groups", null)
+            groupsRead?.takeIf { it.first == raw }?.let { return it.second }
+            return io.github.sentinel6systems.fieldmap.data.Groups.read(raw).also { groupsRead = raw to it }
+        }
         set(v) = p.edit { putString("groups", io.github.sentinel6systems.fieldmap.data.Groups.write(v)) }
+    private var groupsRead: Pair<String?, List<io.github.sentinel6systems.fieldmap.data.GroupState>>? = null
 
     /** The MGRS grid on the map (Navigate › Map › Layers): off until switched on. */
     var gridLines: Boolean

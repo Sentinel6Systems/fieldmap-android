@@ -14,6 +14,7 @@ import io.github.sentinel6systems.fieldmap.mesh.proto.MeshRoute
 import io.github.sentinel6systems.fieldmap.data.PlannedRoute
 import io.github.sentinel6systems.fieldmap.data.RouteType
 import io.github.sentinel6systems.fieldmap.geo.Routes
+import io.github.sentinel6systems.fieldmap.geo.norm360
 import io.github.sentinel6systems.fieldmap.mesh.proto.MeshText
 import io.github.sentinel6systems.fieldmap.share.Fix
 import io.github.sentinel6systems.fieldmap.share.Peer
@@ -100,13 +101,13 @@ object MeshCodec {
      * packet: its name is cut, letter by letter, until it fits (a name of many emoji); null when even no name does not fit.
      */
     private fun cardItem(m: Marker, c: CardLink): ByteArray? {
-        fun tenths(v: Double?) = v?.let { Math.round(((it % 360 + 360) % 360) * 10).toInt() % 3600 }
+        fun tenths(v: Double?) = v?.let { Math.round(norm360(it) * 10).toInt() % 3600 }
         fun encode(label: String) = MeshMessage.ADAPTER.encode(MeshMessage(card_item = MeshCardItem(
             id = uidBytes(m.id), card = uidBytes(c.card), lat = degrees(m.lat), lon = degrees(m.lon), label = label, color = rgb(m.color),
             updated = (ShareJson.millis(m.updated) / 1000).toInt(), by_ = if (m.by.isEmpty()) ByteString.EMPTY else uidBytes(m.by),
             number = c.number, measured = c.measured?.let { Math.round(it * 10).toInt().coerceAtLeast(1) }, located = c.located,
             left = tenths(c.left), right = tenths(c.right), facing = tenths(c.facing),
-            wind_speed = Math.round(c.windSpeed * 100).toInt().coerceAtLeast(0), wind_from = Math.round((c.windFrom % 360 + 360) % 360).toInt() % 360,
+            wind_speed = Math.round(c.windSpeed * 100).toInt().coerceAtLeast(0), wind_from = Math.round(norm360(c.windFrom)).toInt() % 360,
             last_number = c.lastNumber,
         )))
         var label = m.label

@@ -6,6 +6,9 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+/** A bearing or an angle in degrees as 0 up to 360. */
+fun norm360(degrees: Double): Double = (degrees % 360 + 360) % 360
+
 /**
  * The print tool's arrows (fieldmap-server print/src/shared.js, arrowHead): a line from the start
  * to the head, with two short strokes back from the head, 28° either side, as long as the map

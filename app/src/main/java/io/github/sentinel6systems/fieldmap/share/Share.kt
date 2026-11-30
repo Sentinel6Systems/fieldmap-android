@@ -1,6 +1,7 @@
 package io.github.sentinel6systems.fieldmap.share
 
 import io.github.sentinel6systems.fieldmap.data.Drawings
+import io.github.sentinel6systems.fieldmap.geo.Arrows
 import io.github.sentinel6systems.fieldmap.data.Marker
 import io.github.sentinel6systems.fieldmap.data.Palette
 import io.github.sentinel6systems.fieldmap.data.Shape
@@ -303,7 +304,7 @@ class MeshMover(private val channel: MeshChannel) {
             anchor = Triple(lat, lon, time)
             return false
         }
-        val far = Mover.metres(from.first, from.second, lat, lon) > channel.move
+        val far = Arrows.inverse(from.first, from.second, lat, lon).first > channel.move
         val over = time - from.third >= channel.moving * 1000L
         if (far || over) {
             moving = far
@@ -329,7 +330,7 @@ class Mover {
         val from = anchor
         // Away from where it rested by more than the position's own doubt explains, or
         // travelling at a walk or more by a position good enough to say so.
-        val moved = from != null && metres(from.first, from.second, lat, lon) > maxOf(MIN_MOVE, 2 * (acc ?: 0.0))
+        val moved = from != null && Arrows.inverse(from.first, from.second, lat, lon).first > maxOf(MIN_MOVE, 2 * (acc ?: 0.0))
         val travelling = (speed ?: 0.0) >= WALK && (acc ?: 0.0) <= GOOD
         if (from == null || moved || travelling) {
             anchor = lat to lon
@@ -355,15 +356,5 @@ class Mover {
         const val GOOD = 50.0           // metres: a rougher position's speed says nothing
         /** Positions in a row without movement before the phone counts as staying. */
         const val SETTLE = 3
-
-        /** Metres between two places, on a sphere: good to a few parts in a thousand. */
-        fun metres(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
-            val p1 = Math.toRadians(lat1)
-            val p2 = Math.toRadians(lat2)
-            val dp = p2 - p1
-            val dl = Math.toRadians(lon2 - lon1)
-            val h = Math.sin(dp / 2) * Math.sin(dp / 2) + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) * Math.sin(dl / 2)
-            return 2 * 6_371_008.8 * Math.asin(Math.sqrt(h))
-        }
     }
 }
