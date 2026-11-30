@@ -1469,7 +1469,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 host = base.toHttpUrlOrNull()?.host
                 port = info.gatewayPort
-                ask = info.netbirdRev != null && info.netbirdRev != mine.netbird?.rev.orEmpty()
+                ask = info.netbirdRev != mine.netbird?.rev.orEmpty()
             }
             if (!ask || host == null || port !in 1..65535) return@launch
             // The gateway of the box as it is now: applyRemote may have made a new one above.
@@ -2081,8 +2081,8 @@ class MainActivity : AppCompatActivity() {
         ShareService.start(this)
         // Its notification, and those of new messages, need their own permission on newer
         // Androids. Asked while it is missing, once each time the app is opened.
-        // Not before a server is set: a device that joins is asked in setup, with the reason first.
-        if (!notifyAsked && prefs.server != null && needsNotifications()) {
+        // Not while a join link is joining: setup asks then, with the reason first.
+        if (!notifyAsked && !setup.linked && needsNotifications()) {
             notifyAsked = true
             askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
