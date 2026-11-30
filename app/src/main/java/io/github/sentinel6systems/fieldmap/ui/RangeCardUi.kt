@@ -544,12 +544,17 @@ class RangeCardUi(private val a: MainActivity) {
         st.addSource(GeoJsonSource(SOURCE, features()))
         fun part(p: String) = Expression.eq(Expression.get("part"), Expression.literal(p))
         // The rings and the sector's limits, faint, under everything else of the card.
+        // The cards not in use (Navigate's map): the same, gray and thinner, under the card in use; their distances from zoom 13 in, never over other labels.
+        add(LineLayer("fm-card-other-ring", SOURCE).withProperties(lineColor(OTHER_COLOR), lineWidth(0.8f), lineOpacity(0.55f), lineDasharray(arrayOf(4f, 4f))).withFilter(part("other-ring")))
+        add(LineLayer("fm-card-other-limit", SOURCE).withProperties(lineColor(OTHER_COLOR), lineWidth(1.2f), lineOpacity(0.7f)).withFilter(part("other-limit")))
+        add(SymbolLayer("fm-card-other-ring-label", SOURCE).withProperties(iconImage(Expression.get("other-ring-label")), iconAllowOverlap(false), iconIgnorePlacement(false))
+            .withFilter(Expression.has("other-ring-label")).apply { minZoom = 13f })
         add(LineLayer("fm-card-ring-halo", SOURCE).withProperties(lineColor(Color.WHITE), lineWidth(3f), lineOpacity(0.35f)).withFilter(part("ring")))
         add(LineLayer("fm-card-ring", SOURCE).withProperties(lineColor("#111111"), lineWidth(1.1f), lineOpacity(0.6f), lineDasharray(arrayOf(4f, 4f))).withFilter(part("ring")))
         add(LineLayer("fm-card-limit-halo", SOURCE).withProperties(lineColor(Color.WHITE), lineWidth(4f), lineOpacity(0.5f)).withFilter(part("limit")))
         add(LineLayer("fm-card-limit", SOURCE).withProperties(lineColor("#111111"), lineWidth(1.8f), lineOpacity(0.8f)).withFilter(part("limit")))
-        add(SymbolLayer("fm-card-ring-label", SOURCE).withProperties(iconImage(Expression.get("ring")), iconAllowOverlap(true), iconIgnorePlacement(true))
-            .withFilter(Expression.has("ring")))
+        add(SymbolLayer("fm-card-ring-label", SOURCE).withProperties(iconImage(Expression.get("ring-label")), iconAllowOverlap(true), iconIgnorePlacement(true))
+            .withFilter(Expression.has("ring-label")))
         add(LineLayer("fm-card-halo", SOURCE).withProperties(lineColor(Color.WHITE), lineWidth(5f)).withFilter(part("line")))
         add(LineLayer("fm-card-line", SOURCE).withProperties(lineColor(Expression.get("color")), lineWidth(2.5f)).withFilter(part("line")))
         add(CircleLayer("fm-card-position", SOURCE).withProperties(circleRadius(6f), circleColor("#1f5fbf"), circleStrokeColor(Color.WHITE), circleStrokeWidth(2f))
@@ -653,25 +658,24 @@ class RangeCardUi(private val a: MainActivity) {
         }
     }
 
-    // The rings' lines around the position they were worked out for: they change only when it moves.
-    private var ringsAt: List<Any?>? = null
-    private var ringLines: List<LineString> = emptyList()
+    // The rings' lines of each card, by the position and sector they were worked out for: they change only when those do.
+    private val ringLines = HashMap<List<Any?>, List<LineString>>()
 
-    private fun rings(from: Pair<Double, Double>): List<LineString> {
+    private fun rings(from: Pair<Double, Double>, c: RangeCard): List<LineString> {
         // With a sector, only the part of each ring across it (and a little past each limit); the first
         // limit tapped is not a sector yet, so the rings stay whole until the second.
-        val arc = store.card.arc
+        val arc = c.arc
         val key = listOf(from.first, from.second, f.metric, arc)
-        if (ringsAt != key) {
-            ringsAt = key
+        return ringLines.getOrPut(key) {
+            // Only the cards there are now: the lines of a position left behind go.
+            if (ringLines.size > 4 * store.cards.size + 4) ringLines.clear()
             val (start, sweep) = arc ?: (0.0 to 360.0)
             val steps = Math.ceil(sweep / 3).toInt().coerceAtLeast(1)
-            ringLines = (1..RangeCard.RINGS).map { k ->
+            (1..RangeCard.RINGS).map { k ->
                 val d = f.distanceIn((k * RangeCard.RING_STEP).toDouble())
                 LineString.fromLngLats((0..steps).map { i -> Geodesy.direct(from.first, from.second, start + sweep * i / steps, d).let { Point.fromLngLat(it.second, it.first) } })
             }
         }
-        return ringLines
     }
 
     fun draw() { live?.getSourceAs<GeoJsonSource>(SOURCE)?.setGeoJson(features()) }
@@ -686,23 +690,28 @@ class RangeCardUi(private val a: MainActivity) {
         val used = HashSet<String>()
         val card = store.card
         fun at(p: Pair<Double, Double>) = Point.fromLngLat(p.second, p.first)
-        /** The card's frame around the position: the rings with their distances, and the limits out to the farthest ring. */
-        fun frame(from: Pair<Double, Double>) {
-            val far = far()
-            for (line in rings(from)) out += Feature.fromGeometry(line).apply { addStringProperty("part", "ring") }
+        /**
+         * A card's frame around its position: the rings with their distances, and the limits out to the farthest
+         * ring. `other`: a card not in use, on Navigate's map: drawn gray and thinner, its distances from zoom 13 in.
+         */
+        fun frame(from: Pair<Double, Double>, c: RangeCard = card, other: Boolean = false) {
+            val prefix = if (other) "other-" else ""
+            for (line in rings(from, c)) out += Feature.fromGeometry(line).apply { addStringProperty("part", prefix + "ring") }
+            // The first limit tapped shows while the second is asked for (the card in use only).
+            val first = if (other) null else firstLimit
             // The rings' distances: along the left limit, else up the middle of the card (north without a sector).
             // A sector wider than WIDE has its left limit low across the screen, under the map's buttons: up the middle then too.
-            val along = card.left?.takeIf { 2 * card.halfWidth <= WIDE } ?: firstLimit ?: card.facing ?: 0.0
+            val along = c.left?.takeIf { 2 * c.halfWidth <= WIDE } ?: first ?: c.facing ?: 0.0
             for (k in 1..RangeCard.RINGS) {
                 val text = (k * RangeCard.RING_STEP).toString()
                 out += Feature.fromGeometry(at(Geodesy.direct(from.first, from.second, along, f.distanceIn((k * RangeCard.RING_STEP).toDouble())))).apply {
-                    addStringProperty("ring", image("fm-card-r-$text") { ringImage(text) }.also(used::add))
+                    addStringProperty(prefix + "ring-label", image("fm-card-r-$text") { ringImage(text) }.also(used::add))
                 }
             }
-            // The limits run a step past the last ring. The first one shows while the second is asked for.
+            // The limits run a step past the last ring.
             val reach = f.distanceIn(RangeCard.LIMIT_REACH.toDouble())
-            for (limit in listOfNotNull(card.left ?: firstLimit, card.right))
-                out += Feature.fromGeometry(LineString.fromLngLats(listOf(at(from), at(Geodesy.direct(from.first, from.second, limit, reach))))).apply { addStringProperty("part", "limit") }
+            for (limit in listOfNotNull(c.left ?: first, c.right))
+                out += Feature.fromGeometry(LineString.fromLngLats(listOf(at(from), at(Geodesy.direct(from.first, from.second, limit, reach))))).apply { addStringProperty("part", prefix + "limit") }
         }
         if (!active) {
             if (a.prefs.cardOnMap) {
@@ -711,8 +720,10 @@ class RangeCardUi(private val a: MainActivity) {
                     frame(op)
                     out += Feature.fromGeometry(at(op)).apply { addStringProperty("part", "position") }
                 }
-                // The others: only their observation position, a gray square with the card's name, and their targets.
+                // The others, for a leader who looks after several positions: their rings and limits in gray, their
+                // observation position as a gray square with the card's name, and their targets.
                 for (c in store.cards) {
+                    if (c.id != card.id && c.locked) frame(c.lockLat!! to c.lockLon!!, c, other = true)
                     if (c.id != card.id && c.locked) out += Feature.fromGeometry(Point.fromLngLat(c.lockLon!!, c.lockLat!!)).apply {
                         addStringProperty("part", "other-op")
                         addStringProperty("id", c.id)
