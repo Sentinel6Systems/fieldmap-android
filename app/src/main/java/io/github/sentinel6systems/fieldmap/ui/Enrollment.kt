@@ -20,6 +20,8 @@ private const val TAG = "FieldmapPanel"
 internal fun MainActivity.joinLink(intent: Intent?): Boolean {
     val data = intent?.data ?: return false
     if (data.scheme != JoinLink.SCHEME) return false
+    // Opened again from Recents, Android hands over the old link: its code was used, so it is not sent again.
+    if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return false
     // The link holds the code: it goes from the intent now, so that nothing shows or keeps it again.
     intent.data = null
     val link = JoinLink.parse(data.toString())
