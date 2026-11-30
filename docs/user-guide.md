@@ -547,14 +547,10 @@ that it plays without gaps. What you say is never lost:
 | **Low** | 700 bit/s | about 0.3 kB | the least data; takes getting used to |
 
 Each device plays all three, so two devices may use different settings. The app sends half a second of
-speech at a time, so the others hear you about half a second later. A server that doesn't take Codec 2 yet
-gets Opus instead, and the page says the server needs an update. On Android 8 and 9, talking needs a server
-with Codec 2.
+speech at a time, so the others hear you about half a second later.
 
 Your voice goes to the server, which keeps each recording for 7 days. Anyone on the server's network can play the
 recordings while push-to-talk is on there.
-
-Android 8 and 9 have no built-in Opus encoder: those devices talk only with a server that takes Codec 2.
 
 ## NetBird VPN
 

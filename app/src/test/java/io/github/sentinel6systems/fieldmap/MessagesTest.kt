@@ -67,6 +67,13 @@ class MessagesTest {
         store.markRead(other)
         assertEquals(1, store.unread())
         store.update("test-msg-0001") { it.copy(status = MessageStatus.DELIVERED, via = "mesh") }
+        // The server's week of delivered ids again: nothing new, nothing written.
+        val written = file.lastModified().also { file.setLastModified(0) }
+        assertFalse(store.update(setOf("test-msg-0001", "not-here")) { if (it.status == MessageStatus.DELIVERED) it else it.copy(status = MessageStatus.DELIVERED) })
+        assertEquals(0L, file.lastModified())
+        file.setLastModified(written)
+        assertTrue(store.update(setOf("test-msg-0002", "test-msg-0003")) { it.copy(read = true) })
+        assertEquals(0, store.unread())
         val again = MessageStore(file)
         assertEquals(store.all, again.all)
         assertEquals(listOf<Message>(), again.waiting())

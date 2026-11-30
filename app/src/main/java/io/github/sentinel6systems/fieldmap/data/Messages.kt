@@ -68,9 +68,15 @@ class MessageStore(private val file: File) {
 
     fun get(id: String): Message? = all.firstOrNull { it.id == id }
 
-    fun update(id: String, change: (Message) -> Message) {
-        val now = all.map { if (it.id == id) change(it) else it }
-        if (now != all) { all = now; save() }
+    fun update(id: String, change: (Message) -> Message) { update(setOf(id), change) }
+
+    /** Changes the messages with these ids in one go, saved once; true when one of them changed. */
+    fun update(ids: Set<String>, change: (Message) -> Message): Boolean {
+        if (ids.isEmpty()) return false
+        var changed = false
+        val now = all.map { if (it.id in ids) change(it).also { n -> if (n != it) changed = true } else it }
+        if (changed) { all = now; save() }
+        return changed
     }
 
     fun markRead(partner: String) {

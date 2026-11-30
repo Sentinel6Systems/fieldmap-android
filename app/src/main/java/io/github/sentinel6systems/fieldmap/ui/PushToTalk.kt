@@ -2,7 +2,6 @@ package io.github.sentinel6systems.fieldmap.ui
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -17,12 +16,11 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
 import androidx.core.view.updateLayoutParams
 import io.github.sentinel6systems.fieldmap.R
+import io.github.sentinel6systems.fieldmap.has
 import io.github.sentinel6systems.fieldmap.share.ShareJson
 import io.github.sentinel6systems.fieldmap.voice.Clip
-import io.github.sentinel6systems.fieldmap.voice.Codec
 import io.github.sentinel6systems.fieldmap.voice.TEAM
 import io.github.sentinel6systems.fieldmap.voice.Voice
 import io.github.sentinel6systems.fieldmap.voice.VoiceQuality
@@ -109,7 +107,7 @@ class PushToTalkUi(private val a: MainActivity) {
     }
 
     private fun press() {
-        if (Voice.canTalk() && ContextCompat.checkSelfPermission(a, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+        if (!a.has(Manifest.permission.RECORD_AUDIO)) {
             askMic.launch(Manifest.permission.RECORD_AUDIO)
             return
         }
@@ -210,7 +208,7 @@ class PushToTalkUi(private val a: MainActivity) {
     /* ---------- the page: Comms › Push-to-Talk ---------- */
 
     private fun pageLook(): String = listOf(Voice.on, Voice.status, Voice.target, Voice.people.joinToString { it.uid + it.name },
-        Voice.clips.joinToString { it.id }, Voice.playingClip, Voice.unheardCount, Voice.waiting, Voice.quality, Voice.codec, a.prefs.shareName.isEmpty()).joinToString("|")
+        Voice.clips.joinToString { it.id }, Voice.playingClip, Voice.unheardCount, Voice.waiting, Voice.quality, a.prefs.shareName.isEmpty()).joinToString("|")
 
     fun page(add: (View) -> Unit) {
         pageShown = pageLook()
@@ -219,16 +217,13 @@ class PushToTalkUi(private val a: MainActivity) {
             "or here to talk; voices play by themselves, also with the screen off.", muted = true, top = 12))
         add(a.check("Push-to-Talk", if (Voice.on) "On" else "Off", Voice.on) { on ->
             Voice.on = on
-            if (on && Voice.canTalk() && ContextCompat.checkSelfPermission(a, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            if (on && !a.has(Manifest.permission.RECORD_AUDIO)) {
                 askMic.launch(Manifest.permission.RECORD_AUDIO)
             }
             a.panels.rebuild(Screen.PTT)
         }.apply { layoutParams = lp(top = a.dp(8)) })
         if (!Voice.on) return
         pageState = a.body("", top = 4).also(add)
-        // Codec 2 talks on every device; Opus, only for a server without Codec 2, needs Android 10.
-        if (!Voice.canTalk()) add(a.body("This device runs Android 8 or 9: it can talk once the server takes Codec 2.",
-            top = 8).apply { setTextColor(a.color(R.color.amber)) })
         add(a.label("Talk To"))
         add(a.body("The PTT button talks to the one ticked here.", muted = true))
         add(a.check("Team Channel", "All devices of this server", Voice.target == TEAM) { Voice.choose(null) })
@@ -246,8 +241,6 @@ class PushToTalkUi(private val a: MainActivity) {
         add(a.label("Voice Quality"))
         add(a.body("What this device talks with. Lower quality sends less data, for weak links; every device plays all of them.", muted = true))
         for (q in VoiceQuality.entries) add(a.check(q.title, q.detail, Voice.quality == q) { Voice.quality = q })
-        if (Voice.quality.codec != Voice.codec) add(a.body("The server needs an update for Codec 2: Opus is used until then.", top = 6)
-            .apply { setTextColor(a.color(R.color.amber)) })
         add(a.label("Recordings"))
         val days = 7
         add(a.body("Every transmission to you or to the team is kept on the server for $days days. Tap one to play it, again to stop.", muted = true))
@@ -271,10 +264,10 @@ class PushToTalkUi(private val a: MainActivity) {
                 Voice.Talk.ASKING -> "Waiting…"
                 Voice.Talk.TALKING -> "Talking to ${Voice.targetName()}"
                 Voice.Talk.RECORDING -> "Recording to Send Later"
-                Voice.Talk.IDLE -> if (Voice.canTalk()) "Hold to Talk to ${Voice.targetName()}" else "Listen Only"
+                Voice.Talk.IDLE -> "Hold to Talk to ${Voice.targetName()}"
             }
             // Without a connection it still records, to send when the connection is back.
-            enable(Voice.canTalk() && Voice.status in listOf(Voice.Status.READY, Voice.Status.OFFLINE, Voice.Status.CHECKING, Voice.Status.CONNECTING))
+            enable(Voice.status in listOf(Voice.Status.READY, Voice.Status.OFFLINE, Voice.Status.CHECKING, Voice.Status.CONNECTING))
             setBackgroundResource(if (Voice.talk == Voice.Talk.TALKING || Voice.talk == Voice.Talk.RECORDING) R.drawable.bg_control_active else R.drawable.bg_primary)
         }
     }

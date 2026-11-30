@@ -8,12 +8,11 @@ import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
-import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelUuid
-import androidx.core.content.ContextCompat
+import io.github.sentinel6systems.fieldmap.has
 import io.github.sentinel6systems.fieldmap.share.Messaging
 import io.github.sentinel6systems.fieldmap.ui.Prefs
 import okio.ByteString.Companion.toByteString
@@ -75,7 +74,7 @@ object MeshRadio {
     val permissions: Array<String> get() = if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
         else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
 
-    fun allowed(): Boolean = permissions.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
+    fun allowed(): Boolean = permissions.all { context.has(it) }
 
     val bluetoothOn: Boolean get() = context.getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled == true
 

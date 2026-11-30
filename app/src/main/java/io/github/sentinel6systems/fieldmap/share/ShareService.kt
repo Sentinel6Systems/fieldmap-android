@@ -29,6 +29,7 @@ import io.github.sentinel6systems.fieldmap.R
 import io.github.sentinel6systems.fieldmap.data.Recording
 import io.github.sentinel6systems.fieldmap.geo.TrackKeeper
 import io.github.sentinel6systems.fieldmap.geo.TrackPoint
+import io.github.sentinel6systems.fieldmap.mayLocate
 import io.github.sentinel6systems.fieldmap.mesh.MeshRadio
 import io.github.sentinel6systems.fieldmap.mesh.MeshShare
 import io.github.sentinel6systems.fieldmap.remote.NetBirdLink
@@ -151,9 +152,6 @@ class ShareService : Service() {
         if (Build.VERSION.SDK_INT >= 34) kinds = kinds or ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING
         return kinds
     }
-
-    private fun mayLocate() = listOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION)
-        .any { ContextCompat.checkSelfPermission(this, it) == android.content.pm.PackageManager.PERMISSION_GRANTED }
 
     /**
      * New messages are asked for every so often while the app is not on the screen (with each

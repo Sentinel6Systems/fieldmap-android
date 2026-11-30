@@ -1,10 +1,10 @@
 package io.github.sentinel6systems.fieldmap
 
 import io.github.sentinel6systems.fieldmap.voice.Closed
-import io.github.sentinel6systems.fieldmap.voice.OpusSetup
 import io.github.sentinel6systems.fieldmap.voice.Streams
 import io.github.sentinel6systems.fieldmap.voice.TEAM
 import io.github.sentinel6systems.fieldmap.voice.Talker
+import io.github.sentinel6systems.fieldmap.voice.VoiceCodec
 import io.github.sentinel6systems.fieldmap.voice.VoiceEvent
 import io.github.sentinel6systems.fieldmap.voice.VoiceJson
 import org.json.JSONObject
@@ -22,8 +22,8 @@ class VoiceTest {
         assertEquals(1, hello.getInt("version"))
         assertEquals("test-phone-0001", hello.getString("uid"))
         assertEquals("Alpha", hello.getString("name"))
-        assertEquals("*", JSONObject(VoiceJson.talk(TEAM)).getString("to"))
-        assertEquals("talk", JSONObject(VoiceJson.talk("test-phone-0002")).getString("type"))
+        assertEquals("*", JSONObject(VoiceJson.talk(TEAM, VoiceCodec.C2_1600)).getString("to"))
+        assertEquals("talk", JSONObject(VoiceJson.talk("test-phone-0002", VoiceCodec.C2_1600)).getString("type"))
         assertEquals("release", JSONObject(VoiceJson.release()).getString("type"))
     }
 
@@ -36,8 +36,8 @@ class VoiceTest {
         val denied = VoiceJson.event("""{"type": "denied", "to": "*", "reason": "busy", "by": {"uid": "test-phone-0002", "name": "Bravo"}, "text": "Bravo is talking."}""")
         assertEquals(VoiceEvent.Denied("*", "busy", Talker("test-phone-0002", "Bravo"), "Bravo is talking."), denied)
         assertEquals(VoiceEvent.Ended("x", 4200, "released", true), VoiceJson.event("""{"type": "ended", "id": "x", "ms": 4200, "reason": "released", "kept": true}"""))
-        assertEquals(VoiceEvent.Start(7, "x", "test-phone-0002", "Bravo", "*"),
-            VoiceJson.event("""{"type": "start", "stream": 7, "id": "x", "from": "test-phone-0002", "name": "Bravo", "to": "*", "time": "2026-11-28T17:40:35Z"}"""))
+        assertEquals(VoiceEvent.Start(7, "x", "test-phone-0002", "Bravo", "*", VoiceCodec.C2_1600),
+            VoiceJson.event("""{"type": "start", "stream": 7, "id": "x", "from": "test-phone-0002", "name": "Bravo", "to": "*", "time": "2026-11-28T17:40:35Z", "codec": "codec2-1600"}"""))
         assertEquals(VoiceEvent.End(7, "x"), VoiceJson.event("""{"type": "end", "stream": 7, "id": "x", "ms": 4200, "reason": "released"}"""))
         val kept = VoiceJson.event("""{"type": "clip", "clip": {"seq": 1764300041, "id": "x", "from": "test-phone-0002", "name": "Bravo", "to": "*", "time": "2026-11-28T17:40:35Z", "ms": 4200, "bytes": 9120}}""")
         assertEquals(1764300041L, (kept as VoiceEvent.Kept).clip.seq)
@@ -68,9 +68,9 @@ class VoiceTest {
 
     @Test fun theOneToThisDevicePlaysOverTheOneToEverybody() {
         val s = Streams()
-        s.start(VoiceEvent.Start(1, "a", "p2", "Bravo", TEAM))
+        s.start(VoiceEvent.Start(1, "a", "p2", "Bravo", TEAM, VoiceCodec.C2_1600))
         assertTrue(s.plays(1))
-        s.start(VoiceEvent.Start(2, "b", "p3", "Charlie", "p1"))
+        s.start(VoiceEvent.Start(2, "b", "p3", "Charlie", "p1", VoiceCodec.C2_1600))
         assertEquals(2, s.playing?.stream)
         s.end(2)
         assertEquals("back to the one to everybody", 1, s.playing?.stream)
@@ -86,17 +86,6 @@ class VoiceTest {
         assertEquals(Closed.NOW, Closed.of(4002))
         assertEquals(Closed.OFF, Closed.of(4003))
         assertEquals(Closed.VERSION, Closed.of(4004))
-    }
-
-    @Test fun theDecodersOpusHead() {
-        val head = OpusSetup.head()
-        assertEquals(19, head.size)
-        assertEquals("OpusHead", String(head, 0, 8, Charsets.US_ASCII))
-        assertEquals(1, head[8].toInt())
-        assertEquals(1, head[9].toInt())
-        assertEquals(312, (head[10].toInt() and 0xff) or ((head[11].toInt() and 0xff) shl 8))
-        assertEquals(16000, java.nio.ByteBuffer.wrap(head, 12, 4).order(java.nio.ByteOrder.LITTLE_ENDIAN).int)
-        assertEquals(6_500_000L, OpusSetup.preSkipNanos)
     }
 
     @Test fun wordsForAnEndThatWasNotALetGo() {

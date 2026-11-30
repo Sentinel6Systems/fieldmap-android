@@ -1,9 +1,9 @@
 package io.github.sentinel6systems.fieldmap.ui
 
 import android.Manifest
-import android.content.pm.PackageManager
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
+import io.github.sentinel6systems.fieldmap.has
+import io.github.sentinel6systems.fieldmap.mayLocate
 import io.github.sentinel6systems.fieldmap.voice.Voice
 import io.github.sentinel6systems.fieldmap.voice.VoiceQuality
 
@@ -27,7 +27,7 @@ internal fun MainActivity.commsFirstRun(name: String, share: Boolean, ptt: Boole
         if (share && named && !mayLocate()) {
             add(Manifest.permission.ACCESS_FINE_LOCATION); add(Manifest.permission.ACCESS_COARSE_LOCATION)
         }
-        if (ptt && Voice.canTalk() && !has(Manifest.permission.RECORD_AUDIO)) add(Manifest.permission.RECORD_AUDIO)
+        if (ptt && !has(Manifest.permission.RECORD_AUDIO)) add(Manifest.permission.RECORD_AUDIO)
     }
     val go = {
         // Location refused just now: sharing stays off, and is not asked for a second time.
@@ -52,5 +52,3 @@ internal fun MainActivity.displayNameInUse(name: String): String? {
     val known = sharing.others().map { it.name } + Voice.people.filter { it.uid != prefs.uid }.map { it.name }
     return if (known.any { it.trim().equals(n, ignoreCase = true) }) "$n is already used on this server." else null
 }
-
-private fun MainActivity.has(permission: String) = ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED

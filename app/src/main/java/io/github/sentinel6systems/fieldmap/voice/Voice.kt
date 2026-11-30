@@ -3,7 +3,6 @@ package io.github.sentinel6systems.fieldmap.voice
 import android.content.Context
 import android.content.SharedPreferences
 import android.media.AudioManager
-import android.media.MediaPlayer
 import android.media.ToneGenerator
 import android.os.Handler
 import android.os.Looper
@@ -86,7 +85,6 @@ object Voice {
     private var letGo = false
     private val streams = Streams()
     private val speakers = HashMap<Int, Speaker>()
-    private var player: MediaPlayer? = null
     private var tones: ToneGenerator? = null
 
     fun init(c: Context) {
@@ -113,16 +111,6 @@ object Voice {
     var quality: VoiceQuality
         get() = VoiceQuality.entries.firstOrNull { it.name == own.getString("quality.c2", null) } ?: VoiceQuality.DEFAULT
         set(v) { own.edit { putString("quality.c2", v.name) }; changed() }
-
-    /** The codecs the server takes (from its welcome): Opus only from a server that does not say. */
-    var serverCodecs: Set<VoiceCodec> = setOf(VoiceCodec.OPUS)
-        private set
-
-    /** What a talk goes with now: the Voice Quality chosen, when this app and the server have it; otherwise Opus. */
-    val codec: VoiceCodec get() = quality.codec.takeIf { it == VoiceCodec.OPUS || (Codec2.available && it in serverCodecs) } ?: VoiceCodec.OPUS
-
-    /** This device can talk with `codec`: Codec 2 everywhere, Opus from Android 10 (Android's encoder). */
-    fun canTalk(codec: VoiceCodec = this.codec): Boolean = if (codec == VoiceCodec.OPUS) Codec.canTalk else Codec2.available
 
     /** Who the button talks to: TEAM, or a person's uid. */
     var target: String
@@ -363,7 +351,6 @@ object Voice {
                 attempt = 0
                 maxTalk = e.maxTalk
                 people = e.people
-                serverCodecs = e.codecs
                 set(Status.READY)
                 fetchClips()
                 // Talks recorded while there was no connection go now.
@@ -404,13 +391,14 @@ object Voice {
             is VoiceEvent.Start -> {
                 streams.start(e)
                 for ((n, s) in speakers.toMap()) if (!streams.plays(n)) { s.stop(); speakers.remove(n) }
-                if (streams.plays(e.stream) && e.stream !in speakers) speakers[e.stream] = Speaker(e.codec)
+                // A codec this app does not know: listed, not played.
+                if (streams.plays(e.stream) && e.stream !in speakers) e.codec?.let { speakers[e.stream] = Speaker(it) }
             }
             is VoiceEvent.End -> {
                 streams.end(e.stream)
                 speakers.remove(e.stream)?.finish()
                 // The one to everybody, muted until now, is heard from here on.
-                streams.playing?.let { p -> if (p.stream !in speakers) speakers[p.stream] = Speaker(p.codec) }
+                streams.playing?.let { p -> if (p.stream !in speakers) p.codec?.let { speakers[p.stream] = Speaker(it) } }
             }
             else -> {}
         }
@@ -438,7 +426,6 @@ object Voice {
 
     /** The talk being recorded now (live, or kept to send later), if any. */
     private var rec: Recording? = null
-    private var repack = Repacker()
 
     /**
      * The button is pressed. The microphone starts at once and keeps what is said:
@@ -451,14 +438,13 @@ object Voice {
         if (talk != Talk.IDLE) return true
         val offline = status != Status.READY
         when {
-            !canTalk() -> note = "This device can talk once the server takes Codec 2: Opus needs Android 10 or newer."
             // Recorded to send later only while the server is merely out of reach, not switched off or unknown.
             offline && (status !in listOf(Status.OFFLINE, Status.CHECKING, Status.CONNECTING) || ShareJson.name(prefs.shareName).isEmpty()) ->
                 note = "Push-to-Talk is not connected."
             !offline && !targetHere() -> note = "${targetName()} is not connected."
             else -> {
                 note = null
-                val r = Recording(if (offline) newId() else "", target, ShareJson.time(System.currentTimeMillis()), codec)
+                val r = Recording(if (offline) newId() else "", target, ShareJson.time(System.currentTimeMillis()), quality.codec)
                 if (!startMic(r)) { note = "The microphone could not be used."; changed(); return false }
                 if (offline) {
                     log { "press: no connection, recording to send later" }
@@ -562,26 +548,21 @@ object Voice {
     private val timeUp = Runnable { if (talk == Talk.TALKING || talk == Talk.RECORDING) letGo() }
 
     private fun startMic(r: Recording): Boolean {
-        repack = Repacker()
-        val pack = repack
         val send: (ByteArray) -> Unit = { socket?.send(it.toByteString()) }
-        // Opus: the encoder's 20 ms packets put together into 120 ms ones. Codec 2: 480 ms messages as they come.
-        val m: Microphone = if (r.codec == VoiceCodec.OPUS) Mic { frame -> for (p in pack.add(frame)) r.add(p, send) }
-            else Codec2Mic(r.codec) { p -> r.add(p, send) }
+        // 480 ms messages as they come.
+        val m: Microphone = Codec2Mic(r.codec) { p -> r.add(p, send) }
         if (!m.start()) return false
         rec = r
         mic = m
         return true
     }
 
-    /** The microphone stops; what the encoder still had goes out too. */
+    /** The microphone stops; what it still had goes out too. */
     private fun stopMic() {
         main.removeCallbacks(timeUp)
         val m = mic ?: return
         m.stop()
         mic = null
-        val r = rec ?: return
-        for (p in repack.flush()) r.add(p) { socket?.send(it.toByteString()) }
     }
 
     private fun tone(kind: Int, ms: Int) {
@@ -698,29 +679,20 @@ object Voice {
         stopClip()
         if (was == clip.id) return
         val at = base ?: return
+        if (clip.codec == null) { note = "This recording is in a format this app does not play."; return changed() }
         markHeard(clip.id)
         playingClip = clip.id
         changed()
         scope.launch {
             // A recording replaced by its talker's whole copy has a new seq: the old one here is not it.
-            val file = File(context.cacheDir, "ptt/${clip.id}-${clip.seq}.ogg")
+            val file = File(context.cacheDir, "ptt/${clip.id}-${clip.seq}.c2")
             val ok = file.isFile || withContext(Dispatchers.IO) { download(at + "clips/" + clip.id, file) }
             if (playingClip != clip.id) return@launch
             if (!ok) { playingClip = null; note = "The recording could not be loaded. It may be gone from the server."; return@launch changed() }
             try {
-                // Codec 2 recordings are played here: Android's player has no Codec 2.
-                if (clip.codec != VoiceCodec.OPUS) {
-                    val p = Codec2Player(file.readBytes()) { main.post { if (playingClip == clip.id) stopClip() } }
-                    if (!p.start()) return@launch stopClip()
-                    c2player = p
-                    return@launch
-                }
-                player = MediaPlayer().apply {
-                    setDataSource(file.path)
-                    setOnCompletionListener { stopClip() }
-                    prepare()
-                    start()
-                }
+                val p = Codec2Player(file.readBytes()) { main.post { if (playingClip == clip.id) stopClip() } }
+                if (!p.start()) return@launch stopClip()
+                c2player = p
             } catch (e: Exception) { stopClip() }
         }
     }
@@ -749,8 +721,6 @@ object Voice {
     private var c2player: Codec2Player? = null
 
     fun stopClip() {
-        player?.let { try { it.stop() } catch (e: Exception) {}; it.release() }
-        player = null
         c2player?.stop()
         c2player = null
         if (playingClip != null) { playingClip = null; changed() }

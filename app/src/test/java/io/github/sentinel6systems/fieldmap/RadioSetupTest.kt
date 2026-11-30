@@ -172,9 +172,9 @@ class RadioSetupTest {
 
     @Test fun aNewChannelKeyIsWrittenAgain() {
         val done = apply(factory(), RadioSetup.plan(factory(), channel, "") { 424242 } as Setup.Change)
-        assertTrue(RadioSetup.hasChannel(done, channel))
+        val again = RadioSetup.plan(done, channel, "") { 424242 }
+        assertTrue("the same channel is not written again", again !is Setup.Change || again.messages.none { it.set_channel != null })
         val renewed = channel.copy(psk = java.util.Base64.getEncoder().encodeToString(ByteArray(32) { 9 }), rev = "b1")
-        assertFalse(RadioSetup.hasChannel(done, renewed))
         val plan = RadioSetup.plan(done, renewed, "") { 424242 } as Setup.Change
         assertEquals(listOf(0), plan.messages.mapNotNull { it.set_channel?.index })
     }

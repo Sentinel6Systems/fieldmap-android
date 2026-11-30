@@ -6,6 +6,8 @@ import org.maplibre.android.style.layers.PropertyFactory.textRotate
 import org.maplibre.android.style.layers.PropertyFactory.lineJoin
 import org.maplibre.android.style.layers.PropertyFactory.lineCap
 import kotlin.math.roundToInt
+import io.github.sentinel6systems.fieldmap.has
+import io.github.sentinel6systems.fieldmap.mayLocate
 import io.github.sentinel6systems.fieldmap.geo.Arrows
 import io.github.sentinel6systems.fieldmap.geo.Routes
 import io.github.sentinel6systems.fieldmap.ballistics.Magnetic
@@ -25,7 +27,6 @@ import org.maplibre.geojson.LineString
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -51,7 +52,6 @@ import android.widget.FrameLayout
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -2011,7 +2011,7 @@ class MainActivity : AppCompatActivity() {
 
     /** True while Android (13 and later) still has to be asked before a notification shows. */
     internal fun needsNotifications() = Build.VERSION.SDK_INT >= 33 &&
-        ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        !has(Manifest.permission.POST_NOTIFICATIONS)
 
     /** Setup's Notifications page: Android's question, after the reason was shown; `done` after the answer. */
     internal fun askNotifications(done: () -> Unit) {
@@ -2215,9 +2215,6 @@ class MainActivity : AppCompatActivity() {
 
     /** Comms › Mesh Radio › Connect. */
     internal fun connectRadio() = withBluetooth { MeshRadio.retryNow() }
-
-    internal fun mayLocate() = listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
-        .any { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }
 
     @SuppressLint("MissingPermission")
     private fun startLocation(st: Style) {

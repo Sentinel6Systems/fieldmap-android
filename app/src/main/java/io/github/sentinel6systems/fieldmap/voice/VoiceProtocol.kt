@@ -11,36 +11,35 @@ import org.json.JSONObject
 const val TEAM = "*"
 
 /**
- * How a talk's sound is coded (the contract's "codec"). Opus: one packet per message, as long as its
- * TOC byte says. Codec 2: whole frames of a fixed size per message (`frameBytes` per `frameMs`).
+ * How a talk's sound is coded (the contract's "codec"): Codec 2, whole frames of a fixed size per
+ * message (`frameBytes` per `frameMs`).
  */
 enum class VoiceCodec(val wire: String, val c2Mode: Int, val frameBytes: Int, val frameMs: Int) {
-    OPUS("opus", -1, 0, 0),
     C2_3200("codec2-3200", 0, 8, 20),
     C2_1600("codec2-1600", 2, 8, 40),
     C2_700C("codec2-700c", 8, 4, 40);
 
     /** The sound in one message, in ms. */
-    fun ms(packet: ByteArray): Int = if (this == OPUS) Opus.ms(packet) else packet.size / frameBytes * frameMs
+    fun ms(packet: ByteArray): Int = packet.size / frameBytes * frameMs
 
     /** Codec 2 frames to one message: 480 ms of sound, one TCP segment. */
-    val framesPerMessage: Int get() = if (this == OPUS) 0 else MESSAGE_MS / frameMs
+    val framesPerMessage: Int get() = MESSAGE_MS / frameMs
 
     /** The sound in several messages (a talk), in ms. */
-    fun ms(packets: List<ByteArray>): Int = if (this == OPUS) TalkFile.ms(packets) else packets.sumOf { ms(it) }
+    fun ms(packets: List<ByteArray>): Int = packets.sumOf { ms(it) }
 
     companion object {
-        /** A codec by its name; Opus when there is none, or one this app does not know. */
-        fun of(name: String?): VoiceCodec = entries.firstOrNull { it.wire == name } ?: OPUS
+        /** A codec by its name; null when there is none, or one this app does not know. */
+        fun of(name: String?): VoiceCodec? = entries.firstOrNull { it.wire == name }
 
-        /** The sound in one Codec 2 message, in ms. */
+        /** The sound in one message, in ms. */
         const val MESSAGE_MS = 480
     }
 }
 
 /**
- * The setting Comms › Push-to-Talk › Voice Quality: what this device talks with, all Codec 2 (the user's
- * choice after hearing Opus beside it). Every device plays all of them, and Opus too.
+ * The setting Comms › Push-to-Talk › Voice Quality: what this device talks with, all Codec 2. Every
+ * device plays all of them.
  */
 enum class VoiceQuality(val title: String, val codec: VoiceCodec, val detail: String) {
     HIGH("High", VoiceCodec.C2_3200, "Codec 2, 3200 bit/s. The clearest."),
@@ -65,25 +64,26 @@ data class VoiceInfo(val version: Int, val enabled: Boolean, val maxTalk: Int, v
 /**
  * A kept transmission, as the server lists it. `to`: TEAM or the uid it was for; `time`: UTC, ISO 8601; `ms`: its length.
  * `uploaded`: sent whole by its talker after the live stream broke, or recorded without a connection.
+ * `codec`: null for one this app does not know (it is listed, not played).
  */
 data class Clip(val seq: Long, val id: String, val from: String, val name: String, val to: String, val time: String, val ms: Int, val bytes: Int,
-                val uploaded: Boolean = false, val codec: VoiceCodec = VoiceCodec.OPUS)
+                val uploaded: Boolean, val codec: VoiceCodec?)
 
 /** The recordings after `since`, and the `seq` to ask from next time. */
 class Clips(val seq: Long, val clips: List<Clip>)
 
 /** One message from the server, read. Unknown types and fields are ignored (Other), so either side can be newer. */
 sealed class VoiceEvent {
-    /** `codecs`: those the server takes (only Opus from a server that does not say). */
-    data class Welcome(val version: Int, val maxTalk: Int, val people: List<Talker>, val codecs: Set<VoiceCodec> = setOf(VoiceCodec.OPUS)) : VoiceEvent()
+    /** `codecs`: those the server takes that this app knows. */
+    data class Welcome(val version: Int, val maxTalk: Int, val people: List<Talker>, val codecs: Set<VoiceCodec> = emptySet()) : VoiceEvent()
     data class People(val people: List<Talker>) : VoiceEvent()
     data class Granted(val id: String, val to: String, val maxTalk: Int) : VoiceEvent()
     /** `reason`: busy, offline, talking, often, bad; `text`: plain words to show as they are. */
     data class Denied(val to: String, val reason: String, val by: Talker?, val text: String) : VoiceEvent()
     /** This device's transmission is over. `reason`: released, time, silence, gone. */
     data class Ended(val id: String, val ms: Int, val reason: String, val kept: Boolean) : VoiceEvent()
-    /** Somebody started talking to this device or to everybody. */
-    data class Start(val stream: Int, val id: String, val from: String, val name: String, val to: String, val codec: VoiceCodec = VoiceCodec.OPUS) : VoiceEvent()
+    /** Somebody started talking to this device or to everybody. `codec`: null for one this app does not know (not played). */
+    data class Start(val stream: Int, val id: String, val from: String, val name: String, val to: String, val codec: VoiceCodec?) : VoiceEvent()
     data class End(val stream: Int, val id: String) : VoiceEvent()
     data class Kept(val clip: Clip) : VoiceEvent()
     object Other : VoiceEvent()
@@ -137,7 +137,7 @@ object VoiceJson {
         if (!o.has("have")) null else o.getLong("have") to o.optBoolean("done")
     } catch (e: Exception) { null }
 
-    fun talk(to: String, codec: VoiceCodec = VoiceCodec.OPUS): String = JSONObject().put("type", "talk").put("to", to).put("codec", codec.wire).toString()
+    fun talk(to: String, codec: VoiceCodec): String = JSONObject().put("type", "talk").put("to", to).put("codec", codec.wire).toString()
 
     fun release(): String = JSONObject().put("type", "release").toString()
 
@@ -148,9 +148,9 @@ object VoiceJson {
 
     private fun talker(o: JSONObject?): Talker? = o?.let { Talker(it.optString("uid"), it.optString("name")) }?.takeIf { it.uid.isNotEmpty() }
 
-    /** The codecs a server takes: those named that this app knows, and always Opus. */
-    private fun codecs(a: JSONArray?): Set<VoiceCodec> = setOf(VoiceCodec.OPUS) +
-        (if (a == null) emptyList() else (0 until a.length()).mapNotNull { i -> VoiceCodec.entries.firstOrNull { it.wire == a.optString(i) } })
+    /** The codecs a server takes: those named that this app knows. */
+    private fun codecs(a: JSONArray?): Set<VoiceCodec> =
+        if (a == null) emptySet() else (0 until a.length()).mapNotNull { VoiceCodec.of(a.optString(it)) }.toSet()
 
     private fun people(a: JSONArray?): List<Talker> = if (a == null) emptyList() else (0 until a.length()).mapNotNull { talker(a.optJSONObject(it)) }
 
@@ -181,7 +181,7 @@ object VoiceJson {
         }
     } catch (e: Exception) { VoiceEvent.Other }
 
-    /** Sound from the server: the stream number (1 to 255) and one Opus packet; null when it is not one. */
+    /** Sound from the server: the stream number (1 to 255) and one message of sound; null when it is not one. */
     fun frame(bytes: ByteArray): Pair<Int, ByteArray>? =
         if (bytes.size < 2) null else (bytes[0].toInt() and 0xff).takeIf { it in 1..255 }?.let { it to bytes.copyOfRange(1, bytes.size) }
 
@@ -213,30 +213,4 @@ class Streams {
     fun plays(stream: Int) = playing?.stream == stream
 
     val all: Collection<VoiceEvent.Start> get() = open.values
-}
-
-/**
- * Opus in Android's decoder: the codec setup data it wants, as Ogg Opus has it (RFC 7845):
- * the identification header, and the encoder delay and seek preroll in nanoseconds.
- */
-object OpusSetup {
-    /** What libopus adds at the start, at 48 kHz (the server's recordings assume it too). */
-    const val PRE_SKIP = 312
-
-    fun head(channels: Int = 1, inputRate: Int = 16000): ByteArray {
-        val b = java.nio.ByteBuffer.allocate(19).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-        b.put("OpusHead".toByteArray(Charsets.US_ASCII))
-        b.put(1)                                // version
-        b.put(channels.toByte())
-        b.putShort(PRE_SKIP.toShort())
-        b.putInt(inputRate)
-        b.putShort(0)                           // output gain
-        b.put(0)                                // channel mapping family: mono or stereo
-        return b.array()
-    }
-
-    fun nanos(n: Long): ByteArray = java.nio.ByteBuffer.allocate(8).order(java.nio.ByteOrder.LITTLE_ENDIAN).putLong(n).array()
-
-    val preSkipNanos: Long get() = PRE_SKIP * 1_000_000_000L / 48000
-    const val SEEK_PREROLL_NANOS = 80_000_000L
 }

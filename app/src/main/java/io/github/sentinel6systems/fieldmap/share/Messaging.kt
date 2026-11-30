@@ -6,16 +6,15 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
-import androidx.core.content.ContextCompat
 import io.github.sentinel6systems.fieldmap.R
 import io.github.sentinel6systems.fieldmap.data.Message
 import io.github.sentinel6systems.fieldmap.data.MessageJson
 import io.github.sentinel6systems.fieldmap.data.MessageRoute
 import io.github.sentinel6systems.fieldmap.data.MessageStatus
 import io.github.sentinel6systems.fieldmap.data.MessageStore
+import io.github.sentinel6systems.fieldmap.has
 import io.github.sentinel6systems.fieldmap.mesh.MeshRadio
 import io.github.sentinel6systems.fieldmap.mesh.MeshShare
 import io.github.sentinel6systems.fieldmap.ui.MainActivity
@@ -179,14 +178,18 @@ object Messaging {
                 if (meshReady && forMesh && m.id !in MeshShare.textsHeard && m.id !in relayed) relayLater(m, base)
             }
             if (mine.isNotEmpty()) ShareClient.post(base + "messages/delivered", MessageJson.delivered(mine, me))
-            for (id in answer.delivered) store.update(id) { it.copy(status = MessageStatus.DELIVERED) }
-            for ((id, uids) in answer.group) store.update(id) { if (it.mine) it.copy(deliveredTo = it.deliveredTo + uids) else it }
+            // The server says the whole week's again each time: only what is new here is changed, and saved once.
+            val delivered = store.update(answer.delivered.toSet()) { if (it.status == MessageStatus.DELIVERED) it else it.copy(status = MessageStatus.DELIVERED) }
+            val reached = store.update(answer.group.keys) { m ->
+                val uids = answer.group.getValue(m.id)
+                if (m.mine && !m.deliveredTo.containsAll(uids)) m.copy(deliveredTo = m.deliveredTo + uids) else m
+            }
             // Delivered messages of mesh people that a relay passed on: their senders are told over the mesh.
             val notes = answer.delivered.filter { it in passedOn && it !in noted }.groupBy { passedOn.getValue(it) }
             if (shown) for ((uid, ids) in notes) if (MeshShare.sendDelivered(uid, ids)) noted += ids
             prefs.messageSeq = answer.seq
             prefs.messageSeqFor = base
-            if (answer.delivered.isNotEmpty() || answer.group.isNotEmpty()) onChange()
+            if (delivered || reached) onChange()
         } finally {
             fetching = false
         }
@@ -227,7 +230,7 @@ object Messaging {
      */
     fun deliveredOverMesh(ids: List<String>, by: String = "") {
         if (!::store.isInitialized) return
-        for (id in ids) store.update(id) {
+        store.update(ids.toSet()) {
             when {
                 !it.mine -> it
                 it.to == Message.EVERYONE -> if (by.isEmpty()) it else it.copy(deliveredTo = it.deliveredTo + by)
@@ -304,7 +307,7 @@ object Messaging {
     }
 
     private fun notify(m: Message) {
-        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        if (Build.VERSION.SDK_INT >= 33 && !context.has(Manifest.permission.POST_NOTIFICATIONS)) return
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL, "Messages", NotificationManager.IMPORTANCE_DEFAULT))
         // A press opens the conversation.

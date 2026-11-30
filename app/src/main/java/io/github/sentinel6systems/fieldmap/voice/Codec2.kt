@@ -18,13 +18,12 @@ object Codec2 {
 
     private val loaded: Boolean by lazy { try { System.loadLibrary("fmcodec2"); true } catch (e: Throwable) { false } }
 
-    /** This build has Codec 2 (an app without the native library talks Opus only). */
+    /** The native library loaded. */
     val available: Boolean get() = loaded
 
     @JvmStatic external fun create(mode: Int): Long
     @JvmStatic external fun destroy(handle: Long)
     @JvmStatic external fun samplesPerFrame(handle: Long): Int
-    @JvmStatic external fun bytesPerFrame(handle: Long): Int
     @JvmStatic external fun encode(handle: Long, pcm: ShortArray): ByteArray?
     @JvmStatic external fun decode(handle: Long, frame: ByteArray, offset: Int): ShortArray?
 }
@@ -37,7 +36,7 @@ object C2File {
     /** The codec its header names, and where its frames start; null when it is not one this app plays. */
     fun read(bytes: ByteArray): VoiceCodec? {
         if (bytes.size < 7 || (bytes[0].toInt() and 0xff) != 0xc0 || (bytes[1].toInt() and 0xff) != 0xde || (bytes[2].toInt() and 0xff) != 0xc2) return null
-        return VoiceCodec.entries.firstOrNull { it != VoiceCodec.OPUS && it.c2Mode == bytes[5].toInt() }
+        return VoiceCodec.entries.firstOrNull { it.c2Mode == bytes[5].toInt() }
     }
 
     const val HEADER = 7

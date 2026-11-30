@@ -7,7 +7,6 @@ import android.app.Application
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.SharedPreferences
-import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -23,9 +22,9 @@ import android.view.ViewGroup
 import android.view.Window
 import android.widget.EditText
 import android.widget.TextView
-import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import io.github.sentinel6systems.fieldmap.BuildConfig
+import io.github.sentinel6systems.fieldmap.has
 import io.github.sentinel6systems.fieldmap.ui.Prefs
 import org.maplibre.android.log.Logger
 import org.maplibre.android.log.LoggerDefinition
@@ -166,7 +165,6 @@ object DebugLog {
             (if (r.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) "on its side" else "upright") + ", " +
             (if (r.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES) "dark" else "light") +
             ", language ${r.configuration.locales[0].toLanguageTag()}"
-        fun has(p: String) = ContextCompat.checkSelfPermission(c, p) == PackageManager.PERMISSION_GRANTED
         val perms = listOfNotNull(
             "Location (precise)" to Manifest.permission.ACCESS_FINE_LOCATION,
             "Location (approximate)" to Manifest.permission.ACCESS_COARSE_LOCATION,
@@ -176,7 +174,7 @@ object DebugLog {
             if (Build.VERSION.SDK_INT >= 31) "Nearby devices (connect)" to Manifest.permission.BLUETOOTH_CONNECT else null,
             "Microphone" to Manifest.permission.RECORD_AUDIO,
         )
-        lines += "Permissions: " + perms.joinToString { (name, p) -> "$name ${if (has(p)) "allowed" else "not allowed"}" }
+        lines += "Permissions: " + perms.joinToString { (name, p) -> "$name ${if (c.has(p)) "allowed" else "not allowed"}" }
         val power = c.getSystemService(Context.POWER_SERVICE) as PowerManager
         lines += "Battery: saver ${if (power.isPowerSaveMode) "on" else "off"}, Fieldmap ${if (power.isIgnoringBatteryOptimizations(c.packageName)) "not optimized" else "optimized"}"
         lines += "Network: " + network(c)

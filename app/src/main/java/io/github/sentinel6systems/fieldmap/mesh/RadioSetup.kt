@@ -248,10 +248,6 @@ object RadioSetup {
             !x.uplink_enabled && !x.downlink_enabled
     }
 
-    /** True when the radio carries the server's channel as the app wants it. */
-    fun hasChannel(state: RadioState, channel: MeshChannel, readOnly: Boolean = true): Boolean =
-        channels(channel, readOnly).all { (i, c) -> same(state.channels[i], c) }
-
     /**
      * What the radio needs: the server's channel as its only channel, the server's preset and hop
      * limit on the public default slot of its region, its owner under the person's name, and no

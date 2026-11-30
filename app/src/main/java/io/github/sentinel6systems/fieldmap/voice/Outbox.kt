@@ -4,12 +4,12 @@ import org.json.JSONObject
 import java.io.File
 
 /**
- * A talk as it is recorded on this phone: who it is for, when it started, and its Opus packets.
+ * A talk as it is recorded on this phone: who it is for, when it started, and its messages of sound.
  * `id`: the server's id for a live talk (an upload then replaces the server's broken recording),
  * or one made here for a talk recorded without a connection. `live`: the packets go to the server
  * as they come; until then they are only kept.
  */
-class Recording(var id: String, val to: String, val time: String, val codec: VoiceCodec = VoiceCodec.OPUS) {
+class Recording(var id: String, val to: String, val time: String, val codec: VoiceCodec) {
     private val packets = ArrayList<ByteArray>()
     var live = false
         private set
@@ -38,7 +38,7 @@ class Recording(var id: String, val to: String, val time: String, val codec: Voi
  * most, as the server keeps its recordings.
  */
 class Outbox(private val dir: File) {
-    class Item(val id: String, val to: String, val time: String, val bytes: ByteArray, val ms: Int, val saved: Long, val codec: VoiceCodec = VoiceCodec.OPUS)
+    class Item(val id: String, val to: String, val time: String, val bytes: ByteArray, val ms: Int, val saved: Long, val codec: VoiceCodec)
 
     fun save(r: Recording) {
         dir.mkdirs()
@@ -54,7 +54,7 @@ class Outbox(private val dir: File) {
         val talk = File(dir, "$id.fmptt")
         try {
             val o = JSONObject(meta.readText())
-            Item(id, o.getString("to"), o.getString("time"), talk.readBytes(), o.optInt("ms"), o.optLong("saved"), VoiceCodec.of(o.optString("codec").ifEmpty { null }))
+            Item(id, o.getString("to"), o.getString("time"), talk.readBytes(), o.optInt("ms"), o.optLong("saved"), VoiceCodec.of(o.optString("codec"))!!)
         } catch (e: Exception) { remove(id); null }
     }.sortedBy { it.saved }
 
@@ -73,10 +73,41 @@ class Outbox(private val dir: File) {
         /** The most the server takes as one talk file. */
         const val MAX_BYTES = 65536
 
-        /** As many packets from the start as fit `MAX_BYTES` (a full 60 s at a high moment of the encoder can be a little more). */
+        /** As many messages from the start as fit `MAX_BYTES`. */
         fun fit(packets: List<ByteArray>): List<ByteArray> {
             var size = 6
             return packets.takeWhile { size += 2 + it.size; size <= MAX_BYTES }
         }
+    }
+}
+
+/**
+ * A talk as the phone keeps it and uploads it (the server's contract, upload): "FMPTT1", then each
+ * message of sound as a two-byte length (big-endian) and its bytes.
+ */
+object TalkFile {
+    private val MAGIC = "FMPTT1".toByteArray(Charsets.US_ASCII)
+
+    fun write(packets: List<ByteArray>): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        out.write(MAGIC)
+        for (p in packets) { out.write(p.size shr 8); out.write(p.size and 0xff); out.write(p) }
+        return out.toByteArray()
+    }
+
+    /** The messages of a talk file; null when it is not one. */
+    fun read(bytes: ByteArray): List<ByteArray>? {
+        if (bytes.size < MAGIC.size || !bytes.copyOfRange(0, MAGIC.size).contentEquals(MAGIC)) return null
+        val out = ArrayList<ByteArray>()
+        var i = MAGIC.size
+        while (i < bytes.size) {
+            if (i + 2 > bytes.size) return null
+            val n = ((bytes[i].toInt() and 0xff) shl 8) or (bytes[i + 1].toInt() and 0xff)
+            i += 2
+            if (n == 0 || i + n > bytes.size) return null
+            out += bytes.copyOfRange(i, i + n)
+            i += n
+        }
+        return out
     }
 }
