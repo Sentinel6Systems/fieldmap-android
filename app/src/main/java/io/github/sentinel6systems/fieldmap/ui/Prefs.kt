@@ -7,6 +7,7 @@ import io.github.sentinel6systems.fieldmap.geo.CoordFormat
 import io.github.sentinel6systems.fieldmap.offline.Tiles
 import io.github.sentinel6systems.fieldmap.remote.Enrolment
 import io.github.sentinel6systems.fieldmap.remote.NetBirdBlock
+import io.github.sentinel6systems.fieldmap.mesh.MeshSwitch
 import io.github.sentinel6systems.fieldmap.remote.Secret
 import io.github.sentinel6systems.fieldmap.remote.TeamDefaults
 import io.github.sentinel6systems.fieldmap.remote.endpointsFrom
@@ -124,6 +125,14 @@ class Prefs(context: Context) {
 
     /** The channel as it is written down, and as it reads: opened once, not at every look. */
     private var meshOpened: Pair<String, String>? = null
+
+    /**
+     * The server's administrator switched the mesh radio on (Admin › Services), as last read from its
+     * /info. Kept with no server in reach: off the grid is when the mesh is used. Off until a server says so.
+     */
+    var meshEnabled: Boolean
+        get() = p.getBoolean("mesh.enabled", MeshSwitch.DEFAULT)
+        set(v) = p.edit { putBoolean("mesh.enabled", v) }
 
     /** The paired Meshtastic radio (its Bluetooth address and name); null for none. */
     var radioAddress: String?

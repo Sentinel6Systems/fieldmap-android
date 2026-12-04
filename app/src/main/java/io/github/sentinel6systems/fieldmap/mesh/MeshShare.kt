@@ -80,7 +80,8 @@ object MeshShare {
 
     /** The other Fieldmap devices heard over the mesh, each with its age as of now. */
     fun others(): List<Peer> {
-        if (!::prefs.isInitialized) return emptyList()
+        // With the mesh radio switched off on the server, nobody is heard over it.
+        if (!::prefs.isInitialized || !prefs.meshEnabled) return emptyList()
         val stale = pace().second
         val t = now()
         peers.values.removeAll { it.peer.age + (t - it.at) / 1000 >= stale }
@@ -105,6 +106,8 @@ object MeshShare {
     /** Sharing switched off, or the radio went: the next position goes out at once when it is back. */
     fun reset() {
         sentAt = 0
+        // The mesh radio switched off on the server: what waited for it is not sent later.
+        if (::prefs.isInitialized && !prefs.meshEnabled) outbox.clear()
     }
 
     /** A shared marker was changed here. A route that does not fit one packet stays off the mesh. */
@@ -114,7 +117,7 @@ object MeshShare {
     fun markerDeleted(id: String) = queue(id, MeshCodec.deleted(id, System.currentTimeMillis(), prefs.uid))
 
     private fun queue(id: String, bytes: ByteArray) {
-        if (!::prefs.isInitialized || prefs.meshChannel == null || prefs.radioAddress == null) return
+        if (!::prefs.isInitialized || !prefs.meshEnabled || prefs.meshChannel == null || prefs.radioAddress == null) return
         outbox.remove(id)
         outbox[id] = bytes
         // A name is typed letter by letter: it goes out when the typing has stopped.

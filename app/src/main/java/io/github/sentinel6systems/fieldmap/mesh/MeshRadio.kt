@@ -78,6 +78,39 @@ object MeshRadio {
 
     val bluetoothOn: Boolean get() = context.getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled == true
 
+    /** The server's administrator switched the mesh radio on: everything of the mesh shows. Off, all of it is hidden. */
+    val enabled: Boolean get() = ::prefs.isInitialized && prefs.meshEnabled
+
+    /**
+     * The server said whether the mesh radio is on (null: it could not be asked). Off, the radio is
+     * let go and the mesh is neither sent to nor listened to; the pairing and the server's channel
+     * are kept, so that on again it connects as before.
+     */
+    fun setEnabled(now: Boolean?) {
+        if (!::prefs.isInitialized) return
+        when (MeshSwitch.change(prefs.meshEnabled, now)) {
+            MeshSwitch.Change.NONE -> return
+            MeshSwitch.Change.ON -> {
+                prefs.meshEnabled = true
+                status = if (prefs.radioAddress == null) Status.NONE else Status.OFFLINE
+                tries = 0
+                if (users > 0) connect()
+            }
+            MeshSwitch.Change.OFF -> {
+                prefs.meshEnabled = false
+                stopSearch()
+                disconnect()
+                found.clear()
+                traces.clear()
+                tracePackets.clear()
+                problem = ""
+                MeshShare.reset()
+                Messaging.meshOff()
+            }
+        }
+        onChange()
+    }
+
     /** The app came into view (or a service needs the radio): connect, if a radio is paired. */
     fun use() {
         users++
@@ -107,7 +140,7 @@ object MeshRadio {
 
     /** Looks for Meshtastic radios nearby for 20 seconds. */
     fun search() {
-        if (!allowed() || searching) return
+        if (!enabled || !allowed() || searching) return
         val scanner = context.getSystemService(BluetoothManager::class.java)?.adapter?.bluetoothLeScanner ?: return
         found.clear()
         problem = ""
@@ -217,6 +250,7 @@ object MeshRadio {
     /* ---------- the link ---------- */
 
     private fun connect() {
+        if (!prefs.meshEnabled) return
         val address = prefs.radioAddress ?: return
         if (link != null || !allowed() || !bluetoothOn) { if (link == null) status = Status.OFFLINE; onChange(); return }
         status = Status.CONNECTING

@@ -150,6 +150,13 @@ object Messaging {
         onChange()
     }
 
+    /** The mesh radio was switched off on the server: the Public Meshtastic Channel is hidden, and so are its New tags. */
+    fun meshOff() {
+        if (!::store.isInitialized) return
+        store.markRead(Message.PUBLIC)
+        onChange()
+    }
+
     /**
      * The server's message seq moved since this device last asked (or it was another server): a
      * new message or delivery somewhere, so fetch() is worth a request.

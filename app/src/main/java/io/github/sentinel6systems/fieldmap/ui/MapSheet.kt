@@ -9,6 +9,7 @@ import androidx.appcompat.app.AlertDialog
 import io.github.sentinel6systems.fieldmap.R
 import io.github.sentinel6systems.fieldmap.server.StyleChoice
 import io.github.sentinel6systems.fieldmap.data.Drawings
+import io.github.sentinel6systems.fieldmap.mesh.MeshRadio
 import io.github.sentinel6systems.fieldmap.offline.Areas
 import io.github.sentinel6systems.fieldmap.offline.Estimate
 import io.github.sentinel6systems.fieldmap.offline.RoutingFiles
@@ -65,7 +66,7 @@ class MapSheet(private val a: MainActivity, private val p: Panels) {
         add(a.check("Range Cards", "All range cards on this map: numbered targets, and each card's observation position with its rings and limits (blue: the card in use; gray: the other cards). A tap on a target opens it in the Range Card.", prefs.cardOnMap) {
             prefs.cardOnMap = it; a.rangeCard.draw(); p.rebuild(Screen.MAP)
         })
-        if (prefs.radioAddress != null) add(a.check("Mesh Nodes", "Other Meshtastic radios that report a location, as green triangles.", prefs.meshNodesOnMap) {
+        if (MeshRadio.enabled && prefs.radioAddress != null) add(a.check("Mesh Nodes", "Other Meshtastic radios that report a location, as green triangles.", prefs.meshNodesOnMap) {
             prefs.meshNodesOnMap = it; a.nodesChanged(); p.rebuild(Screen.MAP)
         })
         add(a.check("Direction Indicators", "Chevrons along routes show the direction of travel.", prefs.routeDirection) { prefs.routeDirection = it; a.routesChanged(); p.rebuild(Screen.MAP) })

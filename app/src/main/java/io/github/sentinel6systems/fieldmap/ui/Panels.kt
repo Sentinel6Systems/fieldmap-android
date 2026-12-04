@@ -231,7 +231,8 @@ class Panels(private val a: MainActivity) {
         val pages = when {
             next.parent != null -> emptyList()
             next.section == Section.NAVIGATE -> NAVIGATE
-            next.section == Section.COMMS -> COMMS
+            // Mesh Radio only while the server's administrator has it switched on.
+            next.section == Section.COMMS -> { meshTab = MeshRadio.enabled; COMMS.filter { it.first != Screen.MESH || meshTab } }
             else -> emptyList()
         }
         row.visibility = if (pages.isEmpty()) View.GONE else View.VISIBLE
@@ -252,7 +253,9 @@ class Panels(private val a: MainActivity) {
     /** Builds a screen again, if it is the one showing. */
     fun rebuild(which: Screen) { if (screen == which) { hideKeyboard(); build() } }
 
-    fun show(next: Screen) {
+    fun show(to: Screen) {
+        // With the mesh radio switched off on the server, its pages (and the Public Meshtastic Channel) are not there.
+        val next = if (!MeshRadio.enabled && (to == Screen.MESH || to == Screen.NODE || (to == Screen.CHAT && chatWith == Message.PUBLIC))) Screen.MESSAGES else to
         // A route being drawn is kept with Done only; any other way out asks before it is lost.
         if (screen == Screen.ROUTE && next != Screen.ROUTE && a.routes.active) { a.routes.leave(next); return }
         // An arrow or a shape being drawn goes with any other panel: nothing is made.
@@ -312,16 +315,20 @@ class Panels(private val a: MainActivity) {
         a.updateStatus()
     }
 
+    /** Whether the Comms tabs were drawn with Mesh Radio: drawn again when the server switched it on or off. */
+    private var meshTab = false
+
     /** Something outside changed (a download moved on, the server came or went): draw the lists again. */
     fun refresh() {
+        if (screen.section == Section.COMMS && meshTab != MeshRadio.enabled) tabs(screen)
         when (screen) {
             Screen.MENU, Screen.MAP, Screen.AREAS, Screen.MARKERS -> build()
             Screen.SAVE -> mapSheet.estimate()
             Screen.SHARING -> sharingFill()
-            Screen.MESH -> if (meshLook() != meshShown) build() else meshNodesFill()
-            Screen.NODE -> if (nodeLook() != nodeShown) build()
+            Screen.MESH -> if (!MeshRadio.enabled) show(Screen.MESSAGES) else if (meshLook() != meshShown) build() else meshNodesFill()
+            Screen.NODE -> if (!MeshRadio.enabled) show(Screen.MESSAGES) else if (nodeLook() != nodeShown) build()
             Screen.MESSAGES -> build()
-            Screen.CHAT -> chatFill()
+            Screen.CHAT -> if (!MeshRadio.enabled && chatWith == Message.PUBLIC) show(Screen.MESSAGES) else chatFill()
             // Only the words: the name may be being typed. A route's panel is drawn again when its legs were worked out.
             Screen.MARKER -> a.selected?.let { a.markers.get(it) }?.let { m ->
                 if (m.route != null && routeLook(m.route) != routeShown) build() else (markerShare?.tag as? TextView)?.text = shareDetail(m)
@@ -1070,7 +1077,8 @@ class Panels(private val a: MainActivity) {
         val store = Messaging.store
         val people = (store.partners() + a.sharing.others().map { it.uid }).distinct().filter { it != Message.EVERYONE && it != Message.PUBLIC }
         a.displayNameRow(::add)
-        add(a.body("Messages go through the server when it can be reached, and over the mesh radio when not. Up to ${Message.MAX} characters.", muted = true, top = 12))
+        add(a.body((if (MeshRadio.enabled) "Messages go through the server when it can be reached, and over the mesh radio when not."
+            else "Messages go through the server.") + " Up to ${Message.MAX} characters.", muted = true, top = 12))
         when (a.sharing.box) {
             Sharing.Box.OFF -> add(a.body("Messages are disabled on the server. To enable them, open Admin > Devices on the server in a browser " +
                 "and enable Location Sharing and Messages (step 2).", top = 8).apply { setTextColor(a.color(R.color.warn)) })
@@ -1081,14 +1089,14 @@ class Panels(private val a: MainActivity) {
         add(a.buttons(
             a.button("Mark All Read") { Messaging.markAllRead() }.apply { enable(store.unread() > 0) },
             a.button("Delete All", Kind.DANGER) { confirmDeleteAllMessages() }.apply { enable(store.all.isNotEmpty()) }))
-        val groups = listOfNotNull(Message.PUBLIC.takeIf { a.prefs.radioAddress != null }, Message.EVERYONE)
+        val groups = listOfNotNull(Message.PUBLIC.takeIf { MeshRadio.enabled && a.prefs.radioAddress != null }, Message.EVERYONE)
         for (partner in groups + people) {
             if (partner == people.firstOrNull()) add(a.label("Direct Messages"))
             val last = store.conversation(partner).lastOrNull()
             val unread = store.unread(partner)
             val empty = when (partner) {
                 Message.PUBLIC -> "Any Meshtastic radio nearby, over the mesh only. Not through the server."
-                Message.EVERYONE -> "All devices of this server, through the server or its private mesh channel"
+                Message.EVERYONE -> if (MeshRadio.enabled) "All devices of this server, through the server or its private mesh channel" else "All devices of this server"
                 else -> "No messages yet"
             }
             val detail = (if (unread > 0) "$unread new · " else "") + (last?.let { (if (it.mine) "You: " else "${it.name}: ".takeIf { _ -> partner in groups } ?: "") + it.text } ?: empty)
@@ -1158,14 +1166,16 @@ class Panels(private val a: MainActivity) {
         val list = chatList ?: return
         Messaging.store.markRead(partner)
         val messages = Messaging.store.conversation(partner).takeLast(50)
-        val look = messages.joinToString { it.id + it.status + it.via + it.deliveredTo.size }
+        val look = messages.joinToString { it.id + it.status + it.via + it.deliveredTo.size } + MeshRadio.enabled
         if (look == chatShown) return
         chatShown = look
         list.removeAllViews()
         if (messages.isEmpty()) list.addView(a.body("No messages yet.", muted = true, top = 8))
         for (m in messages) {
             // How it went or came: through the server, over the mesh, or both (a message to everybody).
-            val how = when (m.via) { "mesh" -> " (Mesh)"; "server" -> " (Server)"; "mesh+server" -> " (Server and Mesh)"; else -> "" }
+            // With the mesh radio switched off on the server, the mesh is not named.
+            val how = if (!MeshRadio.enabled) (if (m.via == "server" || m.via == "mesh+server") " (Server)" else "")
+                else when (m.via) { "mesh" -> " (Mesh)"; "server" -> " (Server)"; "mesh+server" -> " (Server and Mesh)"; else -> "" }
             val status = " · " + when {
                 !m.mine -> "Received$how"
                 m.status == MessageStatus.WAITING -> "Waiting"
@@ -1186,7 +1196,7 @@ class Panels(private val a: MainActivity) {
             else "Waits for the mesh radio: the public channel is reached over the mesh only."
         val ways = Messaging.ways(partner)
         return when {
-            ways.isEmpty() -> "No connection: messages wait and go out when the server or the mesh radio can be reached."
+            ways.isEmpty() -> "No connection: messages wait and go out when the server" + (if (MeshRadio.enabled) " or the mesh radio" else "") + " can be reached."
             partner == Message.EVERYONE -> "Sends through " + ways.joinToString(" and ") { if (it == MessageRoute.Way.SERVER) "the server" else "the mesh radio" } + "."
             ways.first() == MessageRoute.Way.SERVER -> "Sends through the server."
             ways.first() == MessageRoute.Way.MESH_DIRECT -> "Sends over the mesh radio, straight to this device."

@@ -25,8 +25,9 @@ private fun MainActivity.editDisplayName() {
     field.setOnEditorActionListener { _, _, _ -> setDisplayName(field.text.toString()); dialog.dismiss(); true }
     dialog = AlertDialog.Builder(this)
         .setTitle("Display Name")
-        .setMessage("Others see and hear you under this name: on the map, in messages, on push-to-talk, and on the mesh radio " +
-            "(its short name: ${RadioSetup.shortName(prefs.shareName.ifEmpty { "Fieldmap" })} for this name).")
+        .setMessage(if (MeshRadio.enabled) "Others see and hear you under this name: on the map, in messages, on push-to-talk, and on the mesh radio " +
+            "(its short name: ${RadioSetup.shortName(prefs.shareName.ifEmpty { "Fieldmap" })} for this name)."
+            else "Others see and hear you under this name: on the map, in messages, and on push-to-talk.")
         .setView(box)
         .setNegativeButton("Cancel", null)
         .setPositiveButton("Save") { _, _ -> setDisplayName(field.text.toString()) }

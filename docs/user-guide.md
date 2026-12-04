@@ -122,7 +122,7 @@ title has **Taller** and **Shorter** actions.
 | Bar | What is there |
 |---|---|
 | **Navigate** | Two pages side by side. **Markers**: **Record Track** (while recording: **Pause**, **Stop** and the **Point Interval**), a filter, your markers, arrows, routes, tracks and shapes by group, then **New Group**, **Import** and **Export**. **Map**: **Map Style**, **Offline Areas** (**Download Area** and the list), and **Layers**: **MGRS Grid Lines**, **Range Cards**, **Mesh Nodes** (with a paired radio), **Direction Indicators** and **Leg Distances on Map**. It opens on the page you used last. |
-| **Comms** | Four pages: **Messages**, **Team** (sharing your location, and the other devices), **Mesh Radio** and **Push-to-Talk** (see [Push-to-talk](#push-to-talk)). It opens on Messages. |
+| **Comms** | Four pages: **Messages**, **Team** (sharing your location, and the other devices), **Mesh Radio** (when the server has the mesh radio on; see [Mesh radio](#mesh-radio)) and **Push-to-Talk** (see [Push-to-talk](#push-to-talk)). It opens on Messages. |
 | **Range Card** | The map with your saved, numbered targets, each with its range and correction (see [Range card](#range-card)). |
 | **Ballistics** | The ballistic calculator (see [Ballistics](#ballistics)). |
 | **Menu** | **Server**, **Settings**, **Terrain** (under **Tools**: viewshed and radio coverage) and **Exit**. **Menu** stays green while Terrain is open. |
@@ -468,6 +468,12 @@ At the top of **Comms** › **Messages**, for all conversations at once:
 
 With a [Meshtastic](https://meshtastic.org) radio paired over Bluetooth, the app keeps sharing locations, markers,
 routes and messages with nearby devices when nobody can reach the server.
+
+The mesh radio is optional. The server's administrator switches it on under **Admin** › **Services** on the server.
+Until then, the app shows nothing of the mesh: no **Mesh Radio** page, no **Public Meshtastic Channel**, and no
+**Mesh Nodes** layer. The app remembers the setting while the server is out of reach. When the administrator
+switches it off, the app lets go of the radio but keeps its pairing, so it connects again without pairing once
+the mesh radio is back on.
 
 **Pair a radio:**
 
@@ -827,6 +833,7 @@ doesn't answer, the app reaches it over the Wi-Fi directly; there's nothing to s
 | The app says location sharing and messages are disabled on the server. | The server owner must enable **Location Sharing and Messages** on the server's **Admin** › **Devices** page (step 2). |
 | Nobody sees my location. | Check the **Sharing** tag is amber. The others must start sharing too. |
 | A route has dashed straight legs. | No way was found, or there is no routing data there. Connect to the server: the app asks it for those legs and downloads the routing data for the route. Add points closer together (see [Routes](#routes)). |
+| **Comms** has no **Mesh Radio** page. | The mesh radio is off on the server. Ask the server's administrator to switch it on under **Admin** › **Services**, then connect to the server once. |
 | The mesh radio says **Waiting for Server Channel**. | Connect to the server once while Location Sharing and Messages is enabled on it. |
 | The mesh radio can't be found or connect. | Turn on Bluetooth and the radio, allow **Nearby Devices**, and keep the radio close. To start over, press **Forget Radio** and pair again. |
 | Sharing stops in the background. | Some phones' battery savers stop background apps. Open the app again, or exclude Fieldmap from battery saving. |

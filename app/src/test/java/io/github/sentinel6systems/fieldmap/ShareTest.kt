@@ -5,6 +5,7 @@ import io.github.sentinel6systems.fieldmap.geo.Arrows
 import io.github.sentinel6systems.fieldmap.data.Marker
 import io.github.sentinel6systems.fieldmap.data.MarkerStore
 import io.github.sentinel6systems.fieldmap.data.Palette
+import io.github.sentinel6systems.fieldmap.mesh.MeshSwitch
 import io.github.sentinel6systems.fieldmap.share.Ageing
 import io.github.sentinel6systems.fieldmap.share.Fix
 import io.github.sentinel6systems.fieldmap.share.MeshChannel
@@ -47,8 +48,37 @@ class ShareTest {
         // A pace of zero would have the phone ask without pause; a position must outlive two posts.
         assertEquals(ShareInfo(true, 2, 4), ShareJson.info("""{"version":1,"enabled":true,"interval":0,"stale":1}"""))
         assertNull(ShareJson.info("<html>not found</html>"))
-        assertEquals("a1b2c3d4e5f6", ShareJson.info("""{"version":1,"enabled":true,"interval":5,"stale":120,"mesh":"a1b2c3d4e5f6"}""")?.mesh)
-        assertEquals("", ShareJson.info("""{"version":1,"enabled":true,"mesh":"not a rev!"}""")?.mesh)
+        assertEquals("a1b2c3d4e5f6", ShareJson.info("""{"version":1,"enabled":true,"interval":5,"stale":120,"meshEnabled":true,"mesh":"a1b2c3d4e5f6"}""")?.mesh)
+        assertEquals("", ShareJson.info("""{"version":1,"enabled":true,"meshEnabled":true,"mesh":"not a rev!"}""")?.mesh)
+    }
+
+    @Test
+    fun `the mesh radio is on only when the server says so`() {
+        val on = ShareJson.info("""{"version":1,"enabled":true,"meshEnabled":true,"mesh":"a1b2c3d4e5f6"}""")!!
+        assertTrue(on.meshEnabled)
+        val off = ShareJson.info("""{"version":1,"enabled":true,"meshEnabled":false,"mesh":"a1b2c3d4e5f6"}""")!!
+        assertFalse(off.meshEnabled)
+        assertEquals("no channel while it is off", "", off.mesh)
+        val unsaid = ShareJson.info("""{"version":1,"enabled":true,"mesh":"a1b2c3d4e5f6"}""")!!
+        assertFalse("a server that does not say has it off", unsaid.meshEnabled)
+        assertEquals("", unsaid.mesh)
+        // After the server was asked: sharing on says what the server says; off or none, it is off; no answer changes nothing.
+        assertEquals(true, ShareJson.meshEnabled(true, on))
+        assertEquals(false, ShareJson.meshEnabled(true, off))
+        assertEquals(false, ShareJson.meshEnabled(false, on))
+        assertEquals(false, ShareJson.meshEnabled(false, null))
+        assertNull(ShareJson.meshEnabled(null, null))
+    }
+
+    @Test
+    fun `the mesh radio switched on and off`() {
+        assertFalse("hidden until a server said it is on", MeshSwitch.DEFAULT)
+        assertEquals(MeshSwitch.Change.ON, MeshSwitch.change(was = false, now = true))
+        assertEquals(MeshSwitch.Change.OFF, MeshSwitch.change(was = true, now = false))
+        assertEquals(MeshSwitch.Change.NONE, MeshSwitch.change(was = true, now = true))
+        assertEquals(MeshSwitch.Change.NONE, MeshSwitch.change(was = false, now = false))
+        assertEquals("off the grid it stays as it was", MeshSwitch.Change.NONE, MeshSwitch.change(was = true, now = null))
+        assertEquals(MeshSwitch.Change.NONE, MeshSwitch.change(was = false, now = null))
         assertNull(ShareJson.info("""{"service":"something else"}"""))
     }
 

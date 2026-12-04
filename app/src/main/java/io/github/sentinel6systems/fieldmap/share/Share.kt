@@ -18,10 +18,12 @@ import kotlin.math.abs
 
 /**
  * What the box says about sharing: seconds between posts and polls, and seconds until a position
- * is dropped. `mesh`: the rev of the server's mesh radio channel ("" when it gives none), to tell
+ * is dropped. `meshEnabled`: the server's administrator switched the mesh radio on. `mesh`: the rev
+ * of the server's mesh radio channel ("" when it gives none, or the mesh radio is off), to tell
  * when the channel changed.
  */
-data class ShareInfo(val enabled: Boolean, val interval: Int, val stale: Int, val mesh: String = "", val messages: Boolean = false)
+data class ShareInfo(val enabled: Boolean, val interval: Int, val stale: Int, val mesh: String = "", val messages: Boolean = false,
+                     val meshEnabled: Boolean = false)
 
 /**
  * The server's private channel for Meshtastic radios, as the server gave it out: what the app
@@ -88,9 +90,18 @@ object ShareJson {
         val o = try { JSONObject(text) } catch (e: JSONException) { return null }
         if (o.optInt("version", 0) < 1 && !o.has("enabled")) return null
         val interval = o.optInt("interval", 5).coerceIn(2, 600)
-        val mesh = (o.opt("mesh") as? String)?.takeIf { REV.matches(it) }.orEmpty()
-        return ShareInfo(o.optBoolean("enabled", true), interval, o.optInt("stale", 120).coerceIn(2 * interval, 86_400), mesh, o.optBoolean("messages"))
+        val meshEnabled = o.optBoolean("meshEnabled")
+        val mesh = (o.opt("mesh") as? String)?.takeIf { meshEnabled && REV.matches(it) }.orEmpty()
+        return ShareInfo(o.optBoolean("enabled", true), interval, o.optInt("stale", 120).coerceIn(2 * interval, 86_400), mesh, o.optBoolean("messages"),
+            meshEnabled)
     }
+
+    /**
+     * Whether the mesh radio is on after the server was asked about sharing (`sharing`: on, off or
+     * none at all, or null when it could not be told): what a server with sharing on says in `said`;
+     * off for a server with sharing off or none; null (as it was) when nothing could be told.
+     */
+    fun meshEnabled(sharing: Boolean?, said: ShareInfo?): Boolean? = sharing?.let { it && said?.meshEnabled == true }
 
     private val REV = Regex("^[A-Za-z0-9-]{1,64}$")
     /** Meshtastic's channel names: up to 11 characters; ours are letters, digits and dashes. */

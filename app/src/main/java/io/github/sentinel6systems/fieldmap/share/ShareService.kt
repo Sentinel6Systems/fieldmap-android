@@ -148,7 +148,7 @@ class ShareService : Service() {
     private fun kinds(): Int {
         var kinds = 0
         if ((prefs.shareOn || Recording.state != Recording.State.OFF) && mayLocate()) kinds = kinds or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
-        if (prefs.radioAddress != null && MeshRadio.allowed()) kinds = kinds or ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+        if (prefs.meshEnabled && prefs.radioAddress != null && MeshRadio.allowed()) kinds = kinds or ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
         if (Build.VERSION.SDK_INT >= 34) kinds = kinds or ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING
         return kinds
     }
@@ -430,7 +430,7 @@ class ShareService : Service() {
     private fun notification(): Notification {
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.createNotificationChannel(NotificationChannel(CHANNEL, "Fieldmap Running", NotificationManager.IMPORTANCE_LOW).apply {
-            description = "Shows while Fieldmap runs in the background: location sharing, track recording, messages, the mesh radio."
+            description = "Shows while Fieldmap runs in the background: location sharing, track recording, messages" + (if (prefs.meshEnabled) ", the mesh radio." else ".")
             setShowBadge(false)
         })
         val sharing = prefs.shareOn
@@ -440,7 +440,7 @@ class ShareService : Service() {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).putExtra(OPEN_PANEL, panel.name),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val stop = PendingIntent.getService(this, 1, Intent(this, ShareService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
-        val radio = prefs.radioAddress != null
+        val radio = prefs.meshEnabled && prefs.radioAddress != null
         val what = listOfNotNull("location sharing".takeIf { sharing }, "track recording".takeIf { recording }, "new messages").joinToString(", ")
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(if (sharing || recording) R.drawable.ic_locate else R.drawable.ic_message)

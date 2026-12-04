@@ -754,7 +754,7 @@ class MainActivity : AppCompatActivity() {
      * they give. Not the radios of Fieldmap devices: those devices are on the map themselves.
      */
     private fun nodesOnMap(): FeatureCollection = FeatureCollection.fromFeatures(
-        if (!prefs.meshNodesOnMap) emptyList() else MeshRadio.nearby().filter { it.lat != null && it.lon != null && it.num !in MeshShare.fieldmapNodes }.flatMap { n ->
+        if (!prefs.meshNodesOnMap || !MeshRadio.enabled) emptyList() else MeshRadio.nearby().filter { it.lat != null && it.lon != null && it.num !in MeshShare.fieldmapNodes }.flatMap { n ->
             val lat = n.lat!!
             val lon = n.lon!!
             val node = Feature.fromGeometry(Point.fromLngLat(lon, lat)).apply {
@@ -1574,7 +1574,7 @@ class MainActivity : AppCompatActivity() {
         if (::bar.isInitialized) bar.alert(Section.COMMS, unread > 0 || Voice.unheardCount > 0)
         b.unread.setTextColor(color(R.color.sig))
         // A paired mesh radio: green when ready, red when it needs something, grey otherwise.
-        b.mesh.visibility = if (prefs.radioAddress != null) View.VISIBLE else View.GONE
+        b.mesh.visibility = if (MeshRadio.enabled && prefs.radioAddress != null) View.VISIBLE else View.GONE
         b.mesh.setTextColor(color(when (MeshRadio.status) {
             MeshRadio.Status.READY -> R.color.sig
             MeshRadio.Status.FAILED, MeshRadio.Status.NEEDS_REGION, MeshRadio.Status.LOCKED -> R.color.warn
