@@ -236,9 +236,9 @@ class TerrainUi(private val a: MainActivity) {
         job = a.lifecycleScope.launch {
             val source = elevation.source(base) ?: return@launch done("The server has no elevation data.")
             val fine = Terrain.pixelMeters(from.first, source.maxZoom)
-            // As fine as the data. Radio paths cost radius³, so their grid coarsens to radius / 400 (as on the
-            // server); a viewshed's to radius / 500, a phone's worth of memory.
-            val res = max(fine, r / if (what == Mode.RADIO) 400 else 500)
+            // As fine as the data. Radio paths cost radius³, so their grid coarsens to radius / 800 (as on the
+            // server); a viewshed's to radius / 1000 (50 m at 50 km), a phone's worth of memory.
+            val res = max(fine, r / if (what == Mode.RADIO) 800 else 1000)
             val grid = Viewshed.Grid(from.first, from.second, r, res)
             var zoom = Viewshed.zoomFor(from.first, res, source.minZoom, source.maxZoom)
             var sampler = elevation.samplerOver(base, source, zoom, grid.bounds)
@@ -421,7 +421,7 @@ class TerrainUi(private val a: MainActivity) {
             heightRow("Receiver Antenna Height", rxHeight, ANTENNAS) { rxHeight = it }
         }
 
-        // The radius: 1 to 25 km, as on the server.
+        // The radius: 1 to 50 km, as on the server.
         val step = if (a.imperial) MILE / 4 else 500.0
         val first = Math.ceil(MIN_RADIUS / step).toInt()
         val last = Math.floor(MAX_RADIUS / step).toInt()
@@ -551,7 +551,7 @@ class TerrainUi(private val a: MainActivity) {
         private const val FOOT = 0.3048
         private const val MILE = 1609.344
         private const val MIN_RADIUS = 1000.0
-        private const val MAX_RADIUS = 25000.0
+        private const val MAX_RADIUS = 50000.0
         /** The most elevation tiles held at once when the finest ones stand in for coarser ones. */
         private const val MAX_TILES = 260
         private const val FILE_VERSION = 1
