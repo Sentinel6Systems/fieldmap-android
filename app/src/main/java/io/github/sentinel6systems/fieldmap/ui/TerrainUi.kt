@@ -19,6 +19,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import io.github.sentinel6systems.fieldmap.geo.Coords
+import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngQuad
 import org.maplibre.android.maps.Style
@@ -399,7 +401,8 @@ class TerrainUi(private val a: MainActivity) {
         // The point: tapped on the map, and again to try another place.
         val from = point
         add(a.label(if (radio) "Transmitter" else "Observer"))
-        add(a.body(if (from == null) "Tap the map to place it." else a.coords(from.first, from.second) + " · tap the map to move it", muted = true, top = 4))
+        add(a.body(if (from == null) "Tap the map to place it, or enter its coordinates." else a.coords(from.first, from.second) + " · tap the map to move it", muted = true, top = 4))
+        add(a.buttons(a.button("Enter Coordinates") { enterCoordinates(if (radio) "Transmitter" else "Observer") }.apply { small() }, top = 4))
 
         /** A height above the ground: the server's presets, and Other for any value. */
         fun heightRow(title: String, now: Double, presets: List<Pair<String, Double>>, set: (Double) -> Unit) {
@@ -421,7 +424,7 @@ class TerrainUi(private val a: MainActivity) {
             heightRow("Receiver Antenna Height", rxHeight, ANTENNAS) { rxHeight = it }
         }
 
-        // The radius: 1 to 50 km, as on the server.
+        // The radius: 1 km to 25 mi (the server goes to 50 km; a phone is slower).
         val step = if (a.imperial) MILE / 4 else 500.0
         val first = Math.ceil(MIN_RADIUS / step).toInt()
         val last = Math.floor(MAX_RADIUS / step).toInt()
@@ -532,6 +535,30 @@ class TerrainUi(private val a: MainActivity) {
             .show()
     }
 
+    /** The point typed in: MGRS, UTM, or latitude and longitude, as the app writes them. The map moves there when it
+     *  is out of view. */
+    private fun enterCoordinates(title: String) {
+        val field = a.field("MGRS, UTM or lat, lon", point?.let { a.coords(it.first, it.second) } ?: "").apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+        }
+        AlertDialog.Builder(a)
+            .setTitle("$title Coordinates")
+            .setMessage("MGRS, UTM, or latitude and longitude in decimal degrees or degrees, minutes and seconds.")
+            .setView(FrameLayout(a).apply { setPadding(a.dp(20), a.dp(4), a.dp(20), 0); addView(field) })
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("OK") { _, _ ->
+                val p = Coords.parse(field.text.toString())
+                if (p == null) { a.toast("Those coordinates could not be read."); return@setPositiveButton }
+                a.map?.let { m ->
+                    val at = LatLng(p.first, p.second)
+                    if (!m.projection.visibleRegion.latLngBounds.contains(at)) m.animateCamera(CameraUpdateFactory.newLatLng(at), 400)
+                }
+                place(p)
+                a.panels.rebuild(Screen.TERRAIN)
+            }
+            .show()
+    }
+
     private fun chooseFrequency() {
         val names = FREQUENCIES.map { it.first } + "Custom…"
         AlertDialog.Builder(a)
@@ -551,7 +578,7 @@ class TerrainUi(private val a: MainActivity) {
         private const val FOOT = 0.3048
         private const val MILE = 1609.344
         private const val MIN_RADIUS = 1000.0
-        private const val MAX_RADIUS = 50000.0
+        private const val MAX_RADIUS = 25 * MILE
         /** The most elevation tiles held at once when the finest ones stand in for coarser ones. */
         private const val MAX_TILES = 260
         private const val FILE_VERSION = 1

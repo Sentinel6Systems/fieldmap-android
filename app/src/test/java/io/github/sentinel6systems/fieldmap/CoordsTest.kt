@@ -31,4 +31,40 @@ class CoordsTest {
         assertEquals("85.00000, 10.00000", Coords.text(85.0, 10.0, CoordFormat.MGRS))
         assertEquals("-81.00000, 10.00000", Coords.text(-81.0, 10.0, CoordFormat.UTM))
     }
+
+    private fun near(got: Pair<Double, Double>?, lat: Double, lon: Double, metres: Double = 2.0) {
+        org.junit.Assert.assertNotNull("no position", got)
+        val dy = (got!!.first - lat) * 111320
+        val dx = (got.second - lon) * 111320 * Math.cos(Math.toRadians(lat))
+        org.junit.Assert.assertTrue("${got.first}, ${got.second} is ${Math.hypot(dx, dy)} m off", Math.hypot(dx, dy) < metres)
+    }
+
+    @Test
+    fun `typed positions read back from every format the app writes`() {
+        for ((lat, lon) in listOf(45.009 to 10.0805, 61.32 to -149.5, -33.87 to 151.2, -54.8 to -68.3, 78.2 to 15.6, 0.5 to 0.5, -0.5 to -179.5)) {
+            for (f in CoordFormat.entries) near(Coords.parse(Coords.text(lat, lon, f)), lat, lon)
+            val mgrs = Coords.text(lat, lon, CoordFormat.MGRS)
+            val back = Coords.parse(mgrs)!!
+            assertEquals(mgrs, Coords.text(back.first, back.second, CoordFormat.MGRS))
+        }
+    }
+
+    @Test
+    fun `typed positions in the usual ways`() {
+        near(Coords.parse("45.009, 10.0805"), 45.009, 10.0805)
+        near(Coords.parse("45.009 10.0805"), 45.009, 10.0805)
+        near(Coords.parse("10.0805E 45.009N"), 45.009, 10.0805)
+        near(Coords.parse("N45 00.54 E10 04.83"), 45.009, 10.0805)
+        near(Coords.parse("45 0 32.4 N 10 4 49.8 E"), 45.009, 10.0805)
+        near(Coords.parse("-33.87 151.2"), -33.87, 151.2)
+        near(Coords.parse("33°52'12\"S 151°12'E"), -33.87, 151.2, 3.0)
+        near(Coords.parse("6vup6606901089"), Coords.parse("6V UP 66069 01089")!!.first, Coords.parse("6V UP 66069 01089")!!.second)
+    }
+
+    @Test
+    fun `text that is not a position is refused`() {
+        for (bad in listOf("", "hello", "100 200", "45.5N 46.5N", "10E 20W", "45 61 0 N 10 0 0 E", "33Z AA 1 1", "61 UP 123 1234", "45.5 -10.2 3")) {
+            org.junit.Assert.assertNull(bad, Coords.parse(bad))
+        }
+    }
 }

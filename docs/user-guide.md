@@ -754,14 +754,15 @@ the same elevation data, with the same settings and colors:
 - **Radio Coverage**: where a VHF or UHF radio can probably reach from a point.
 
 1. Under **Analysis**, choose **Viewshed** or **Radio Coverage**.
-2. Tap the map to place the **Observer** (the **Transmitter**). Tap again to move it.
+2. Tap the map to place the **Observer** (the **Transmitter**), or press **Enter Coordinates** and type MGRS, UTM, or
+   latitude and longitude (decimal degrees or degrees, minutes and seconds). Tap again to move it.
 3. Set the heights and the range. Each height has presets and **Other** for any value.
    - Viewshed: **Observer Height (AGL)** (**Prone**, **Kneeling**, **Standing**) and **Target Height (AGL)**
      (**Ground** means "can I see the ground there"; **Person** or **Building**: something that tall standing there).
    - Radio Coverage: the **Frequency** (presets for MURS, 2 m and 70 cm amateur, GMRS/FRS and 915 MHz LoRa, or
      **Custom**), the **Transmitter Antenna Height** and the **Receiver Antenna Height** (**Handheld**, **Vehicle
      Roof**, **Mast**).
-   - **Radius**: 1 to 50 km (31 mi). A wide radius takes longer, most of all for Radio Coverage.
+   - **Radius**: 1 km to 25 mi (40 km). A wide radius takes longer, most of all for Radio Coverage.
    - **Overlay Opacity**: how strongly the colors lie on the map, 0 to 50 %.
 
 The result is worked out as soon as a point is placed, and again after every change.
